@@ -54,7 +54,10 @@ device API uses one typed Metal platform value, while `executor_p.h` and
 allocation and draw submission aligned.
 The CPU API remains split by path recording, strokes, fills, gradients, regions,
 hatches and frame assembly, with `pathgeometry.h` retained only as a compatibility
-umbrella.
+umbrella. Curve, ellipse and polyline recording now lives in
+`pathrecorder_curves.cpp`; shared `recordCommand()` applies command/dash limits
+and snapshot accounting for point and paint operations. Finite-value helpers
+remain private.
 
 On macOS ARM64 with Qt 6.12.0, a fresh RHI configure and the `lcrenderertest`
 target build pass; the factory, frame-contract and shader suites pass 8/8. The
@@ -87,6 +90,12 @@ hosted source CI.
 R0, D1–D6, physical hardware, package, release and retirement gates remain open.
 Legacy remains default; upstream reconciliation remains separate. Local checks
 and source-CI results do not accept a migration phase.
+
+After the recorder refactor, the native build and C++14 public-header check pass.
+The 59 focused recorder/transform/curve/point tests, 160 renderer-source tests,
+10 device-independent RHI tests and all 917 script tests pass (12 expected macOS
+skips). `lcrenderertest` builds. This host has no usable Metal device, so the
+concave hatch pixel test still requires fresh exact-head five-platform source CI.
 
 Follow-up run `47552058477` on `65e78e236440358933cd429f2bbecb6ccd2e7db3`
 found one Intel Mac tests-on UI-object build timeout at the unchanged 300-second
@@ -4300,6 +4309,7 @@ the moving documentation is not a version-14 provider pin.
 
 | Date | State | Scope and next action |
 |---|---|---|
+| 2026-12-05 | Refine recorder module/API boundary; local validation complete | Move curve/ellipse/polyline recording into a dedicated implementation unit and centralize bounded command acceptance for point and paint snapshots. Preserve public signatures, path semantics, fixture assertions, limits, legacy default and acceptance gates. On macOS ARM64, the native build and C++14 public-header check pass; 59 focused CPU recorder tests, the 160 renderer-source tests, 10 device-independent RHI tests and all 917 script tests pass (12 expected macOS skips). Pixel execution is unavailable because this host has no usable Metal device. Commit/push the candidate and require fresh exact-head CI on all five platforms; keep R0/D1–D6 and hardware/widget/package/release gates open, and upstream reconciliation separate. |
 | 2026-12-05 | Provisional R2.4 hatch-mask frame and executor slice | Add an optional typed stencil-mask vertex range to ordered draw commands; pack mask and union ink atomically, reject overlapping/indexed mask ranges, clear and reuse stencil per command, and blend each clipped ink pixel once. Add R2 inventory inputs and three regressions. The 65-case/255-variant inventory validates; all 916 script tests pass with 12 expected macOS skips, 23 frame/hatch CPU tests pass, and the RHI vertex-budget regression passes. `lcrenderertest` and `lcunittest` build on macOS ARM64 Qt 6.12.0. This host has no qualified Metal device, so hatch pixel execution remains pending hosted source CI. Keep legacy default, every acceptance gate open and unchanged, and upstream reconciliation separate. |
 | 2026-12-05 | Isolate QRhi execution and shader validation behind private modules | Keep the Qt-free `OffscreenRenderer` API unchanged while separating host lifecycle, command execution and shader validation; centralize the executor's coverage count. macOS ARM64 Qt 6.12.0 configures and builds `lcrenderertest`; factory/frame/shader tests pass 8/8 and the full script suite runs 916 tests, with 904 passes and 12 expected macOS skips. The local R1 runner rejects unknown translated-host state, and direct Metal rendering has no `MTLDevice`, so local pixel acceptance is not claimed. Exact-head run `47511097136` passed all 67 jobs on `d0ec8a4a225c4bfc3d4bc6c777e1dcbee464abaf`, including five-platform source profiles and Intel RHI/Python profiles; virtual Metal remains source-CI evidence only. Assertions/timeouts are unchanged; legacy stays default, gates remain open, and upstream reconciliation stays separate. |
 | 2026-12-05 | Type device diagnostics and isolate native identity lookup | Replace the independent Intel/ARM diagnostic booleans with one `MetalPlatform` enum and move selected-GPU IOKit lookup into a private device module; keep renderer lifecycle focused. Preserve native-class and QRhi-type classification cases. macOS ARM64 Qt 6.12.0 rebuilds `lcrenderertest`; classification and focused source regressions pass locally. Prior run `47552058477` on `65e78e236440358933cd429f2bbecb6ccd2e7db3` exposed one `lcui_objects` timeout at 10 workers under the existing 300-second cap. The candidate raises only that tests-on MAC-X64 command to 16 workers; all targets/tests and 300/1,200-second limits remain. Require fresh exact-SHA five-platform CI; legacy stays default, gates remain open, and upstream reconciliation stays separate. |

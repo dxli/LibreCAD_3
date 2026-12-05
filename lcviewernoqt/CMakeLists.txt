@@ -36,6 +36,7 @@ drawables/lccursor.cpp
 painters/createpainter.cpp
 painters/renderframe.cpp
 painters/pathrecorder.cpp
+painters/pathrecorder_curves.cpp
 painters/pathtransform.cpp
 painters/pathgeometry.cpp
 painters/pathstroke.cpp

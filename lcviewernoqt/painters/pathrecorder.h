@@ -55,6 +55,7 @@ public:
     void antialias(bool enabled) { _state.antialias = enabled; }
 private:
     void reserveElements(std::size_t additional) const;
+    void recordCommand(PathCommand command);
     void paint(PaintOperation operation);
     void curve(PathElement element);
     void append(const PathRecorder& other);

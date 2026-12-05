@@ -278,8 +278,15 @@ class SourceBuildTests(unittest.TestCase):
             self.assertIn('painters/'+header,runner.CPU_PUBLIC_HEADERS)
             self.assertIn('painters/'+header,cmake)
             for name in api:self.assertIn(name,source)
-        for source in ('pathhatch.cpp','hatchtiler.cpp','cadentitypath.cpp','hatchrecorder.cpp','regiongeometry.cpp','regiongradient.cpp'):
+        for source in ('pathrecorder_curves.cpp','pathhatch.cpp','hatchtiler.cpp','cadentitypath.cpp',
+                       'hatchrecorder.cpp','regiongeometry.cpp','regiongradient.cpp'):
             self.assertIn('painters/'+source,cmake)
+        recorder=(root/'lcviewernoqt/painters/pathrecorder.cpp').read_text()
+        curves=(root/'lcviewernoqt/painters/pathrecorder_curves.cpp').read_text()
+        self.assertIn('PathRecorder::recordCommand',recorder)
+        self.assertNotIn('PathRecorder::ellipse',recorder)
+        self.assertIn('PathRecorder::ellipse',curves)
+        self.assertNotIn('painters/pathrecorder_p.h',runner.CPU_PUBLIC_HEADERS)
         pathfill=(root/'lcviewernoqt/painters/pathfill.h').read_text()
         pathstroke=(root/'lcviewernoqt/painters/pathstroke.h').read_text()
         region=(root/'lcviewernoqt/painters/regiongeometry.h').read_text()

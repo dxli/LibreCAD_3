@@ -233,6 +233,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/painters/pathgeometry.cpp', 'lcviewernoqt/painters/pathgeometry_curve.h',
     'lcviewernoqt/painters/pathstroke.h', 'lcviewernoqt/painters/pathfill.h',
     'lcviewernoqt/painters/pathnumeric_p.h', 'lcviewernoqt/painters/pathrecorder.cpp',
+    'lcviewernoqt/painters/pathrecorder_curves.cpp', 'lcviewernoqt/painters/pathrecorder_p.h',
     'lcviewernoqt/painters/pathtransform.cpp',
     'lcviewernoqt/painters/pathtransform.h', 'lcviewernoqt/painters/pathcommand.h',
     'lcviewernoqt/painters/pathrecordinglimits.h',
