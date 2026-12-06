@@ -214,6 +214,7 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderBuildTest.RecordedStrokePreparationRendersEachCommandOnceInOrder',
     'RenderBuildTest.RecordedFillAndStrokePreserveHoleAndOrder',
     'RenderBuildTest.HatchMaskClipsAndResolvesCoverage',
+    'RenderBuildTest.HatchMaskConcaveHoleUsesActualIntersection',
     'RenderBuildTest.HatchMaskEmptyIsNoOp',
     'RenderBuildTest.OrderedCoverageAllowsMixedIndexedAndNonIndexedRanges',
     'RenderBuildTest.UnionCoverageRecyclesStencilWithoutErasingColor',

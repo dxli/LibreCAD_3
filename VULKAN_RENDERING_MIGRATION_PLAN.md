@@ -120,14 +120,15 @@ helper handles rectangle and polygon contours; the fixture and case manifest
 are hash-synchronized. Local RHI target build, inventory validation (65 cases /
 256 variants), inventory regressions (116/116), and renderer-source script
 regressions (160/160) pass. The complete repository script suite passes 917
-tests with 12 expected macOS skips. The new GPU pixel case cannot execute on this Mac:
-Qt reports no usable Metal device. It remains unverified until the refreshed
-exact-head five-platform source CI completes; none of this evidence closes a
+tests with 12 expected macOS skips. The concave GPU pixel case is now part of
+the source smoke set for every hosted RHI source profile. It cannot execute on
+this Mac because Qt reports no usable Metal device; exact-head hosted source CI
+must verify it on supported source routes. Source pixels do not close a
 platform or rendering acceptance gate.
 
-Next: continue R2.4 antialiasing, application/widget/cache integration and
-cross-device error certification, and verify the new hatch-mask pixel case in
-hosted source CI.
+Next: verify the concave hatch-mask source case in the refreshed exact-head CI;
+continue R2.4 antialiasing, application/widget/cache integration and
+cross-device error certification.
 R0, D1–D6, physical hardware, package, release and retirement gates remain open.
 Legacy remains default; upstream reconciliation remains separate. Local checks
 and source-CI results do not accept a migration phase.
