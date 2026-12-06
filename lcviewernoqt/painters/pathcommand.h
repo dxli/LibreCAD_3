@@ -15,7 +15,7 @@ struct PaintState {
 };
 enum class PathVerb { Move, Line, Close, Quadratic, Cubic, Conic };
 struct PathElement {
-    PathVerb verb;
+    PathVerb verb = PathVerb::Move;
     Point point; // endpoint; controls and conic weight are owned values
     Point control1{}, control2{};
     double weight = 1;
@@ -23,7 +23,7 @@ struct PathElement {
 enum class PaintOperation { Stroke, Fill, Point };
 enum class PointUnits { Physical, Model };
 struct PathCommand {
-    PaintOperation operation;
+    PaintOperation operation = PaintOperation::Stroke;
     PaintState state;
     std::vector<PathElement> path; // append-time transformed double coordinates
     double pointDiameter = 0;

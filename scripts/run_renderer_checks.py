@@ -220,6 +220,7 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderBuildTest.UnionCoverageRecyclesStencilWithoutErasingColor',
     'RenderBuildTest.CoverageTargetRecreationAndLegacyRecovery',
     'RenderBuildTest.TerminalFailuresReleaseAndRecreate',
+    'RenderFrameContractTest.DefaultPathValuesAreSafe',
 })
 RHI_REQUIRED_INPUTS = frozenset({
     'lcrenderer/rhi/renderer.cpp', 'lcrenderer/rhi/device.cpp', 'lcrenderer/rhi/executor.cpp',

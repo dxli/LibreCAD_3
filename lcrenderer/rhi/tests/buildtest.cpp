@@ -574,6 +574,15 @@ TEST(RenderFrameContractTest, HatchMaskLimitFailsAtomically) {
     EXPECT_TRUE(frame.vertices.empty()); EXPECT_TRUE(frame.draws.empty());
     EXPECT_EQ(integer(c.expected("accepted-output-count", "integer", "count")), int(frame.vertices.size()));
 }
+TEST(RenderFrameContractTest, DefaultPathValuesAreSafe) {
+    using namespace lc::viewer::render;
+    PathElement element;
+    PathCommand command;
+    EXPECT_EQ(PathVerb::Move, element.verb);
+    EXPECT_EQ(PaintOperation::Stroke, command.operation);
+    EXPECT_TRUE(prepareStroke(command).triangles.empty());
+    EXPECT_THROW(prepareFill(command), std::invalid_argument);
+}
 TEST_F(RenderBuildTest, OrderedCoverageAllowsMixedIndexedAndNonIndexedRanges) {
     Frame f; f.width = f.height = 16; f.clear = {{0, 0, 0, 0}};
     f.vertices = {{1,1,0,.5f,0,.5f}, {15,1,0,.5f,0,.5f}, {15,15,0,.5f,0,.5f}, {1,15,0,.5f,0,.5f},
