@@ -4,6 +4,7 @@
 #include "painters/pathstroke.h"
 #include "painters/pathfill.h"
 #include "painters/pathhatch.h"
+#include "painters/pathhatchtile.h"
 #include "painters/regiongeometry.h"
 #include "painters/regiongradient.h"
 #include "painters/pathframe.h"
@@ -1755,6 +1756,31 @@ TEST(CpuPreparedFrameTest, PreservesPreparedCommandOrderAndPremultipliedPaint) {
     EXPECT_FLOAT_EQ(0,red.b);EXPECT_FLOAT_EQ(.5f,red.a);
     const auto& blue=frame.vertices[frame.draws[1].first];EXPECT_FLOAT_EQ(0,blue.r);
     EXPECT_FLOAT_EQ(.25f,blue.b);EXPECT_FLOAT_EQ(.25f,blue.a);
+    EXPECT_NO_THROW(validateFrame(frame));
+}
+
+TEST(CpuPreparedFrameTest, PacksHatchMaskBeforePremultipliedInk) {
+    PreparedTiledHatch hatch;
+    hatch.mask.state.antialias = hatch.ink.state.antialias = false;
+    hatch.mask.triangles.push_back({Point{1,1}, Point{9,1}, Point{1,9}});
+    hatch.ink.triangles.push_back({Point{2,2}, Point{8,2}, Point{2,8}});
+    hatch.ink.state.rgba = {{.5, .25, 1, .4}};
+
+    PreparedFrameBuilder builder(16,16);
+    builder.append(hatch);
+    const auto frame = std::move(builder).finish();
+    ASSERT_EQ(1u, frame.draws.size());
+    const auto& draw = frame.draws[0];
+    EXPECT_EQ(3u, draw.first);
+    EXPECT_EQ(3u, draw.count);
+    ASSERT_TRUE(draw.hasStencilMask());
+    EXPECT_EQ(0u, draw.stencilMask.first);
+    EXPECT_EQ(3u, draw.stencilMask.count);
+    EXPECT_FLOAT_EQ(0, frame.vertices[0].a);
+    EXPECT_FLOAT_EQ(.2f, frame.vertices[3].r);
+    EXPECT_FLOAT_EQ(.1f, frame.vertices[3].g);
+    EXPECT_FLOAT_EQ(.4f, frame.vertices[3].b);
+    EXPECT_FLOAT_EQ(.4f, frame.vertices[3].a);
     EXPECT_NO_THROW(validateFrame(frame));
 }
 

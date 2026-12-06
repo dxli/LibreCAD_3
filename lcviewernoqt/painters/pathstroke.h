@@ -27,7 +27,7 @@ DashPattern normalizeDash(const PaintState& state);
 enum class StrokeCoverage { UnionBeforeOver };
 struct PreparedStroke {
     PaintState state;
-    std::vector<std::array<Point,3>> triangles;
+    std::vector<Triangle> triangles;
     StrokeCoverage coverage = StrokeCoverage::UnionBeforeOver;
     Point minimum{}, maximum{};
     double positionBound = 0;

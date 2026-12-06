@@ -100,6 +100,18 @@ umbrella. Curve, ellipse and polyline recording now lives in
 and snapshot accounting for point and paint operations. Finite-value helpers
 remain private.
 
+Prepared stroke and fill meshes now share the `Triangle` value alias. Frame
+assembly routes solid geometry and hatch mask/ink through one private triangle
+packer, preserving mask-first order, premultiplied ink and the existing position
+error checks. A hatch-frame regression verifies the stencil range and packed
+alpha. On macOS ARM64 with Qt 6.12.0, `lcunittest` builds and all193 `Cpu*`
+tests pass, including this regression. All917 repository script tests pass with
+12 expected macOS skips; the renderer inventory (65 cases/256 variants),
+31 plan-checker regressions, full/worktree/actual-base plan checks,
+actionlint and `git diff --check` pass. Exact-head five-platform source CI for
+the new candidate remains pending. This is an additive CPU geometry API
+refinement; it does not integrate antialiasing or close a rendering/phase gate.
+
 On macOS ARM64 with Qt 6.12.0, a fresh RHI configure and the `lcrenderertest`
 target build pass; the factory, frame-contract and shader suites pass 8/8. The
 full repository script suite runs 916 tests: 904 pass and 12 are expected

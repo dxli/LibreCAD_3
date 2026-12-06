@@ -49,6 +49,14 @@ its changed binary identities leave the selected Boost and FreeType packages
 unavailable. Seed the previously validated zlib 1.3.2 recipe revision while
 still generating and checking a complete binary-only lock for each profile.
 
+**Renderer CPU frame API refinement (2026-12-06):** prepared stroke/fill meshes
+share the `Triangle` value type, and frame assembly reuses one private triangle
+packer for solid geometry and hatch mask/ink. The regression checks mask range,
+mask-first ordering and premultiplied ink. macOS ARM64 Qt 6.12.0 builds
+`lcunittest`; all193 `Cpu*` tests pass. Exact-head five-platform source CI for
+the new candidate is pending. This does not change Python API/runtime, the
+legacy renderer default or any acceptance gate.
+
 **Prior source-CI status checkpoint (2026-12-02):** exact renderer revision `ed0f66ea`
 has 49 completed jobs in run 46952027507 attempt 1; the Intel combined
 Python/UI/CLI tests-on build exhausted its unchanged 1,200-second total budget
@@ -3489,6 +3497,7 @@ the specific next action.
 
 | Review date | Affected gates | Plan change | Validation scope |
 |---|---|---|---|
+| 2026-12-06 | S0, S1, S2, S3, S4, S5, S6, S7, DOC, PLAN-SYNC, LINUX-X64, LINUX-ARM64, APPIMAGE-X64, SNAP-AMD64, WIN-X64, MAC-ARM64, MAC-X64 | Share prepared triangle type and frame packing | macOS ARM64 Qt 6.12.0 builds `lcunittest`; 193 `Cpu*` tests pass, including hatch mask-range ordering and premultiplied ink. All917 repository script tests pass with 12 expected macOS skips; the 65-case/256-variant renderer inventory, 31 plan-checker regressions, full/worktree/`origin/master` checks, and renderer actionlint pass. Exact-head five-platform source CI is pending. The existing `.gitignore` exemption retains the generated build-r1 exclusion and two maintained renderer CMake inclusions; no new ignore rule was added. Legacy default and all acceptance gates remain unchanged; upstream reconciliation stays separate. |
 | 2026-12-05 | S0, S1, S2, S3, S4, S5, S6, S7, DOC, PLAN-SYNC, LINUX-X64, LINUX-ARM64, APPIMAGE-X64, SNAP-AMD64, WIN-X64, MAC-ARM64, MAC-X64 | Separate private QRhi executor and shader modules without changing the public API | macOS ARM64 Qt 6.12.0 fresh configure and `lcrenderertest` build pass; factory, frame-contract and shader tests pass 8/8. Full scripts run 916 tests: 904 pass, 12 expected macOS skips. The strict local R1 runner rejects unknown host translation state; direct Metal execution confirms no `MTLDevice`, so pixel tests are not claimed locally. Exact-head run `47511097136` passed all 67 jobs on `d0ec8a4a225c4bfc3d4bc6c777e1dcbee464abaf`, including all five platform profiles and Intel RHI/Python profiles; virtual Metal is source-CI evidence only. Python API/runtime and legacy default are unchanged. Existing exact `.gitignore` exemption is unchanged and cited; upstream reconciliation and all acceptance gates remain separate/open. |
 | 2026-12-02 | S0, S1, S2, S3, S4, S5, S6, S7, DOC, PLAN-SYNC, LINUX-X64, LINUX-ARM64, APPIMAGE-X64, SNAP-AMD64, WIN-X64, MAC-ARM64, MAC-X64 | Record source-CI timeout and Darwin process scope | Run 46952027507 attempt 1 on ed0f66ea completed 49 jobs; Intel combined tests-on hit the unchanged total budget, and twelve Mac ARM jobs remained queued. The Intel retry passed 573 selected non-widget tests without skips; twelve Mac ARM jobs remain queued. Native probes show group retirement does not establish retirement of all Ninja descendants; race-safe full ownership remains open. No implementation, acceptance, timeout or default change is claimed. Plan full, worktree and origin/master checks, 31 checker tests, renderer inventory and whitespace checks pass; upstream reconciliation remains separate. Exemption: .gitignore retains generated build-r1 exclusions and maintained renderer CMake includes. |
 | 2026-12-02 | S0, S1, S2, S3, S4, S5, S6, S7, DOC, PLAN-SYNC, LINUX-X64, LINUX-ARM64, APPIMAGE-X64, SNAP-AMD64, WIN-X64, MAC-ARM64, MAC-X64 | Correct legacy text vertex attributes and fixed-view evidence | Bind the text shader position and UV attributes to the glyph VAO slots and replace the autoscale-changing text comparison with localized fixed-view and text-present transparent-shader controls. Native Mac ARM64 and Linux ARM64 real-GL isolated checks pass; hosted CI, other platforms, package, hardware and release acceptance stay open. Legacy stays default and upstream reconciliation remains separate. The existing `.gitignore` exemption retains generated build-r1 exclusions and maintained renderer CMake includes. |

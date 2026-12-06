@@ -72,7 +72,15 @@ void publish(Frame& frame, const std::vector<Vertex>& vertices,
                            {maskCount ? first : 0, maskCount}});
 }
 
-void appendSolid(Frame& frame, const std::vector<std::array<Point,3>>& triangles,
+void packTriangles(const Frame& frame, std::vector<Vertex>& vertices,
+                   const std::vector<Triangle>& triangles, const std::array<double,4>& rgba,
+                   double positionBound, ColorEncoding encoding) {
+    for (const auto& triangle : triangles)
+        for (const auto& point : triangle)
+            vertices.push_back(pack(frame, point, rgba, positionBound, encoding));
+}
+
+void appendSolid(Frame& frame, const std::vector<Triangle>& triangles,
                  const PaintState& state, double positionBound) {
     validatePaint(state, positionBound);
     check(triangles.size() <= (MaxFrameElements - frame.vertices.size()) / 3, "vertex-limit");
@@ -81,10 +89,7 @@ void appendSolid(Frame& frame, const std::vector<std::array<Point,3>>& triangles
 
     std::vector<Vertex> vertices;
     vertices.reserve(triangles.size() * 3);
-    for (const auto& triangle : triangles)
-        for (const auto& point : triangle)
-            vertices.push_back(pack(frame, point, state.rgba, positionBound,
-                                    ColorEncoding::Premultiplied));
+    packTriangles(frame, vertices, triangles, state.rgba, positionBound, ColorEncoding::Premultiplied);
     publish(frame, vertices, Coverage::Union, ColorEncoding::Premultiplied);
 }
 
@@ -123,12 +128,8 @@ void appendHatch(Frame& frame, const PreparedTiledHatch& hatch) {
     std::vector<Vertex> vertices;
     vertices.reserve(maskCount + inkCount);
     const std::array<double, 4> transparent{};
-    for (const auto& triangle : mask.triangles)
-        for (const auto& point : triangle)
-            vertices.push_back(pack(frame, point, transparent, bound, ColorEncoding::Premultiplied));
-    for (const auto& triangle : ink.triangles)
-        for (const auto& point : triangle)
-            vertices.push_back(pack(frame, point, ink.state.rgba, bound, ColorEncoding::Premultiplied));
+    packTriangles(frame, vertices, mask.triangles, transparent, bound, ColorEncoding::Premultiplied);
+    packTriangles(frame, vertices, ink.triangles, ink.state.rgba, bound, ColorEncoding::Premultiplied);
     publish(frame, vertices, Coverage::Union, ColorEncoding::Premultiplied, maskCount);
 }
 }

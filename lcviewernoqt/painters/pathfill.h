@@ -11,7 +11,7 @@ struct PreparedFill {
     PaintState state;
     FillRule rule = FillRule::EvenOdd;
     // Disjoint bands still require shared-boundary coverage to resolve once.
-    std::vector<std::array<Point,3>> triangles; // disjoint interiors; resolve coverage once per fill
+    std::vector<Triangle> triangles; // disjoint interiors; resolve coverage once per fill
     Point minimum{}, maximum{};
     double positionBound = 0;
     std::size_t visited = 0;
