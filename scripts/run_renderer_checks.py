@@ -1341,14 +1341,15 @@ def build_host_source(args):
     else:
         for name in libraries:
             step([cmake,'--build',str(build),'--config','Release','--target',name,'--parallel',host_workers],'library-'+name)
-    # macOS needs the test objects to overlap UI compilation to fit its total
-    # profile budget; other platforms retain separate command-capped stages.
+    # macOS test objects must build before UI completion to fit the same total
+    # profile budget; ARM overlaps widget work, while Intel keeps a capped step.
     for label,names in (('ui-bindings',['lcui_bindings_objects'] if ui else []),
             ('ui-objects',['lcui_objects'] if ui else []),
+            ('tests',test_names if split_intel_tests else []),
             ('ui-widgets',(['lcui_widgets_objects'] if ui else [])+
                 (test_names if overlap_tests and not split_intel_tests else [])),
             ('hosts',host_names),
-            ('tests',test_names if not overlap_tests or split_intel_tests else [])):
+            ('tests',test_names if not overlap_tests and not split_intel_tests else [])):
         if names:
             # Intel Mac UI, widget and test objects need separate capped builds.
             workers=('16' if args.platform=='MAC-X64' else '6') \
