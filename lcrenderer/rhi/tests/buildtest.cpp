@@ -574,7 +574,7 @@ TEST(RenderFrameContractTest, HatchMaskLimitFailsAtomically) {
     EXPECT_TRUE(frame.vertices.empty()); EXPECT_TRUE(frame.draws.empty());
     EXPECT_EQ(integer(c.expected("accepted-output-count", "integer", "count")), int(frame.vertices.size()));
 }
-TEST(RenderFrameContractTest, DefaultPathValuesAreSafe) {
+TEST_F(RenderBuildTest, DefaultPathValuesAreSafe) {
     using namespace lc::viewer::render;
     PathElement element;
     PathCommand command;
