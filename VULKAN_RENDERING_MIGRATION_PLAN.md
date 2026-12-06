@@ -1,6 +1,6 @@
 # Vulkan rendering migration plan
 
-Status: full-plan implementation active 2026-12-05; R0/D1–D6 and every platform
+Status: full-plan implementation active 2026-12-06; R0/D1–D6 and every platform
 acceptance gate remain open. The current goal authorizes provisional implementation
 throughout the plan; acceptance, default cutover, releases and legacy retirement
 still require their stated evidence.
@@ -42,7 +42,15 @@ all60 source tuples (12 per architecture). This is latest-per-tuple proof across
 attempts1/2:59 initial successes plus one unchanged-budget Intel CLI retry, not
 sixty fresh second-attempt executions or pristine first-attempt success.
 
-### Current full-plan implementation — 2026-12-05
+### Current full-plan implementation — 2026-12-06
+
+On 2026-12-06, Region fill, gradient and hatch adapters were refactored to share
+private limit translation and recorded-work charging in
+`regiongeometry_p.h`. Direct CAD Region and previously recorded Region entry
+points now use the same budget contract without changing the public API. The
+new exact-budget gradient regression and all20 Region recorder tests pass
+locally; fresh hosted source CI is required for the changed candidate. This
+does not close rendering, hardware, widget, phase or release gates.
 
 R2.4 remains provisional and incomplete. The Qt-free public `OffscreenRenderer`
 API is unchanged; its private QRhi implementation is separated by responsibility:

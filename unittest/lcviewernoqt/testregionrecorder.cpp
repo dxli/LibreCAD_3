@@ -286,7 +286,13 @@ TEST(CpuRegionRecorderTest, EmptyRegionsValidatePaintAndGradientSnapshotsStayOwn
 TEST(CpuRegionRecorderTest, RegionGradientPreparationChargesRecordingAndFillWorkTogether) {
     LinearGradient gradient;gradient.end={10,0};gradient.stops={{0,{{1,0,0,1}}},{1,{{0,0,1,1}}}};
     const auto regionPath=recordRegion(region());const auto prepared=prepareRegionGradientFill(regionPath,gradient);
+    const auto direct=prepareRegionGradientFill(region(),gradient);
     ASSERT_FALSE(prepared.fill.triangles.empty());EXPECT_GE(prepared.fill.visited,regionPath.visited);
+    EXPECT_EQ(prepared.fill.visited,direct.fill.visited);
+    FillLimits exact;exact.work=direct.fill.visited;
+    EXPECT_EQ(direct.fill.visited,prepareRegionGradientFill(region(),gradient,{},FillRule::EvenOdd,exact).fill.visited);
+    --exact.work;
+    EXPECT_EQ("fill-work-limit",error([&]{prepareRegionGradientFill(region(),gradient,{},FillRule::EvenOdd,exact);}));
     FillLimits limits;limits.work=prepared.fill.visited-1;
     EXPECT_EQ("fill-work-limit",error([&]{prepareRegionGradientFill(regionPath,gradient,FillRule::EvenOdd,limits);}));
 }

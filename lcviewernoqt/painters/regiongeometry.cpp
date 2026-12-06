@@ -1,4 +1,5 @@
 #include "regiongeometry.h"
+#include "regiongeometry_p.h"
 #include "cadentitypath_p.h"
 #include "pathnumeric_p.h"
 #include "cad/primitive/arc.h"
@@ -104,19 +105,14 @@ struct RegionBuilder {
         check(out.positionBound<=limits.joinError,"precision-limit");
     }
 };
-void chargeRegion(const RecordedRegion& input,std::size_t vertices,std::size_t& work) {
-    check(vertices<=MaxFrameElements && work<=4*MaxFrameElements,"invalid-limits");
-    check(input.visited<=work,"region-work-limit");work-=input.visited;
-}
 PreparedFill prepareRegionFillImpl(const RecordedRegion& input,FillRule rule,FillLimits limits) {
-    chargeRegion(input,limits.vertices,limits.work);
+    region_detail::chargeRegionWork(input,limits);
     auto out=prepareFill(input.boundary,rule,limits,input.positionBound);
     out.visited+=input.visited;return out;
 }
 PreparedFill prepareRegionFillImpl(const lc::geo::Region& region,const PaintState& state,FillRule rule,
                                    FillLimits limits) {
-    RegionLimits recording;recording.recording.elements=limits.vertices;recording.work=limits.work;
-    return prepareRegionFillImpl(recordRegion(region,state,recording),rule,limits);
+    return prepareRegionFillImpl(recordRegion(region,state,region_detail::recordingLimits(limits)),rule,limits);
 }
 }
 RecordedRegion recordRegion(const lc::geo::Region& region,const PaintState& state,RegionLimits limits) {
