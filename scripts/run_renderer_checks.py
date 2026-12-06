@@ -1324,8 +1324,23 @@ def build_host_source(args):
     # Each independent library retains the command cap; combined cold Python
     # and Lua compilation must not exhaust it before either target finishes.
     # All stages still share the original total profile deadline.
-    for name in libraries:
-        step([cmake,'--build',str(build),'--config','Release','--target',name,'--parallel',host_workers],'library-'+name)
+    if args.platform=='MAC-X64':
+        # Let Ninja schedule independent cold libraries together; serial target
+        # invocations can consume the full host-profile budget on Intel runners.
+        batches=(('base',('lckernel','lcviewernoqt')),
+                 ('renderers',('lcviewer_opengl','lcscripting','persistence','lcrenderer_rhi')))
+        for label,batch in batches:
+            targets=[name for name in batch if name in libraries]
+            if targets:
+                step([cmake,'--build',str(build),'--config','Release','--target',*targets,
+                      '--parallel','16'],'library-'+label)
+        for name in ('lcluascript','lcpythonscript'):
+            if name in libraries:
+                step([cmake,'--build',str(build),'--config','Release','--target',name,
+                      '--parallel','16'],'library-'+name)
+    else:
+        for name in libraries:
+            step([cmake,'--build',str(build),'--config','Release','--target',name,'--parallel',host_workers],'library-'+name)
     # macOS needs the test objects to overlap UI compilation to fit its total
     # profile budget; other platforms retain separate command-capped stages.
     for label,names in (('ui-bindings',['lcui_bindings_objects'] if ui else []),

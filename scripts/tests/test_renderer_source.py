@@ -1169,6 +1169,12 @@ class HostSourceTests(unittest.TestCase):
                     self.assertEqual(['lcui_widgets_objects'],widget_build)
                     test_build=next(targets for targets in builds if targets[0]=='lcunittest')
                     self.assertEqual(['lcunittest','lcviewer_cpu_headercheck'],test_build)
+                    self.assertEqual([
+                        ['lckernel','lcviewernoqt'],
+                        ['lcviewer_opengl','lcscripting','persistence','lcrenderer_rhi']],
+                        [targets for targets in builds if targets[0] in ('lckernel','lcviewer_opengl')])
+                    self.assertEqual([['lcluascript'],['lcpythonscript']],
+                        [targets for targets in builds if targets[0] in ('lcluascript','lcpythonscript')])
                 else:
                     self.assertTrue({'lcunittest','lcviewer_cpu_headercheck'}.issubset(widget_build))
                 self.assertEqual(1,sum('lcunittest' in targets for targets in builds))
@@ -1176,9 +1182,10 @@ class HostSourceTests(unittest.TestCase):
                 self.assertEqual(workers,command[command.index('--parallel')+1])
                 for build in (c for c,e in self.commands if '--build' in c):
                     targets=build[build.index('--target')+1:build.index('--parallel')]
-                    expected=(workers if 'lcui_widgets_objects' in targets or
-                              (platform=='MAC-X64' and any(name in targets for name in
-                                  ('lcui_objects','lcunittest'))) else
+                    expected=(workers if (platform=='MAC-X64' and targets[0] in
+                                          ('lckernel','lcviewer_opengl','lcluascript','lcpythonscript',
+                                           'lcui_objects','lcunittest')) or
+                              'lcui_widgets_objects' in targets else
                               '10' if platform=='MAC-X64' else runner.source_parallelism())
                     self.assertEqual(expected,build[build.index('--parallel')+1])
 
