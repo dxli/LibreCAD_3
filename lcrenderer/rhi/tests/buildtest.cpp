@@ -36,6 +36,7 @@ using lc::rhi::Api;
 using lc::viewer::render::Frame;
 using lc::viewer::render::Snapshot;
 using lc::viewer::render::Coverage;
+using lc::viewer::render::DrawSource;
 std::unique_ptr<QGuiApplication> app;
 int appArgc = 1;
 char appName[] = "lcrenderertest";
@@ -378,12 +379,12 @@ TEST_F(RenderBuildTest, UnionCoverageBlendsOnceAndPreservesDrawOrder) {
     f.vertices.insert(f.vertices.end(), red.begin(), red.end());
     f.vertices.insert(f.vertices.end(), red.begin(), red.end());
     for (auto v : red) { v.r = 0; v.b = .5f; f.vertices.push_back(v); }
-    f.draws = {{0, 6, false, Coverage::Union}, {6, 3, false, Coverage::Triangles}};
+    f.draws = {{0, 6, DrawSource::Vertices, Coverage::Union}, {6, 3, DrawSource::Vertices, Coverage::Triangles}};
     auto once = renderer->render(f);
     EXPECT_EQ(2u, once.drawCount); EXPECT_EQ(0u, once.indexedDrawCount);
     pixel(once, 3, 3, {{64, 0, 128, 191}});
-    f.draws = {{0, 3, false, Coverage::Union}, {3, 3, false, Coverage::Union},
-               {6, 3, false, Coverage::Triangles}};
+    f.draws = {{0, 3, DrawSource::Vertices, Coverage::Union}, {3, 3, DrawSource::Vertices, Coverage::Union},
+               {6, 3, DrawSource::Vertices, Coverage::Triangles}};
     auto separate = renderer->render(f);
     EXPECT_EQ(3u, separate.drawCount);
     pixel(separate, 3, 3, {{96, 0, 128, 223}});
@@ -578,7 +579,7 @@ TEST_F(RenderBuildTest, OrderedCoverageAllowsMixedIndexedAndNonIndexedRanges) {
     f.vertices = {{1,1,0,.5f,0,.5f}, {15,1,0,.5f,0,.5f}, {15,15,0,.5f,0,.5f}, {1,15,0,.5f,0,.5f},
                   {2,2,0,0,.5f,.5f}, {14,2,0,0,.5f,.5f}, {2,14,0,0,.5f,.5f}};
     f.indices = {0, 0,1,2, 0,2,3}; // A valid indexed range need not start at a multiple of three.
-    f.draws = {{1,6,true,Coverage::Union}, {4,3,false,Coverage::Union}};
+    f.draws = {{1,6, DrawSource::Indices, Coverage::Union}, {4,3, DrawSource::Vertices, Coverage::Union}};
     const auto result = renderer->render(f);
     EXPECT_EQ(2u, result.drawCount); EXPECT_EQ(1u, result.indexedDrawCount);
     pixel(result, 3, 3, {{0, 64, 128, 191}});
@@ -589,8 +590,8 @@ TEST_F(RenderBuildTest, UnionCoverageRecyclesStencilWithoutErasingColor) {
     f.vertices = {{1,1,0,0,0,0}, {15,1,0,0,0,0}, {1,15,0,0,0,0},
                   {1,1,.5f,0,0,.5f}, {15,1,.5f,0,0,.5f}, {1,15,.5f,0,0,.5f},
                   {1,1,.5f,0,0,.5f}, {15,1,.5f,0,0,.5f}, {1,15,.5f,0,0,.5f}};
-    for (int i = 0; i < 511; ++i) f.draws.push_back({0,3,false,Coverage::Union});
-    f.draws.push_back({3,6,false,Coverage::Union});
+    for (int i = 0; i < 511; ++i) f.draws.push_back({0,3, DrawSource::Vertices, Coverage::Union});
+    f.draws.push_back({3,6, DrawSource::Vertices, Coverage::Union});
     const auto result = renderer->render(f);
     EXPECT_EQ(512u, result.drawCount);
     pixel(result, 3, 3, {{128, 26, 0, 153}});
@@ -601,7 +602,7 @@ TEST_F(RenderBuildTest, CoverageTargetRecreationAndLegacyRecovery) {
     Frame f; f.width = 65; f.height = 49; f.clear = {{0,0,0,0}};
     f.vertices = {{1,1,.5f,0,0,.5f}, {15,1,.5f,0,0,.5f}, {1,15,.5f,0,0,.5f},
                   {1,1,.5f,0,0,.5f}, {15,1,.5f,0,0,.5f}, {1,15,.5f,0,0,.5f}};
-    f.draws = {{0,6,false,Coverage::Union}};
+    f.draws = {{0,6, DrawSource::Vertices, Coverage::Union}};
     pixel(renderer->render(f), 3, 3, {{128,0,0,128}}); // Upgrade color-only target.
     f.width = 97; f.height = 73;
     pixel(renderer->render(f), 3, 3, {{128,0,0,128}}); // Recreate stencil on resize.

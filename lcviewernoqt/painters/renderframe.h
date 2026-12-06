@@ -16,11 +16,12 @@ enum class Coverage { Triangles, Union, PartitionedUnion };
 constexpr bool resolvesCoverage(Coverage coverage) noexcept {
     return coverage == Coverage::Union || coverage == Coverage::PartitionedUnion;
 }
+enum class DrawSource { Vertices, Indices };
 // Straight channels are interpolated first, then premultiplied by the RHI shader.
 enum class ColorEncoding { Premultiplied, Straight };
 struct DrawRange {
-    std::size_t first = 0, count = 0; // vertex or index offsets, not byte offsets
-    bool indexed = false;
+    std::size_t first = 0, count = 0; // offsets in source elements, not bytes
+    DrawSource source = DrawSource::Vertices;
     Coverage coverage = Coverage::Triangles;
     ColorEncoding colorEncoding = ColorEncoding::Premultiplied;
     // Optional non-indexed stencil mask in the same vertex buffer.

@@ -8,6 +8,7 @@
 namespace lc { namespace rhi { namespace detail {
 namespace {
 using viewer::render::ColorEncoding;
+using viewer::render::DrawSource;
 using viewer::render::Frame;
 using viewer::render::Vertex;
 using viewer::render::resolvesCoverage;
@@ -170,7 +171,7 @@ Executor::Counts Executor::render(QRhiCommandBuffer* cb, QRhiRenderTarget* targe
                     cb->setGraphicsPipeline(pipelineFor(draw)); cb->setShaderResources(bindings.get());
                     if (unionDraw) cb->setStencilRef(++reference);
                 }
-                if (draw.indexed) { cb->drawIndexed(quint32(draw.count), 1, quint32(draw.first)); ++counts.indexed; }
+                if (draw.source == DrawSource::Indices) { cb->drawIndexed(quint32(draw.count), 1, quint32(draw.first)); ++counts.indexed; }
                 else cb->draw(quint32(draw.count), 1, quint32(draw.first));
                 ++counts.draws;
             }

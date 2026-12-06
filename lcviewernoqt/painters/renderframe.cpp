@@ -30,13 +30,14 @@ void validateFrame(const Frame& f) {
 
     std::size_t referenced = 0;
     for (const auto& draw : f.draws) {
-        const std::size_t size = draw.indexed ? f.indices.size() : f.vertices.size();
-        if ((draw.coverage != Coverage::Triangles && draw.coverage != Coverage::Union &&
+        const std::size_t size = draw.source == DrawSource::Indices ? f.indices.size() : f.vertices.size();
+        if ((draw.source != DrawSource::Vertices && draw.source != DrawSource::Indices) ||
+            (draw.coverage != Coverage::Triangles && draw.coverage != Coverage::Union &&
              draw.coverage != Coverage::PartitionedUnion) ||
             (draw.colorEncoding != ColorEncoding::Premultiplied && draw.colorEncoding != ColorEncoding::Straight) ||
             draw.count == 0 || draw.count % 3 != 0 || draw.first > size || draw.count > size - draw.first ||
             draw.count > MaxFrameElements - referenced ||
-            (draw.hasStencilMask() && (draw.indexed || draw.coverage != Coverage::Union ||
+            (draw.hasStencilMask() && (draw.source == DrawSource::Indices || draw.coverage != Coverage::Union ||
              draw.stencilMask.count % 3 != 0 ||
              draw.colorEncoding != ColorEncoding::Premultiplied ||
              draw.stencilMask.first > f.vertices.size() ||
@@ -48,9 +49,9 @@ void validateFrame(const Frame& f) {
             throw std::invalid_argument("Invalid frame draw range or resource limit");
         referenced += draw.count;
         referenced += draw.stencilMask.count;
-        const Vertex& first = f.vertices[draw.indexed ? f.indices[draw.first] : draw.first];
+        const Vertex& first = f.vertices[draw.source == DrawSource::Indices ? f.indices[draw.first] : draw.first];
         for (std::size_t i = 0; i < draw.count; ++i) {
-            const auto& v = f.vertices[draw.indexed ? f.indices[draw.first + i] : draw.first + i];
+            const auto& v = f.vertices[draw.source == DrawSource::Indices ? f.indices[draw.first + i] : draw.first + i];
             if (!color(v.r, v.g, v.b, v.a, draw.colorEncoding == ColorEncoding::Premultiplied))
                 throw std::invalid_argument("Frame draw color encoding mismatch");
             if (draw.coverage == Coverage::Union &&

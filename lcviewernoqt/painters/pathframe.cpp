@@ -68,7 +68,7 @@ void publish(Frame& frame, const std::vector<Vertex>& vertices,
 
     const auto first = frame.vertices.size();
     frame.vertices.insert(frame.vertices.end(), vertices.begin(), vertices.end());
-    frame.draws.push_back({first + maskCount, vertices.size() - maskCount, false, coverage, encoding,
+    frame.draws.push_back({first + maskCount, vertices.size() - maskCount, DrawSource::Vertices, coverage, encoding,
                            {maskCount ? first : 0, maskCount}});
 }
 
