@@ -49,19 +49,24 @@ private limit translation and recorded-work charging in
 `regiongeometry_p.h`. Direct CAD Region and previously recorded Region entry
 points now use the same budget contract without changing the public API. The
 new exact-budget gradient regression and all20 Region recorder tests pass
-locally. Exact-head source run `47625506237` on
-`ada5d3d7e8f8bdaa28a6c957427fe007b099047a` passed all67 jobs, including the
-five-platform matrix and serialized Intel RHI/Python profiles. This is source
-validation only; the local Mac has no usable Metal device, and the run does not
-close rendering, hardware, widget, phase or release gates.
+locally. Exact-head source run `47650247161` on
+`54bde1b08ad7607bd2ceba5a75ae3592e0527d03` passed all67 jobs, including all60
+five-platform source tuples, native-ID-verified Intel and ARM virtual-Metal
+routes, and serialized Intel RHI/Python profiles. Virtual Metal is source-CI
+evidence only. The local Mac has no usable Metal device; neither the run nor
+these checks close rendering, hardware, widget, phase or release gates.
 
 The ordered-frame API now tags each range with `DrawSource::Vertices` or
 `DrawSource::Indices` instead of a positional boolean; validation rejects
 unknown source values. macOS ARM64 Qt 6.12.0 builds `lcunittest` and
 `lcrenderertest`; all10 frame-contract tests and10 device-independent RHI tests
 pass. The previous exact-head run `47636781279` passed67/67 on
-`1c999a68ffe8c28c35651c28fcbc9e27ac333660`; it predates this API change, so a
-fresh source cohort is required. No GPU pixel result is claimed.
+`1c999a68ffe8c28c35651c28fcbc9e27ac333660`; it predates this API change. Exact
+candidate run `47650247161` on `54bde1b08ad7607bd2ceba5a75ae3592e0527d03`
+passed all67 jobs: all60 five-platform tuples, native-ID-verified Intel and
+ARM virtual-Metal source routes, protocol/Cairo checks and five serialized
+Intel profiles. Virtual devices qualify source CI only; no local GPU pixel
+result or physical-hardware acceptance is claimed.
 
 R2.4 remains provisional and incomplete. The Qt-free public `OffscreenRenderer`
 API is unchanged; its private QRhi implementation is separated by responsibility:
@@ -4341,7 +4346,7 @@ the moving documentation is not a version-14 provider pin.
 
 | Date | State | Scope and next action |
 |---|---|---|
-| 2026-12-06 | Refine ordered-frame source API | Replace the ambiguous indexed boolean with an explicit vertex/index source tag and reject unknown enum values. macOS ARM64 Qt 6.12.0 builds `lcunittest` and `lcrenderertest`; 10 frame-contract and 10 device-independent RHI tests pass. The prior `47636781279` 67/67 source cohort is for its exact earlier SHA only; publish this candidate and run a fresh five-platform cohort. Antialiasing, GPU pixels, application/widget/cache integration and cross-device error certification remain open. Legacy default and every acceptance gate stay unchanged; upstream reconciliation remains separate. |
+| 2026-12-06 | Refine ordered-frame source API; exact-head cohort passes | Replace the ambiguous indexed boolean with an explicit vertex/index source tag and reject unknown enum values. macOS ARM64 Qt 6.12.0 builds `lcunittest` and `lcrenderertest`; 10 frame-contract and 10 device-independent RHI tests pass. Exact-head run `47650247161` on `54bde1b08ad7607bd2ceba5a75ae3592e0527d03` passes all67 jobs: 60 five-platform source tuples, native-ID-verified Intel and ARM virtual-Metal source routes, protocol/Cairo checks and five serialized Intel profiles. Virtual routes are source-only; no local GPU pixel result is claimed. Antialiasing, application/widget/cache integration, cross-device error certification and hardware/phase/release gates remain open. Legacy default and upstream deferral are unchanged. |
 | 2026-12-05 | Refine recorder modules/API and bound Intel host CI work | Move curve/ellipse/polyline recording into a private implementation unit and centralize bounded command acceptance while preserving public APIs, semantics, tests and limits. Commit `b9a6cf815ad60ec6c7e7fec48199e643490d2670` passes local native build/header checks, 59 focused recorder tests, 160 source regressions, 10 device-independent RHI tests and the full 917-test script suite (12 expected macOS skips). Run `47576633618` had two MAC-X64 tests-on host jobs reach the unchanged 1,200-second profile deadline during final test compilation; no compiler error, other jobs passed. The follow-up batches independent Intel base/renderer library targets at 16 workers, with Lua/Python targets still separate; all target/test/assertion coverage and 300-second command/1,200-second profile caps stay unchanged. The focused batching test, full script suite, renderer inventory and Python-plan validation pass locally. Candidate `f9ab6fdd68bb5842ca0a05115ea4224b20f3fd88` is pushed to the authorized PR branch; exact-head run `47614328609` passes all 67 jobs, including five-platform source profiles and Intel virtual-Metal RHI/Python profiles. Pixel testing remains unavailable on this host without a Metal device. Legacy/default and every acceptance gate stay unchanged; upstream reconciliation remains separate. |
 | 2026-12-05 | Provisional R2.4 hatch-mask frame and executor slice | Add an optional typed stencil-mask vertex range to ordered draw commands; pack mask and union ink atomically, reject overlapping/indexed mask ranges, clear and reuse stencil per command, and blend each clipped ink pixel once. Add R2 inventory inputs and three regressions. The 65-case/255-variant inventory validates; all 916 script tests pass with 12 expected macOS skips, 23 frame/hatch CPU tests pass, and the RHI vertex-budget regression passes. `lcrenderertest` and `lcunittest` build on macOS ARM64 Qt 6.12.0. This host has no qualified Metal device, so hatch pixel execution remains pending hosted source CI. Keep legacy default, every acceptance gate open and unchanged, and upstream reconciliation separate. |
 | 2026-12-05 | Isolate QRhi execution and shader validation behind private modules | Keep the Qt-free `OffscreenRenderer` API unchanged while separating host lifecycle, command execution and shader validation; centralize the executor's coverage count. macOS ARM64 Qt 6.12.0 configures and builds `lcrenderertest`; factory/frame/shader tests pass 8/8 and the full script suite runs 916 tests, with 904 passes and 12 expected macOS skips. The local R1 runner rejects unknown translated-host state, and direct Metal rendering has no `MTLDevice`, so local pixel acceptance is not claimed. Exact-head run `47511097136` passed all 67 jobs on `d0ec8a4a225c4bfc3d4bc6c777e1dcbee464abaf`, including five-platform source profiles and Intel RHI/Python profiles; virtual Metal remains source-CI evidence only. Assertions/timeouts are unchanged; legacy stays default, gates remain open, and upstream reconciliation stays separate. |
