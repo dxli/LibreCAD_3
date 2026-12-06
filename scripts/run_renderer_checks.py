@@ -1352,9 +1352,11 @@ def build_host_source(args):
             ('tests',test_names if not overlap_tests and not split_intel_tests else [])):
         if names:
             # Intel Mac UI, widget and test objects need separate capped builds.
-            workers=('16' if args.platform=='MAC-X64' else '6') \
-                if overlap_tests and (label in ('ui-widgets','tests') or
-                                      (args.platform=='MAC-X64' and label=='ui-objects')) else host_workers
+            if args.platform=='MAC-X64' and label=='tests':workers='20'
+            elif overlap_tests and (label in ('ui-widgets','tests') or
+                                    (args.platform=='MAC-X64' and label=='ui-objects')):
+                workers='16' if args.platform=='MAC-X64' else '6'
+            else:workers=host_workers
             step([cmake,'--build',str(build),'--config','Release','--target',*names,'--parallel',workers],label)
     if install:
         # This C archive is installed by TinySpline but is not a CLI link
