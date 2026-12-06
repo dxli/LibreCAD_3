@@ -49,8 +49,11 @@ private limit translation and recorded-work charging in
 `regiongeometry_p.h`. Direct CAD Region and previously recorded Region entry
 points now use the same budget contract without changing the public API. The
 new exact-budget gradient regression and all20 Region recorder tests pass
-locally; fresh hosted source CI is required for the changed candidate. This
-does not close rendering, hardware, widget, phase or release gates.
+locally. Exact-head source run `47625506237` on
+`ada5d3d7e8f8bdaa28a6c957427fe007b099047a` passed all67 jobs, including the
+five-platform matrix and serialized Intel RHI/Python profiles. This is source
+validation only; the local Mac has no usable Metal device, and the run does not
+close rendering, hardware, widget, phase or release gates.
 
 R2.4 remains provisional and incomplete. The Qt-free public `OffscreenRenderer`
 API is unchanged; its private QRhi implementation is separated by responsibility:
