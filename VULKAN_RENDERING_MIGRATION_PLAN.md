@@ -215,9 +215,16 @@ header check, all446 CPU tests, all160 renderer-source tests, and all37 local
 Metal RHI/pixel tests pass on macOS ARM64 with Qt6.12.0; the two focused AA
 tests pass 2/2. Exact-head run `47810087628` had no failing jobs, but was
 cancelled with 35/61 jobs complete when this API refinement superseded its
-head. The physical Metal pixel result does not close platform or hardware
-acceptance. Fresh exact-head five-platform source CI is required after
-publishing this refactor.
+head. Run `47815615275` then exposed a Windows SwiftShader diagonal-pixel
+regression (expected alpha75, actual78 at `(5,6)`, unchanged tolerance2) and a
+separate Windows CMake startup timeout. The failing RHI artifact
+`16058658229` preserves the pixel evidence. The shader now uses the fragment
+pixel center and its reflected interface contract matches the reduced varyings;
+all37 local Metal tests, all160 renderer-source tests and all116 renderer-
+inventory tests pass with unchanged assertions. The run was cancelled after
+this correction superseded its head. Retry the startup-timeout profile under
+the same command cap in fresh exact-head five-platform source CI. The local
+physical Metal pixels do not close platform or hardware acceptance.
 
 Fresh run `47576633618` on `b9a6cf815ad60ec6c7e7fec48199e643490d2670` completed
 with only the two MAC-X64 tests-on host profiles failing: each reached the

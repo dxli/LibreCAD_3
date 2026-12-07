@@ -4,10 +4,9 @@ layout(location = 1) in vec2 inEnd;
 layout(location = 2) in float inRadius;
 layout(location = 3) in vec4 inColor;
 layout(location = 0) out vec4 vColor;
-layout(location = 1) out vec2 vPosition;
-layout(location = 2) out vec2 vStart;
-layout(location = 3) out vec2 vEnd;
-layout(location = 4) out float vRadius;
+layout(location = 1) out vec2 vStart;
+layout(location = 2) out vec2 vEnd;
+layout(location = 3) out float vRadius;
 layout(binding = 0) uniform buf { mat4 mvp; } ubuf;
 void main()
 {
@@ -25,7 +24,6 @@ void main()
                       corner == 1 ? p1 : corner == 2 || corner == 4 ? p2 : p3;
     gl_Position = ubuf.mvp * vec4(inPosition, 0.0, 1.0);
     vColor = inColor;
-    vPosition = inPosition;
     vStart = inStart;
     vEnd = inEnd;
     vRadius = inRadius;
