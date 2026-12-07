@@ -3,6 +3,7 @@
 
 namespace lc { namespace viewer { namespace render {
 struct PreparedStroke;
+struct PreparedAnalyticLine;
 struct PreparedFill;
 struct PreparedGradientFill;
 struct PreparedTiledHatch;
@@ -14,6 +15,7 @@ class PreparedFrameBuilder {
 public:
     PreparedFrameBuilder(int width, int height, std::array<float,4> clear = {{0,0,0,1}});
     void append(const PreparedStroke& stroke);
+    void append(const PreparedAnalyticLine& line);
     void append(const PreparedFill& fill);
     void append(const PreparedGradientFill& fill);
     void append(const PreparedTiledHatch& hatch);

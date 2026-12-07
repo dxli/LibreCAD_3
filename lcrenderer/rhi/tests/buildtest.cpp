@@ -8,6 +8,7 @@
 #include "painters/pathgradient.h"
 #include "painters/pathhatchtile.h"
 #include "painters/pathstroke.h"
+#include "painters/pathantialias.h"
 #include "painters/pathframe.h"
 #include <QFile>
 #include <QGuiApplication>
@@ -420,6 +421,40 @@ TEST_F(RenderBuildTest, RecordedStrokePreparationRendersEachCommandOnceInOrder) 
     frame.draws[0].coverage = Coverage::Triangles;
     pixel(renderer->render(frame), 5, 8, {{96,0,128,223}});
 }
+TEST_F(RenderBuildTest, AnalyticLineAntialiasUsesBoundedSubpixelCoverage) {
+    using namespace lc::viewer::render;
+    PathRecorder recorder;recorder.source(1,0,0);recorder.moveTo({2,8.25});recorder.lineTo({10,8.25});recorder.stroke();
+    PreparedAnalyticLine line;ASSERT_TRUE(prepareAnalyticLine(recorder.commands()[0],{},line));
+    PreparedFrameBuilder transparent(16,16,{{0,0,0,0}});transparent.append(line);
+    const auto clear=renderer->render(std::move(transparent).finish());
+    ASSERT_EQ(1u,clear.drawCount);EXPECT_EQ(0u,clear.indexedDrawCount);
+    pixel(clear,5,7,{{64,0,0,64}});pixel(clear,5,8,{{191,0,0,191}});pixel(clear,5,9,{{0,0,0,0}});
+
+    PreparedFrameBuilder opaque(16,16,{{0,0,1,1}});opaque.append(line);
+    const auto over=renderer->render(std::move(opaque).finish());
+    pixel(over,5,7,{{64,0,191,255}});pixel(over,5,8,{{191,0,64,255}});
+
+    PathRecorder fill;fill.antialias(false);fill.source(0,0,1,.5);fill.rectangle({4,7},4,2);fill.fill();
+    const auto blue=prepareFill(fill.commands()[0]);
+    PreparedFrameBuilder mixed(16,16,{{0,0,0,0}});mixed.append(line);mixed.append(blue);
+    const auto lineFirst=renderer->render(std::move(mixed).finish());
+    ASSERT_EQ(2u,lineFirst.drawCount);pixel(lineFirst,5,7,{{32,0,128,159}});pixel(lineFirst,5,8,{{96,0,128,223}});
+    PreparedFrameBuilder reversed(16,16,{{0,0,0,0}});reversed.append(blue);reversed.append(line);
+    const auto fillFirst=renderer->render(std::move(reversed).finish());
+    pixel(fillFirst,5,7,{{64,0,96,159}});pixel(fillFirst,5,8,{{191,0,32,223}});
+
+    PathRecorder diagonal;diagonal.source(1,0,0);diagonal.moveTo({2,2});diagonal.lineTo({14,14});diagonal.stroke();
+    PreparedAnalyticLine diagonalLine;ASSERT_TRUE(prepareAnalyticLine(diagonal.commands()[0],{},diagonalLine));
+    PreparedFrameBuilder angled(16,16,{{0,0,0,0}});angled.append(diagonalLine);
+    const auto diagonalPixels=renderer->render(std::move(angled).finish());
+    pixel(diagonalPixels,5,5,{{255,0,0,255}});pixel(diagonalPixels,5,6,{{75,0,0,75}});
+
+    PathRecorder green;green.source(0,1,0);green.moveTo({2,12.25});green.lineTo({10,12.25});green.stroke();
+    PreparedAnalyticLine greenLine;ASSERT_TRUE(prepareAnalyticLine(green.commands()[0],{},greenLine));
+    PreparedFrameBuilder batch(16,16,{{0,0,0,0}});batch.append(line);batch.append(greenLine);
+    const auto twoLines=renderer->render(std::move(batch).finish());
+    ASSERT_EQ(2u,twoLines.drawCount);pixel(twoLines,5,11,{{0,64,0,64}});pixel(twoLines,5,12,{{0,191,0,191}});
+}
 TEST_F(RenderBuildTest, RecordedFillAndStrokePreserveHoleAndOrder) {
     using namespace lc::viewer::render;
     PathRecorder recorder; recorder.antialias(false);
@@ -718,6 +753,10 @@ TEST(RenderShaderTest, EmbeddedVariantsAndRegistration) {
     EXPECT_NO_THROW(lc::rhi::detail::checkedShader(vertexBytes(), QShader::VertexStage));
     EXPECT_NO_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/triangles.frag.qsb", QShader::FragmentStage));
     EXPECT_NO_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/triangles_straight.frag.qsb", QShader::FragmentStage));
+    EXPECT_NO_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/analytic_line.vert.qsb", QShader::VertexStage,
+        lc::rhi::detail::ShaderLayout::AnalyticLine));
+    EXPECT_NO_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/analytic_line.frag.qsb", QShader::FragmentStage,
+        lc::rhi::detail::ShaderLayout::AnalyticLine));
 }
 TEST(RenderShaderTest, MissingAndCorrupt) {
     EXPECT_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/missing.qsb", QShader::VertexStage), std::runtime_error);

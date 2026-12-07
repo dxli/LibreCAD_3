@@ -16,9 +16,11 @@ enum class Coverage { Triangles, Union, PartitionedUnion };
 constexpr bool resolvesCoverage(Coverage coverage) noexcept {
     return coverage == Coverage::Union || coverage == Coverage::PartitionedUnion;
 }
-enum class DrawSource { Vertices, Indices };
+enum class DrawSource { Vertices, Indices, AnalyticLines };
 // Straight channels are interpolated first, then premultiplied by the RHI shader.
 enum class ColorEncoding { Premultiplied, Straight };
+// One record carries one butt-capped line; the vertex shader expands its quad.
+struct AnalyticLine { float ax, ay, bx, by, radius, r, g, b, a; };
 struct DrawRange {
     std::size_t first = 0, count = 0; // offsets in source elements, not bytes
     DrawSource source = DrawSource::Vertices;
@@ -32,6 +34,7 @@ struct Frame {
     int width = 0, height = 0;
     std::array<float, 4> clear{{0, 0, 0, 1}}; // always premultiplied
     std::vector<Vertex> vertices;
+    std::vector<AnalyticLine> analyticLines;
     // UInt32 triangle indices. In implicit single-batch mode, empty selects
     // non-indexed triangles; explicit draws can use either kind of range.
     std::vector<std::uint32_t> indices;

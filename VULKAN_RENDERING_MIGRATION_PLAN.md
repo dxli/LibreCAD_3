@@ -1,6 +1,6 @@
 # Vulkan rendering migration plan
 
-Status: full-plan implementation active 2026-12-06; R0/D1–D6 and every platform
+Status: full-plan implementation active 2026-12-07; R0/D1–D6 and every platform
 acceptance gate remain open. The current goal authorizes provisional implementation
 throughout the plan; acceptance, default cutover, releases and legacy retirement
 still require their stated evidence.
@@ -161,31 +161,41 @@ this Mac because Qt reports no usable Metal device; exact-head hosted source CI
 must verify it on supported source routes. Source pixels do not close a
 platform or rendering acceptance gate.
 
-R2.4 antialiasing is not implemented: `PreparedFrameBuilder` rejects commands
-whose antialias state is enabled, and the executor remains single-sample. Keep
-that explicit failure until a per-command coverage representation is ready.
-Stroke triangles intentionally overlap and are stencil-unioned before one
-OVER; feathering each triangle would expose internal seams or discard later
-coverage. Do not substitute frame-wide MSAA, which cannot implement mixed
-per-command antialias state under the single-sample contract.
+R2.4 antialiasing is provisional and limited to one supported stroke case. The
+mesh-only `PreparedStroke` API remains separate from `pathantialias.h`, whose
+`prepareAnalyticLine()` try-prepares a typed butt-capped line. The frame
+stores one compact line record per range; a dedicated RHI instance buffer and
+SPIR-V/MSL shaders expand its quad and compute signed-distance pixel coverage.
+The general triangle ranges and stroke-union pipeline remain unchanged. CPU
+packing charges endpoint and radius rounding and reserves 0.125 physical pixel
+plus scale-aware shader arithmetic within the shared 0.25-pixel error budget.
+Unsupported AA commands still fail closed.
+
+The supported subset requires an identity transform, one nonzero straight
+segment, a physical width, butt cap and solid dash state. Curves, multiple
+segments, other caps/joins, dashed strokes, fills and hatches remain
+unsupported when antialiasing is enabled. No automatic mesh fallback or frame-
+wide MSAA is permitted; stroke triangles intentionally overlap and stencil-
+union before one OVER, so feathering individual triangles would expose seams.
+The executor remains single-sample, and this subset does not implement F6.
 
 R2.4 antialias implementation sequence:
 
-1. Add bounded coverage data to prepared commands, separate from interior mesh
-   triangles. Preserve one union and one OVER per paint command, plus hatch
-   mask clipping before ink coverage resolves.
-2. Prepare analytic boundary coverage with the existing aggregate 0.25 physical
-   pixel geometry/error budget. Reject unsupported or uncertifiable topology
-   atomically; do not silently disable antialiasing.
-3. Add SPIR-V/MSL shader coverage and offscreen pixel cases for subpixel edge
-   motion, stroke caps/joins/dashes, fills/holes, hatch boundaries, transparent
-   and opaque backgrounds, and antialias off/on in one frame. Verify interiors
-   stay unchanged and each command blends once. Retain single-sample targets;
-   qualify MSAA separately.
+1. Extend the typed coverage payload to additional stroke/fill/hatch boundaries,
+   separate from interior triangles. Preserve one union and one OVER per paint
+   command, with hatch masks applied before ink resolves.
+2. Certify caps, joins, dashes, curved strokes, fill holes and hatch clipping
+   against the shared 0.25 physical-pixel error budget. Reject unsupported or
+   uncertifiable topology atomically.
+3. Keep SPIR-V/MSL and pixel regressions for subpixel edges, line orientations,
+   transparent/opaque backgrounds and mixed AA on/off in one frame; add cap,
+   join, dash, fill/hole and hatch cases. Verify interiors stay unchanged and
+   each command blends once. Retain single-sample targets; qualify MSAA
+   separately.
 
-Next: implement and locally validate the bounded per-command coverage contract;
-then continue application/widget/cache integration and cross-device error
-certification. Refresh the concave hatch-mask case with each exact-head CI run.
+Next: complete the geometry domains and GPU coverage tests, then continue
+application/widget/cache integration and cross-device error certification.
+Refresh all R2.4 source-smoke cases with every exact-head five-platform run.
 R0, D1–D6, physical hardware, package, release and retirement gates remain open.
 Legacy remains default; upstream reconciliation remains separate. Local checks
 and source-CI results do not accept a migration phase.
@@ -4421,6 +4431,7 @@ the moving documentation is not a version-14 provider pin.
 
 | Date | State | Scope and next action |
 |---|---|---|
+| 2026-12-07 | Split and bound the provisional antialias line API; local validation passes | Keep the mesh-only `PreparedStroke` separate from `pathantialias.h`; pass `StrokeStyle` by const reference and record one bounded butt-line value per frame range. Dedicated SPIR-V/MSL coverage rendering stays single-sample; unsupported AA geometry fails closed. macOS ARM64 Qt 6.12.0 builds the CPU header check, `lcunittest` passes446/446, and the local Metal hardware RHI suite passes37/37. Renderer source tests pass160/160; all917 repository scripts pass with12 expected macOS skips. The 65-case/256-variant inventory, full Python-plan validation and `git diff --check` pass. Exact-head five-platform source CI is pending. This is one limited stroke path only; legacy stays default, R0/D1–D6, hardware/application/package/release and retirement gates stay open, and upstream reconciliation remains separate. |
 | 2026-12-07 | Make the R2.4 antialiasing gap implementation-ready | Source audit confirms prepared-frame assembly rejects antialias-enabled commands and the RHI executor is single-sample. Stroke triangles overlap and resolve through one stencil union/OVER, so per-triangle feathering would expose internal seams or discard coverage; frame-wide MSAA would not preserve mixed per-command state. Add a bounded per-command coverage payload separate from interior triangles, retain mask-before-ink resolution and the shared 0.25 physical-pixel error budget, then validate SPIR-V/MSL output with subpixel, stroke, fill, hatch and alpha-background pixel cases. This records the implementation contract only: no renderer source/test changed, antialiasing and all phase/hardware/release gates remain open, and legacy stays default. `git diff --check` passes. |
 | 2026-12-07 | Bind executor API to its prepared target; exact-head cohort passes | Commit `8136f1ec7a89f4ff4ccab411fdf85281f74a740f` makes `prepare(target,frame)` derive and bind the target's QRhi owner; `render(commandBuffer,frame)` uses that target and checks owner/device identity, with explicit release before target destruction. Local build and regression suites pass: 112 renderer-case, 39 runner, 160 source tests and full Python-plan validation; this Mac has no usable Metal device, so no local GPU-pixel claim. Exact-head run [47754914566](https://github.com/dxli/LibreCAD_3/actions/runs/47754914566) passes 67/67 jobs/checks: 60 source tuples across five architectures, protocol/Cairo and five serialized Intel profiles. ARM virtual-Metal artifact `16033319121` (SHA-256 `5718b7e487e0fd62dd696eb4cb47e71235819b8d648811a13db6bb754630c863`, expires 2027-03-07) records the authorized distinct R1 source/offscreen tuple, 36/36 discovered/executed IDs and three consistent native attestations: registry ID `4294967706`, `AppleParavirtGPU`, Qt type `1`. This is source-CI proof only. Legacy stays default; hardware, R0/R1, D1–D6, later-phase, application/widget, package/release gates remain open; upstream reconciliation stays separate. |
 | 2026-12-06 | Increase Intel test-build parallelism after command timeout | Reordered follow-up run `47667228125` on `d1ce647f2b114460707eac4db8010952eb96133b` timed out at the unchanged 300-second command cap after compiling 134/151 Ninja actions for `lcunittest` and CPU header checks; no compiler diagnostic or assertion failure. Increase only the MAC-X64 tests-on command from 16 to 20 workers; keep target set, IDs, assertions and 300/1,200-second caps. Two focused scheduling regressions pass locally; fresh five-platform source CI pending. Legacy default and every acceptance gate remain open; upstream reconciliation stays separate. |

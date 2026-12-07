@@ -10,6 +10,7 @@ namespace {
 using viewer::render::ColorEncoding;
 using viewer::render::DrawSource;
 using viewer::render::Frame;
+using viewer::render::AnalyticLine;
 using viewer::render::Vertex;
 using viewer::render::resolvesCoverage;
 
@@ -27,14 +28,19 @@ bool needsStencilClear(const Frame& frame) {
         [](const auto& draw) { return draw.hasStencilMask(); });
 }
 static_assert(sizeof(Vertex) == 6 * sizeof(float), "RHI vertex layout must be packed floats");
+static_assert(sizeof(AnalyticLine) == 9 * sizeof(float), "RHI analytic-line layout must be packed floats");
 
 Executor::Executor()
     : vertex(resourceShader(":/librecad/rhi/triangles.vert.qsb", QShader::VertexStage)),
       fragment(resourceShader(":/librecad/rhi/triangles.frag.qsb", QShader::FragmentStage)),
-      straightFragment(resourceShader(":/librecad/rhi/triangles_straight.frag.qsb", QShader::FragmentStage)) {}
+      straightFragment(resourceShader(":/librecad/rhi/triangles_straight.frag.qsb", QShader::FragmentStage)),
+      analyticLineVertex(resourceShader(":/librecad/rhi/analytic_line.vert.qsb", QShader::VertexStage,
+                                        ShaderLayout::AnalyticLine)),
+      analyticLineFragment(resourceShader(":/librecad/rhi/analytic_line.frag.qsb", QShader::FragmentStage,
+                                          ShaderLayout::AnalyticLine)) {}
 
 void Executor::releaseTarget() {
-    clearStencil.reset(); maskPipeline.reset(); unionStraightPipeline.reset(); straightPipeline.reset();
+    clearStencil.reset(); analyticLinePipeline.reset(); maskPipeline.reset(); unionStraightPipeline.reset(); straightPipeline.reset();
     maskedUnionPipeline.reset(); unionPipeline.reset(); pipeline.reset(); pass = nullptr; target = nullptr;
 }
 
@@ -50,12 +56,18 @@ void Executor::prepare(QRhiRenderTarget* target, const Frame& frame) {
         [](const auto& draw) { return draw.hasStencilMask(); });
     const std::size_t extra = needsStencilClear(frame) ? 3 : 0;
     require(frame.vertices.size() <= std::size_t(std::numeric_limits<int>::max()) / sizeof(Vertex) - extra &&
+            frame.analyticLines.size() <= std::size_t(std::numeric_limits<int>::max()) / sizeof(AnalyticLine) &&
             frame.indices.size() <= std::size_t(std::numeric_limits<int>::max()) / sizeof(std::uint32_t),
             "RHI buffer size exceeds supported range");
     const int required = std::max(int(sizeof(Vertex)), int((frame.vertices.size() + extra) * sizeof(Vertex)));
     if (!vertices || vertices->size() < quint32(required)) {
         vertices.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer, required));
         require(vertices && vertices->create(), "RHI vertex allocation failed");
+    }
+    const int lineBytes = int(frame.analyticLines.size() * sizeof(AnalyticLine));
+    if (lineBytes && (!analyticLines || analyticLines->size() < quint32(lineBytes))) {
+        analyticLines.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer, lineBytes));
+        require(analyticLines && analyticLines->create(), "RHI analytic-line allocation failed");
     }
     const int indexBytes = int(frame.indices.size() * sizeof(std::uint32_t));
     if (indexBytes && (!indices || indices->size() < quint32(indexBytes))) {
@@ -71,15 +83,24 @@ void Executor::prepare(QRhiRenderTarget* target, const Frame& frame) {
         require(bindings->create(), "RHI bindings creation failed");
     }
     enum class PipelineKind { Triangles, Union, MaskedUnion, Mask, ClearStencil };
-    auto createPipeline = [&](PipelineKind kind, ColorEncoding encoding = ColorEncoding::Premultiplied) {
+    auto createPipeline = [&](PipelineKind kind, ColorEncoding encoding = ColorEncoding::Premultiplied,
+                              bool analyticLine = false) {
         std::unique_ptr<QRhiGraphicsPipeline> result(rhi->newGraphicsPipeline());
         require(bool(result), "RHI pipeline allocation failed");
-        result->setShaderStages({{QRhiShaderStage::Vertex, vertex},
-            {QRhiShaderStage::Fragment, encoding == ColorEncoding::Straight ? straightFragment : fragment}});
+        result->setShaderStages({{QRhiShaderStage::Vertex, analyticLine ? analyticLineVertex : vertex},
+            {QRhiShaderStage::Fragment, analyticLine ? analyticLineFragment :
+                (encoding == ColorEncoding::Straight ? straightFragment : fragment)}});
         QRhiVertexInputLayout layout;
-        layout.setBindings({{sizeof(Vertex)}});
-        layout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, 0},
-                              {0, 1, QRhiVertexInputAttribute::Float4, 2 * sizeof(float)}});
+        layout.setBindings({{quint32(analyticLine ? sizeof(AnalyticLine) : sizeof(Vertex)),
+            analyticLine ? QRhiVertexInputBinding::PerInstance : QRhiVertexInputBinding::PerVertex}});
+        if (analyticLine)
+            layout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, offsetof(AnalyticLine, ax)},
+                {0, 1, QRhiVertexInputAttribute::Float2, offsetof(AnalyticLine, bx)},
+                {0, 2, QRhiVertexInputAttribute::Float, offsetof(AnalyticLine, radius)},
+                {0, 3, QRhiVertexInputAttribute::Float4, offsetof(AnalyticLine, r)}});
+        else
+            layout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, 0},
+                                  {0, 1, QRhiVertexInputAttribute::Float4, 2 * sizeof(float)}});
         result->setVertexInputLayout(layout);
         result->setCullMode(QRhiGraphicsPipeline::None);
         result->setDepthTest(false); result->setDepthWrite(false);
@@ -121,6 +142,8 @@ void Executor::prepare(QRhiRenderTarget* target, const Frame& frame) {
     if (straightUnion && !unionStraightPipeline)
         unionStraightPipeline = createPipeline(PipelineKind::Union, ColorEncoding::Straight);
     if (extra && !clearStencil) clearStencil = createPipeline(PipelineKind::ClearStencil);
+    if (!frame.analyticLines.empty() && !analyticLinePipeline)
+        analyticLinePipeline = createPipeline(PipelineKind::Triangles, ColorEncoding::Premultiplied, true);
     pass = target->renderPassDescriptor();
 }
 
@@ -131,9 +154,12 @@ Executor::Counts Executor::render(QRhiCommandBuffer* cb, const Frame& frame) {
     auto* updates = device->nextResourceUpdateBatch();
     QMatrix4x4 matrix = device->clipSpaceCorrMatrix();
     matrix.ortho(0, float(frame.width), float(frame.height), 0, -1, 1);
+    const int lineBytes = int(frame.analyticLines.size() * sizeof(AnalyticLine));
     updates->updateDynamicBuffer(uniforms.get(), 0, 64, matrix.constData());
     if (!frame.vertices.empty())
         updates->updateDynamicBuffer(vertices.get(), 0, int(frame.vertices.size() * sizeof(Vertex)), frame.vertices.data());
+    if (!frame.analyticLines.empty())
+        updates->updateDynamicBuffer(analyticLines.get(), 0, lineBytes, frame.analyticLines.data());
     if (needsStencilClear(frame)) {
         // This triangle covers every pixel centre without touching color.
         const Vertex clear[] = {{0, 0, 0, 0, 0, 0}, {2.f * frame.width, 0, 0, 0, 0, 0},
@@ -145,9 +171,9 @@ Executor::Counts Executor::render(QRhiCommandBuffer* cb, const Frame& frame) {
     cb->beginPass(target, QColor::fromRgbF(frame.clear[0], frame.clear[1], frame.clear[2], frame.clear[3]), {1, 0}, updates);
     cb->setGraphicsPipeline(pipeline.get()); cb->setShaderResources(bindings.get());
     cb->setViewport({0, 0, float(frame.width), float(frame.height)});
-    if (!frame.vertices.empty()) {
-        const QRhiCommandBuffer::VertexInput input(vertices.get(), 0);
-        cb->setVertexInput(0, 1, &input, frame.indices.empty() ? nullptr : indices.get(), 0,
+    if (!frame.vertices.empty() || !frame.analyticLines.empty()) {
+        const QRhiCommandBuffer::VertexInput baseInput(vertices.get(), 0);
+        cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : indices.get(), 0,
                            QRhiCommandBuffer::IndexUInt32);
         if (frame.draws.empty()) {
             if (frame.indices.empty()) cb->draw(quint32(frame.vertices.size()));
@@ -156,6 +182,8 @@ Executor::Counts Executor::render(QRhiCommandBuffer* cb, const Frame& frame) {
         } else {
             unsigned reference = 0;
             for (const auto& draw : frame.draws) {
+                cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : indices.get(), 0,
+                                   QRhiCommandBuffer::IndexUInt32);
                 const bool unionDraw = resolvesCoverage(draw.coverage);
                 if (draw.hasStencilMask()) {
                     // Mask and ink union use private stencil values 1 and 2;
@@ -175,7 +203,14 @@ Executor::Counts Executor::render(QRhiCommandBuffer* cb, const Frame& frame) {
                     cb->setGraphicsPipeline(pipelineFor(draw)); cb->setShaderResources(bindings.get());
                     if (unionDraw) cb->setStencilRef(++reference);
                 }
-                if (draw.source == DrawSource::Indices) { cb->drawIndexed(quint32(draw.count), 1, quint32(draw.first)); ++counts.indexed; }
+                if (draw.source == DrawSource::AnalyticLines) {
+                    const QRhiCommandBuffer::VertexInput input(analyticLines.get(), 0);
+                    cb->setVertexInput(0, 1, &input);
+                    cb->draw(6, quint32(draw.count), 0, quint32(draw.first));
+                }
+                else if (draw.source == DrawSource::Indices) {
+                    cb->drawIndexed(quint32(draw.count), 1, quint32(draw.first)); ++counts.indexed;
+                }
                 else cb->draw(quint32(draw.count), 1, quint32(draw.first));
                 ++counts.draws;
             }
@@ -186,11 +221,13 @@ Executor::Counts Executor::render(QRhiCommandBuffer* cb, const Frame& frame) {
 }
 
 QByteArray Executor::shaderIdentity() const {
-    return QCryptographicHash::hash(vertex.serialized() + fragment.serialized() + straightFragment.serialized(),
+    return QCryptographicHash::hash(vertex.serialized() + fragment.serialized() + straightFragment.serialized() +
+                                    analyticLineVertex.serialized() + analyticLineFragment.serialized(),
                                     QCryptographicHash::Sha256).toHex();
 }
 
 QRhiGraphicsPipeline* Executor::pipelineFor(const viewer::render::DrawRange& draw) const {
+    if (draw.source == DrawSource::AnalyticLines) return analyticLinePipeline.get();
     const bool coverage = resolvesCoverage(draw.coverage);
     if (draw.colorEncoding == ColorEncoding::Straight)
         return coverage ? unionStraightPipeline.get() : straightPipeline.get();

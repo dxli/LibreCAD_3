@@ -1,4 +1,5 @@
 #include "pathframe.h"
+#include "pathantialias.h"
 #include "pathgradient.h"
 #include "pathfill.h"
 #include "pathhatchtile.h"
@@ -22,8 +23,7 @@ void validatePaint(const PaintState& state, double positionBound) {
         check(std::isfinite(channel) && channel >= 0 && channel <= 1, "invalid-color");
 }
 
-void validateAppendTarget(const Frame& frame, const PaintState& state) {
-    check(!state.antialias, "unsupported-frame-antialias");
+void validateAppendTarget(const Frame& frame) {
     check(frame.width && frame.height, "suspended-frame");
     check(frame.draws.size() < MaxFrameElements, "draw-limit");
 }
@@ -57,9 +57,38 @@ Vertex pack(const Frame& frame, Point point, const std::array<double,4>& rgba,
             float(rgba[2]) * factor, alpha};
 }
 
+void appendAnalyticLine(Frame& frame, const PreparedAnalyticLine& line) {
+    validatePaint(line.state, 0);
+    check(line.state.antialias, "line-antialias-required");
+    const double dx = line.end.x - line.start.x, dy = line.end.y - line.start.y;
+    const double length = std::hypot(dx, dy);
+    check(std::isfinite(length) && length > 0 && std::isfinite(line.radius) &&
+          line.radius > 0 && line.radius <= 1e8,
+          "invalid-analytic-line");
+    check(frame.analyticLines.size() < MaxFrameElements &&
+          frame.vertices.size() <= MaxFrameElements - frame.analyticLines.size() - 1, "vertex-limit");
+    validateAppendTarget(frame);
+
+    const float radius = float(line.radius);
+    const double radiusError = std::abs(double(radius) - line.radius);
+    check(std::isfinite(radius) && radius > 0, "precision-limit");
+    const auto start = pack(frame, line.start, line.state.rgba, radiusError, ColorEncoding::Premultiplied);
+    const auto end = pack(frame, line.end, line.state.rgba, radiusError, ColorEncoding::Premultiplied);
+    check(start.x != end.x || start.y != end.y, "precision-limit");
+    const AnalyticLine packed{start.x, start.y, end.x, end.y, radius, start.r, start.g, start.b, start.a};
+    if (frame.draws.size() == frame.draws.capacity())
+        frame.draws.reserve(std::min(MaxFrameElements, std::max<std::size_t>(1, frame.draws.size() * 2)));
+    const std::size_t first = frame.analyticLines.size();
+    frame.analyticLines.reserve(first + 1);
+    frame.analyticLines.push_back(packed);
+    frame.draws.push_back({first, 1, DrawSource::AnalyticLines, Coverage::Triangles,
+                           ColorEncoding::Premultiplied, {}});
+}
+
 void publish(Frame& frame, const std::vector<Vertex>& vertices,
              Coverage coverage, ColorEncoding encoding, std::size_t maskCount = 0) {
-    check(vertices.size() <= MaxFrameElements - frame.vertices.size(), "vertex-limit");
+    check(frame.analyticLines.size() <= MaxFrameElements - frame.vertices.size() &&
+          vertices.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size(), "vertex-limit");
     check(maskCount <= vertices.size() && maskCount % 3 == 0 &&
           (vertices.size() - maskCount) % 3 == 0, "invalid-hatch-mask");
     if (vertices.empty() || maskCount == vertices.size()) return;
@@ -83,9 +112,12 @@ void packTriangles(const Frame& frame, std::vector<Vertex>& vertices,
 void appendSolid(Frame& frame, const std::vector<Triangle>& triangles,
                  const PaintState& state, double positionBound) {
     validatePaint(state, positionBound);
-    check(triangles.size() <= (MaxFrameElements - frame.vertices.size()) / 3, "vertex-limit");
+    check(frame.analyticLines.size() <= MaxFrameElements - frame.vertices.size() &&
+          triangles.size() <= (MaxFrameElements - frame.vertices.size() - frame.analyticLines.size()) / 3,
+          "vertex-limit");
     if (triangles.empty()) return;
-    validateAppendTarget(frame, state);
+    check(!state.antialias, "unsupported-frame-antialias");
+    validateAppendTarget(frame);
 
     std::vector<Vertex> vertices;
     vertices.reserve(triangles.size() * 3);
@@ -97,9 +129,11 @@ void appendGradient(Frame& frame, const PreparedGradientFill& prepared) {
     const auto& fill = prepared.fill;
     validatePaint(fill.state, fill.positionBound);
     if (fill.triangles.empty()) return;
-    validateAppendTarget(frame, fill.state);
+    check(!fill.state.antialias, "unsupported-frame-antialias");
+    validateAppendTarget(frame);
 
-    const auto mesh = prepareGradientMesh(prepared, {MaxFrameElements - frame.vertices.size(), MaxFrameElements});
+    const auto available = MaxFrameElements - frame.vertices.size() - frame.analyticLines.size();
+    const auto mesh = prepareGradientMesh(prepared, {available, MaxFrameElements});
     const double bound = std::nextafter(fill.positionBound + mesh.positionBound,
                                         std::numeric_limits<double>::infinity());
     std::vector<Vertex> vertices;
@@ -118,12 +152,13 @@ void appendHatch(Frame& frame, const PreparedTiledHatch& hatch) {
     validatePaint(mask.state, bound);
     validatePaint(ink.state, bound);
     check(ink.coverage == StrokeCoverage::UnionBeforeOver, "invalid-stroke-coverage");
-    check(mask.triangles.size() <= MaxFrameElements / 3 &&
-          ink.triangles.size() <= MaxFrameElements / 3 - mask.triangles.size(), "vertex-limit");
+    const auto available = MaxFrameElements - frame.vertices.size() - frame.analyticLines.size();
+    check(mask.triangles.size() <= available / 3 &&
+          ink.triangles.size() <= available / 3 - mask.triangles.size(), "vertex-limit");
     const std::size_t maskCount = mask.triangles.size() * 3, inkCount = ink.triangles.size() * 3;
     if (!maskCount || !inkCount) return;
-    validateAppendTarget(frame, mask.state);
-    validateAppendTarget(frame, ink.state);
+    check(!mask.state.antialias && !ink.state.antialias, "unsupported-frame-antialias");
+    validateAppendTarget(frame);
 
     std::vector<Vertex> vertices;
     vertices.reserve(maskCount + inkCount);
@@ -144,6 +179,10 @@ PreparedFrameBuilder::PreparedFrameBuilder(int width, int height, std::array<flo
 void PreparedFrameBuilder::append(const PreparedStroke& stroke) {
     check(stroke.coverage == StrokeCoverage::UnionBeforeOver, "invalid-stroke-coverage");
     appendSolid(frame_, stroke.triangles, stroke.state, stroke.positionBound);
+}
+
+void PreparedFrameBuilder::append(const PreparedAnalyticLine& line) {
+    appendAnalyticLine(frame_, line);
 }
 
 void PreparedFrameBuilder::append(const PreparedFill& fill) {

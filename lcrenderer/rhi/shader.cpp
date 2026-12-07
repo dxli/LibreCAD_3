@@ -20,7 +20,7 @@ void initializeResources() {
     (void)initialized;
 }
 
-QShader checkedShader(const QByteArray& bytes, QShader::Stage stage) {
+QShader checkedShader(const QByteArray& bytes, QShader::Stage stage, ShaderLayout layout) {
     const auto shader = QShader::fromSerialized(bytes);
     require(shader.isValid() && shader.stage() == stage,
             "Missing, corrupt or wrong-stage RHI shader package");
@@ -50,9 +50,14 @@ QShader checkedShader(const QByteArray& bytes, QShader::Stage stage) {
         return true;
     };
     using D = QShaderDescription;
-    require(variables(description.outputVariables(), {D::Vec4}), "RHI shader output layout mismatch");
+    const auto line = layout == ShaderLayout::AnalyticLine;
+    require(variables(description.outputVariables(), stage == QShader::VertexStage && line ?
+            std::initializer_list<D::VariableType>{D::Vec4,D::Vec2,D::Vec2,D::Vec2,D::Float} :
+            std::initializer_list<D::VariableType>{D::Vec4}), "RHI shader output layout mismatch");
     if (stage == QShader::VertexStage) {
-        require(variables(description.inputVariables(), {D::Vec2, D::Vec4}) &&
+        require(variables(description.inputVariables(), line ?
+                std::initializer_list<D::VariableType>{D::Vec2,D::Vec2,D::Float,D::Vec4} :
+                std::initializer_list<D::VariableType>{D::Vec2,D::Vec4}) &&
                 description.uniformBlocks().size() == 1, "RHI vertex input/uniform layout mismatch");
         const auto uniform = description.uniformBlocks().first();
         require(uniform.binding == 0 && uniform.descriptorSet == 0 && uniform.size == 64 &&
@@ -62,16 +67,18 @@ QShader checkedShader(const QByteArray& bytes, QShader::Stage stage) {
                 uniform.members.first().arrayDims.isEmpty() && uniform.members.first().structMembers.isEmpty(),
                 "RHI uniform packing mismatch");
     } else {
-        require(stage == QShader::FragmentStage && variables(description.inputVariables(), {D::Vec4}) &&
+        require(stage == QShader::FragmentStage && variables(description.inputVariables(), line ?
+                std::initializer_list<D::VariableType>{D::Vec4,D::Vec2,D::Vec2,D::Vec2,D::Float} :
+                std::initializer_list<D::VariableType>{D::Vec4}) &&
                 description.uniformBlocks().isEmpty(), "RHI fragment input layout mismatch");
     }
     return shader;
 }
 
-QShader resourceShader(const char* resource, QShader::Stage stage) {
+QShader resourceShader(const char* resource, QShader::Stage stage, ShaderLayout layout) {
     initializeResources();
     QFile file(QString::fromUtf8(resource));
     require(file.open(QIODevice::ReadOnly), "Missing embedded RHI shader resource");
-    return checkedShader(file.readAll(), stage);
+    return checkedShader(file.readAll(), stage, layout);
 }
 }}}

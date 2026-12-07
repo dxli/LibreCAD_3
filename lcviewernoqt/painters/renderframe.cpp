@@ -6,11 +6,14 @@ namespace lc { namespace viewer { namespace render {
 void validateFrame(const Frame& f) {
     if (f.width < 0 || f.height < 0 || f.width > MaxFrameDimension || f.height > MaxFrameDimension ||
         std::uint64_t(f.width) * std::uint64_t(f.height) > MaxFramePixels ||
-        f.vertices.size() > MaxFrameElements || f.indices.size() > MaxFrameElements ||
+        f.vertices.size() > MaxFrameElements || f.analyticLines.size() > MaxFrameElements - f.vertices.size() ||
+        f.indices.size() > MaxFrameElements ||
         f.draws.size() > MaxFrameElements ||
-        (f.draws.empty() && (f.indices.empty() ? f.vertices.size() % 3 != 0 : f.indices.size() % 3 != 0)) ||
-        ((f.width == 0 || f.height == 0) && (!f.vertices.empty() || !f.indices.empty() || !f.draws.empty())))
-        throw std::invalid_argument("Invalid frame dimensions or triangle resource limit");
+        (f.draws.empty() && (!f.analyticLines.empty() ||
+         (f.indices.empty() ? f.vertices.size() % 3 != 0 : f.indices.size() % 3 != 0))) ||
+        ((f.width == 0 || f.height == 0) && (!f.vertices.empty() || !f.analyticLines.empty() ||
+         !f.indices.empty() || !f.draws.empty())))
+        throw std::invalid_argument("Invalid frame dimensions or resource limit");
     const auto color = [](float r, float g, float b, float a, bool premultiplied) {
         return std::isfinite(r) && std::isfinite(g) && std::isfinite(b) && std::isfinite(a) &&
                r >= 0 && r <= 1 && g >= 0 && g <= 1 && b >= 0 && b <= 1 && a >= 0 && a <= 1 &&
@@ -30,14 +33,16 @@ void validateFrame(const Frame& f) {
 
     std::size_t referenced = 0;
     for (const auto& draw : f.draws) {
-        const std::size_t size = draw.source == DrawSource::Indices ? f.indices.size() : f.vertices.size();
-        if ((draw.source != DrawSource::Vertices && draw.source != DrawSource::Indices) ||
+        const bool lines = draw.source == DrawSource::AnalyticLines;
+        const bool indexed = draw.source == DrawSource::Indices;
+        const std::size_t size = lines ? f.analyticLines.size() : indexed ? f.indices.size() : f.vertices.size();
+        if ((draw.source != DrawSource::Vertices && !indexed && !lines) ||
             (draw.coverage != Coverage::Triangles && draw.coverage != Coverage::Union &&
              draw.coverage != Coverage::PartitionedUnion) ||
             (draw.colorEncoding != ColorEncoding::Premultiplied && draw.colorEncoding != ColorEncoding::Straight) ||
-            draw.count == 0 || draw.count % 3 != 0 || draw.first > size || draw.count > size - draw.first ||
+            draw.count == 0 || (!lines && draw.count % 3 != 0) || draw.first > size || draw.count > size - draw.first ||
             draw.count > MaxFrameElements - referenced ||
-            (draw.hasStencilMask() && (draw.source == DrawSource::Indices || draw.coverage != Coverage::Union ||
+            (draw.hasStencilMask() && (indexed || lines || draw.coverage != Coverage::Union ||
              draw.stencilMask.count % 3 != 0 ||
              draw.colorEncoding != ColorEncoding::Premultiplied ||
              draw.stencilMask.first > f.vertices.size() ||
@@ -49,14 +54,29 @@ void validateFrame(const Frame& f) {
             throw std::invalid_argument("Invalid frame draw range or resource limit");
         referenced += draw.count;
         referenced += draw.stencilMask.count;
-        const Vertex& first = f.vertices[draw.source == DrawSource::Indices ? f.indices[draw.first] : draw.first];
-        for (std::size_t i = 0; i < draw.count; ++i) {
-            const auto& v = f.vertices[draw.source == DrawSource::Indices ? f.indices[draw.first + i] : draw.first + i];
-            if (!color(v.r, v.g, v.b, v.a, draw.colorEncoding == ColorEncoding::Premultiplied))
-                throw std::invalid_argument("Frame draw color encoding mismatch");
-            if (draw.coverage == Coverage::Union &&
-                (v.r != first.r || v.g != first.g || v.b != first.b || v.a != first.a))
-                throw std::invalid_argument("Union coverage requires one constant color");
+        if (lines) {
+            if (draw.coverage != Coverage::Triangles || draw.colorEncoding != ColorEncoding::Premultiplied ||
+                draw.hasStencilMask())
+                throw std::invalid_argument("Analytic line ranges require direct premultiplied coverage");
+            for (std::size_t i = 0; i < draw.count; ++i) {
+                const auto& v = f.analyticLines[draw.first + i];
+                if (!std::isfinite(v.ax) || !std::isfinite(v.ay) || !std::isfinite(v.bx) || !std::isfinite(v.by) ||
+                    std::abs(v.ax) > 1e8f || std::abs(v.ay) > 1e8f || std::abs(v.bx) > 1e8f || std::abs(v.by) > 1e8f ||
+                    (v.ax == v.bx && v.ay == v.by) || !std::isfinite(v.radius) ||
+                    v.radius <= 0 || v.radius > 1e8f ||
+                    !color(v.r, v.g, v.b, v.a, true))
+                    throw std::invalid_argument("Analytic line is invalid");
+            }
+        } else {
+            const Vertex& first = f.vertices[indexed ? f.indices[draw.first] : draw.first];
+            for (std::size_t i = 0; i < draw.count; ++i) {
+                const auto& v = f.vertices[indexed ? f.indices[draw.first + i] : draw.first + i];
+                if (!color(v.r, v.g, v.b, v.a, draw.colorEncoding == ColorEncoding::Premultiplied))
+                    throw std::invalid_argument("Frame draw color encoding mismatch");
+                if (draw.coverage == Coverage::Union &&
+                    (v.r != first.r || v.g != first.g || v.b != first.b || v.a != first.a))
+                    throw std::invalid_argument("Union coverage requires one constant color");
+            }
         }
     }
 }

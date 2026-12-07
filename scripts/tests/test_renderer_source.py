@@ -264,6 +264,7 @@ class SourceBuildTests(unittest.TestCase):
             'pathrecordinglimits.h':('RecordingLimits',),
             'pathgeometry_curve.h':('CurveLimits','flatten'),
             'pathstroke.h':('StrokeStyle','prepareStroke','prepareStrokes'),
+            'pathantialias.h':('PreparedAnalyticLine','prepareAnalyticLine'),
             'pathfill.h':('FillRule','prepareFill'),
             'pathgradient.h':('GradientStop','LinearGradient','PreparedGradientFill','prepareLinearGradient','sampleGradient','prepareGradientFill','prepareGradientMesh'),
             'pathhatch.h':('HatchFamily','prepareHatch'),
@@ -289,6 +290,7 @@ class SourceBuildTests(unittest.TestCase):
         self.assertNotIn('painters/pathrecorder_p.h',runner.CPU_PUBLIC_HEADERS)
         pathfill=(root/'lcviewernoqt/painters/pathfill.h').read_text()
         pathstroke=(root/'lcviewernoqt/painters/pathstroke.h').read_text()
+        pathantialias=(root/'lcviewernoqt/painters/pathantialias.h').read_text()
         region=(root/'lcviewernoqt/painters/regiongeometry.h').read_text()
         transform=(root/'lcviewernoqt/painters/pathtransform.h').read_text()
         command=(root/'lcviewernoqt/painters/pathcommand.h').read_text()
@@ -304,6 +306,8 @@ class SourceBuildTests(unittest.TestCase):
             self.assertIn('#include "renderlimits.h"',(root/'lcviewernoqt/painters'/header).read_text())
         self.assertNotIn('#include "pathcommand.h"',transform)
         self.assertIn('#include "pathcommand.h"',pathfill+pathstroke)
+        self.assertIn('#include "pathcommand.h"',pathantialias)
+        self.assertNotIn('pathstroke.h',pathantialias)
         self.assertNotIn('#include "pathgradient.h"',pathfill)
         pathgradient=(root/'lcviewernoqt/painters/pathgradient.h').read_text()
         self.assertIn('#include "pathfill.h"',pathgradient)

@@ -2,6 +2,7 @@
 #include "painters/pathrecorder.h"
 #include "painters/pathgeometry_curve.h"
 #include "painters/pathstroke.h"
+#include "painters/pathantialias.h"
 #include "painters/pathfill.h"
 #include "painters/pathhatch.h"
 #include "painters/pathhatchtile.h"
@@ -1757,6 +1758,48 @@ TEST(CpuPreparedFrameTest, PreservesPreparedCommandOrderAndPremultipliedPaint) {
     const auto& blue=frame.vertices[frame.draws[1].first];EXPECT_FLOAT_EQ(0,blue.r);
     EXPECT_FLOAT_EQ(.25f,blue.b);EXPECT_FLOAT_EQ(.25f,blue.a);
     EXPECT_NO_THROW(validateFrame(frame));
+}
+
+TEST(CpuAntialiasTest, IsolatedAnalyticLinePathProducesOneBoundedFrameRange) {
+    PathRecorder recorder;recorder.source(1,0,0,.5);recorder.lineWidth(1);
+    recorder.moveTo({2,8.25});recorder.lineTo({10,8.25});recorder.stroke();
+    PreparedAnalyticLine line;
+    ASSERT_TRUE(prepareAnalyticLine(recorder.commands()[0], {}, line));
+    EXPECT_DOUBLE_EQ(.5,line.radius);
+    EXPECT_TRUE(line.state.antialias);
+
+    PreparedFrameBuilder builder(16,16,{{0,0,0,0}});builder.append(line);
+    const auto frame=std::move(builder).finish();
+    ASSERT_TRUE(frame.vertices.empty());ASSERT_EQ(1u,frame.analyticLines.size());ASSERT_EQ(1u,frame.draws.size());
+    EXPECT_EQ(DrawSource::AnalyticLines,frame.draws[0].source);
+    EXPECT_EQ(ColorEncoding::Premultiplied,frame.draws[0].colorEncoding);
+    EXPECT_FLOAT_EQ(.5f,frame.analyticLines[0].r);EXPECT_FLOAT_EQ(.5f,frame.analyticLines[0].a);
+    EXPECT_FLOAT_EQ(2.f,frame.analyticLines[0].ax);EXPECT_FLOAT_EQ(10.f,frame.analyticLines[0].bx);
+    EXPECT_NO_THROW(validateFrame(frame));
+
+    auto malformed=frame;malformed.analyticLines[0].radius=0;
+    EXPECT_THROW(validateFrame(malformed),std::invalid_argument);
+    malformed=frame;malformed.analyticLines[0].radius=1.1e8f;
+    EXPECT_THROW(validateFrame(malformed),std::invalid_argument);
+}
+
+TEST(CpuAntialiasTest, UnsupportedLineStateLeavesOutputAndFrameUntouched) {
+    PathRecorder recorder;recorder.moveTo({1,1});recorder.lineTo({4,1});recorder.stroke();
+    PreparedAnalyticLine output;output.start={7,9};
+    auto command=recorder.commands()[0];command.state.transform.tx=1;
+    EXPECT_FALSE(prepareAnalyticLine(command,{},output));EXPECT_DOUBLE_EQ(7,output.start.x);
+    command=recorder.commands()[0];command.state.dash={2,2};
+    EXPECT_FALSE(prepareAnalyticLine(command,{},output));
+    StrokeStyle round;round.cap=StrokeCap::Round;
+    EXPECT_FALSE(prepareAnalyticLine(recorder.commands()[0],round,output));
+
+    recorder.moveTo({4,1});recorder.lineTo({7,1});recorder.stroke();
+    PreparedFrameBuilder builder(16,16);
+    ASSERT_TRUE(prepareAnalyticLine(recorder.commands()[0],{},output));builder.append(output);
+    const auto beforeLines=1u,beforeDraws=1u;
+    EXPECT_EQ("unsupported-frame-antialias",diagnostic([&]{builder.append(prepareStroke(recorder.commands()[1]));}));
+    const auto frame=std::move(builder).finish();
+    EXPECT_EQ(beforeLines,frame.analyticLines.size());EXPECT_EQ(beforeDraws,frame.draws.size());
 }
 
 TEST(CpuPreparedFrameTest, PacksHatchMaskBeforePremultipliedInk) {
