@@ -2522,7 +2522,7 @@ class SourceWorkflowTests(unittest.TestCase):
         self.assertIn('platform: [LINUX-X64, LINUX-ARM64, MAC-X64, WIN-X64]',self.text)
         self.assertIn('platform: MAC-ARM64',self.text)
         source=self.text.split('  source:',1)[1].split('  mac-arm64-source:',1)[0]
-        self.assertIn('max-parallel: 13',source)
+        self.assertIn('max-parallel: 6',source)
         arm=self.text.split('  mac-arm64-source:',1)[1].split('  cairo-image-source:',1)[0]
         self.assertIn('max-parallel: 1',arm)
         self.assertIn('R1_TESTS: ${{ inputs.tests }}',self.text)
