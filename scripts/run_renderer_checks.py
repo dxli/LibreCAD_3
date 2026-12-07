@@ -1313,7 +1313,7 @@ def build_host_source(args):
     step(command,'configure');observed=library_profile_graph(build,flags,hosts=True);objects=host_object_graph(build,flags)
     if python and 'Python_EXECUTABLE' in sdk and Path(sdk['Python_EXECUTABLE']).resolve()!=Path(observed['python_provider']['executable']).resolve():
         raise ValueError('Host selected a different Python SDK')
-    host_workers='10' if args.platform=='MAC-X64' else source_parallelism()
+    host_workers='20' if args.platform=='MAC-X64' else source_parallelism()
     prebuild_cold_kernel(cmake,build,step,host_workers)
     libraries=['lckernel','lcviewernoqt','lcviewer_opengl','lcscripting']
     if flags['WITH_PERSISTENCE']:libraries+=['persistence']

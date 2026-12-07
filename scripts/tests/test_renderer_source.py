@@ -1191,12 +1191,8 @@ class HostSourceTests(unittest.TestCase):
                 self.assertEqual(workers,command[command.index('--parallel')+1])
                 for build in (c for c,e in self.commands if '--build' in c):
                     targets=build[build.index('--target')+1:build.index('--parallel')]
-                    expected=('20' if platform=='MAC-X64' and targets[0]=='lcunittest' else workers
-                              if (platform=='MAC-X64' and targets[0] in
-                                  ('lckernel','lcviewer_opengl','lcluascript','lcpythonscript',
-                                   'lcui_objects')) or
-                              'lcui_widgets_objects' in targets else
-                              '10' if platform=='MAC-X64' else runner.source_parallelism())
+                    expected=('20' if platform=='MAC-X64' else
+                              workers if 'lcui_widgets_objects' in targets else runner.source_parallelism())
                     self.assertEqual(expected,build[build.index('--parallel')+1])
 
     def test_cli_installs_move_before_loading_and_preserve_owned_artifacts(self):
