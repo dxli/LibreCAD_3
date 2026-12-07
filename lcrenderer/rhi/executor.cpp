@@ -26,7 +26,6 @@ bool needsStencilClear(const Frame& frame) {
     return coverageResolveCount(frame) > 255 || std::any_of(frame.draws.begin(), frame.draws.end(),
         [](const auto& draw) { return draw.hasStencilMask(); });
 }
-
 static_assert(sizeof(Vertex) == 6 * sizeof(float), "RHI vertex layout must be packed floats");
 
 Executor::Executor()
@@ -36,12 +35,16 @@ Executor::Executor()
 
 void Executor::releaseTarget() {
     clearStencil.reset(); maskPipeline.reset(); unionStraightPipeline.reset(); straightPipeline.reset();
-    maskedUnionPipeline.reset(); unionPipeline.reset(); pipeline.reset(); pass = nullptr;
+    maskedUnionPipeline.reset(); unionPipeline.reset(); pipeline.reset(); pass = nullptr; target = nullptr;
 }
 
-void Executor::prepare(QRhi* rhi, QRhiRenderTarget* target, const Frame& frame) {
-    require(!device || device == rhi, "Executor cannot cross device owners");
+void Executor::prepare(QRhiRenderTarget* target, const Frame& frame) {
+    require(target && target->rhi(), "RHI render target is required");
+    QRhi* rhi = target->rhi();
+    require(!device || sameOwner(device, rhi), "Executor cannot cross device owners");
     device = rhi;
+    if (this->target != target || pass != target->renderPassDescriptor()) releaseTarget();
+    this->target = target;
     const auto unions = coverageResolveCount(frame);
     const bool masked = std::any_of(frame.draws.begin(), frame.draws.end(),
         [](const auto& draw) { return draw.hasStencilMask(); });
@@ -67,7 +70,6 @@ void Executor::prepare(QRhi* rhi, QRhiRenderTarget* target, const Frame& frame) 
             QRhiShaderResourceBinding::VertexStage, uniforms.get())});
         require(bindings->create(), "RHI bindings creation failed");
     }
-    if (pass != target->renderPassDescriptor()) releaseTarget();
     enum class PipelineKind { Triangles, Union, MaskedUnion, Mask, ClearStencil };
     auto createPipeline = [&](PipelineKind kind, ColorEncoding encoding = ColorEncoding::Premultiplied) {
         std::unique_ptr<QRhiGraphicsPipeline> result(rhi->newGraphicsPipeline());
@@ -122,7 +124,9 @@ void Executor::prepare(QRhi* rhi, QRhiRenderTarget* target, const Frame& frame) 
     pass = target->renderPassDescriptor();
 }
 
-Executor::Counts Executor::render(QRhiCommandBuffer* cb, QRhiRenderTarget* target, const Frame& frame) {
+Executor::Counts Executor::render(QRhiCommandBuffer* cb, const Frame& frame) {
+    require(target && sameOwner(device, target->rhi()) && cb && sameOwner(device, cb->rhi()),
+            "RHI executor is not prepared for this device");
     Counts counts;
     auto* updates = device->nextResourceUpdateBatch();
     QMatrix4x4 matrix = device->clipSpaceCorrMatrix();

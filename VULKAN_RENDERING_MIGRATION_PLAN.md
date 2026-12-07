@@ -126,6 +126,15 @@ actionlint and `git diff --check` pass. Exact-head five-platform source CI for
 the new candidate remains pending. This is an additive CPU geometry API
 refinement; it does not integrate antialiasing or close a rendering/phase gate.
 
+The private executor API now accepts its render target once, derives its QRhi
+owner from that target, and uses the same borrowed target through preparation
+and submission. It rejects a target or command buffer from another owner and
+requires target release before teardown. Local `lcrenderertest` builds; the
+renderer case, runner and source suites pass 112, 39 and 160 tests. The local Mac
+has no usable Metal device, so it provides no GPU pixel result. Fresh exact-head
+five-platform CI for this API refinement is pending; antialiasing, application/
+widget/cache integration, hardware and all phase/release gates remain open.
+
 On macOS ARM64 with Qt 6.12.0, a fresh RHI configure and the `lcrenderertest`
 target build pass; the factory, frame-contract and shader suites pass 8/8. The
 full repository script suite runs 916 tests: 904 pass and 12 are expected
