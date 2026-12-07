@@ -16,11 +16,14 @@ void check(bool ok, const char* code) {
     if (!ok) throw std::invalid_argument(code);
 }
 
-void validatePaint(const PaintState& state, double positionBound) {
+void validatePaint(const std::array<double,4>& rgba, double positionBound) {
     check(std::isfinite(positionBound) && positionBound >= 0 && positionBound <= .25,
           "invalid-position-bound");
-    for (double channel : state.rgba)
+    for (double channel : rgba)
         check(std::isfinite(channel) && channel >= 0 && channel <= 1, "invalid-color");
+}
+void validatePaint(const PaintState& state, double positionBound) {
+    validatePaint(state.rgba, positionBound);
 }
 
 void validateAppendTarget(const Frame& frame) {
@@ -58,8 +61,7 @@ Vertex pack(const Frame& frame, Point point, const std::array<double,4>& rgba,
 }
 
 void appendAnalyticLine(Frame& frame, const PreparedAnalyticLine& line) {
-    validatePaint(line.state, 0);
-    check(line.state.antialias, "line-antialias-required");
+    validatePaint(line.rgba, 0);
     const double dx = line.end.x - line.start.x, dy = line.end.y - line.start.y;
     const double length = std::hypot(dx, dy);
     check(std::isfinite(length) && length > 0 && std::isfinite(line.radius) &&
@@ -72,8 +74,8 @@ void appendAnalyticLine(Frame& frame, const PreparedAnalyticLine& line) {
     const float radius = float(line.radius);
     const double radiusError = std::abs(double(radius) - line.radius);
     check(std::isfinite(radius) && radius > 0, "precision-limit");
-    const auto start = pack(frame, line.start, line.state.rgba, radiusError, ColorEncoding::Premultiplied);
-    const auto end = pack(frame, line.end, line.state.rgba, radiusError, ColorEncoding::Premultiplied);
+    const auto start = pack(frame, line.start, line.rgba, radiusError, ColorEncoding::Premultiplied);
+    const auto end = pack(frame, line.end, line.rgba, radiusError, ColorEncoding::Premultiplied);
     check(start.x != end.x || start.y != end.y, "precision-limit");
     const AnalyticLine packed{start.x, start.y, end.x, end.y, radius, start.r, start.g, start.b, start.a};
     if (frame.draws.size() == frame.draws.capacity())

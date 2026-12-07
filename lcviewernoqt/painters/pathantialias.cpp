@@ -41,7 +41,7 @@ bool prepareAnalyticLine(const PathCommand& command, const StrokeStyle& style, P
     check(std::isfinite(length), "invalid-stroke");
     if (length == 0) return false;
 
-    output = {command.state, start, end, width == 0 ? .5 : width / 2};
+    output = {start, end, command.state.rgba, width == 0 ? .5 : width / 2};
     return true;
 }
 }}}

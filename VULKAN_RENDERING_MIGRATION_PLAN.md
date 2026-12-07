@@ -203,8 +203,21 @@ and source-CI results do not accept a migration phase.
 After the recorder refactor, the native build and C++14 public-header check pass.
 The 59 focused recorder/transform/curve/point tests, 160 renderer-source tests,
 10 device-independent RHI tests and all 917 script tests pass (12 expected macOS
-skips). `lcrenderertest` builds. This host has no usable Metal device, so the
-concave hatch pixel test still requires fresh exact-head five-platform source CI.
+skips). `lcrenderertest` builds. Fresh exact-head five-platform source CI is
+still required to validate the candidate on every supported source route.
+
+On 2026-12-07 the provisional analytic-line API was tightened: its prepared
+value now owns only endpoints, straight RGBA and radius, while the allocation-
+free C++14 try-prepare function keeps its unchanged-output-on-unsupported
+contract. Frame assembly validates that compact value without carrying a full
+`PaintState` across the module boundary. The new RGBA regression, C++14 public-
+header check, all446 CPU tests, all160 renderer-source tests, and all37 local
+Metal RHI/pixel tests pass on macOS ARM64 with Qt6.12.0; the two focused AA
+tests pass 2/2. Exact-head run `47810087628` had no failing jobs, but was
+cancelled with 35/61 jobs complete when this API refinement superseded its
+head. The physical Metal pixel result does not close platform or hardware
+acceptance. Fresh exact-head five-platform source CI is required after
+publishing this refactor.
 
 Fresh run `47576633618` on `b9a6cf815ad60ec6c7e7fec48199e643490d2670` completed
 with only the two MAC-X64 tests-on host profiles failing: each reached the

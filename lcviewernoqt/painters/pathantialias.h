@@ -1,15 +1,16 @@
 #pragma once
 #include "pathcommand.h"
+#include <array>
 
 namespace lc { namespace viewer { namespace render {
 struct StrokeStyle;
 struct PreparedAnalyticLine {
-    PaintState state;
     Point start{}, end{};
+    std::array<double,4> rgba{{0, 0, 0, 1}}; // straight alpha; frame packing premultiplies
     double radius = 0;
 };
 
-// Returns false for geometry outside the current single-line coverage path;
-// output is unchanged on false. Other invalid input raises its normal error.
+// Allocation-free C++14 try-prepare API. False means unsupported geometry and
+// leaves output unchanged; invalid input raises its normal error.
 bool prepareAnalyticLine(const PathCommand& command, const StrokeStyle& style, PreparedAnalyticLine& output);
 }}}

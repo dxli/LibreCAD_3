@@ -1766,7 +1766,7 @@ TEST(CpuAntialiasTest, IsolatedAnalyticLinePathProducesOneBoundedFrameRange) {
     PreparedAnalyticLine line;
     ASSERT_TRUE(prepareAnalyticLine(recorder.commands()[0], {}, line));
     EXPECT_DOUBLE_EQ(.5,line.radius);
-    EXPECT_TRUE(line.state.antialias);
+    EXPECT_EQ(recorder.commands()[0].state.rgba,line.rgba);
 
     PreparedFrameBuilder builder(16,16,{{0,0,0,0}});builder.append(line);
     const auto frame=std::move(builder).finish();
@@ -1796,6 +1796,8 @@ TEST(CpuAntialiasTest, UnsupportedLineStateLeavesOutputAndFrameUntouched) {
     recorder.moveTo({4,1});recorder.lineTo({7,1});recorder.stroke();
     PreparedFrameBuilder builder(16,16);
     ASSERT_TRUE(prepareAnalyticLine(recorder.commands()[0],{},output));builder.append(output);
+    auto invalid=output;invalid.rgba[0]=2;
+    EXPECT_EQ("invalid-color",diagnostic([&]{builder.append(invalid);}));
     const auto beforeLines=1u,beforeDraws=1u;
     EXPECT_EQ("unsupported-frame-antialias",diagnostic([&]{builder.append(prepareStroke(recorder.commands()[1]));}));
     const auto frame=std::move(builder).finish();
