@@ -25,7 +25,9 @@ enum class PointUnits { Physical, Model };
 struct PathCommand {
     PaintOperation operation = PaintOperation::Stroke;
     PaintState state;
-    std::vector<PathElement> path; // append-time transformed double coordinates
+    // Coordinates are transformed when recorded; state.transform remains for
+    // model-unit widths and dashes, and must not be applied to path again.
+    std::vector<PathElement> path;
     double pointDiameter = 0;
     PointUnits pointUnits = PointUnits::Physical;
 };

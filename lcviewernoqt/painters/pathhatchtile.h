@@ -3,7 +3,6 @@
 #include "pathrecordinglimits.h"
 #include "renderlimits.h"
 #include "pathstroke.h"
-#include <array>
 #include <cstddef>
 #include <vector>
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "renderframe.h"
+#include <array>
 
 namespace lc { namespace viewer { namespace render {
 struct PreparedStroke;

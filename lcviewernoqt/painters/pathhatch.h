@@ -1,6 +1,7 @@
 #pragma once
 #include "pathfill.h"
 #include "renderlimits.h"
+#include <array>
 #include <cstddef>
 #include <vector>
 

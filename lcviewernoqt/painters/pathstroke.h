@@ -1,6 +1,7 @@
 #pragma once
 #include "pathcommand.h"
 #include "renderlimits.h"
+#include <vector>
 
 namespace lc { namespace viewer { namespace render {
 enum class StrokeCap { Butt, Round, Square };

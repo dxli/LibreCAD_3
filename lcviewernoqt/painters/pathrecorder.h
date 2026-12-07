@@ -1,11 +1,13 @@
 #pragma once
 #include "pathcommand.h"
 #include "pathrecordinglimits.h"
+#include <cstddef>
 #include <vector>
 
 namespace lc { namespace viewer { namespace render {
-// Owns every path/style value. Validation failures throw a stable diagnostic and
-// leave the previous state/path/commands intact (including unmatched restore).
+// Owns the recorded path and painter state. Preparation policy such as stroke
+// caps/joins is passed separately to the CPU preparation API. Validation throws
+// a stable diagnostic and leaves state/path/commands intact on failure.
 // save/restore excludes the path. Stroke/fill consume it, including empty paths.
 // Lvalue access is a const view; temporary access returns an owned snapshot.
 // Later preparation reads snapshots, never live painter state.

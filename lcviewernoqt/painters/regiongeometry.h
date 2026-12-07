@@ -2,6 +2,7 @@
 #include "pathfill.h"
 #include "pathrecordinglimits.h"
 #include "renderlimits.h"
+#include <cstddef>
 
 namespace lc { namespace geo { class Region; } }
 namespace lc { namespace viewer { namespace render {
