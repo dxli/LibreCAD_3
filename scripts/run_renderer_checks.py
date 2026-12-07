@@ -1313,7 +1313,7 @@ def build_host_source(args):
     step(command,'configure');observed=library_profile_graph(build,flags,hosts=True);objects=host_object_graph(build,flags)
     if python and 'Python_EXECUTABLE' in sdk and Path(sdk['Python_EXECUTABLE']).resolve()!=Path(observed['python_provider']['executable']).resolve():
         raise ValueError('Host selected a different Python SDK')
-    host_workers='20' if args.platform=='MAC-X64' else source_parallelism()
+    host_workers='10' if args.platform=='MAC-X64' else source_parallelism()
     prebuild_cold_kernel(cmake,build,step,host_workers)
     libraries=['lckernel','lcviewernoqt','lcviewer_opengl','lcscripting']
     if flags['WITH_PERSISTENCE']:libraries+=['persistence']
@@ -1350,9 +1350,9 @@ def build_host_source(args):
     # profile budget; ARM overlaps widget work, while Intel keeps a capped step.
     for label,names in (('ui-bindings',['lcui_bindings_objects'] if ui else []),
             ('ui-objects',['lcui_objects'] if ui else []),
-            ('tests',test_names if split_intel_tests else []),
             ('ui-widgets',(['lcui_widgets_objects'] if ui else [])+
                 (test_names if overlap_tests and not split_intel_tests else [])),
+            ('tests',test_names if split_intel_tests else []),
             ('hosts',host_names),
             ('tests',test_names if not overlap_tests and not split_intel_tests else [])):
         if names:

@@ -1146,7 +1146,7 @@ class HostSourceTests(unittest.TestCase):
                     self.assertEqual(overlap,'lcunittest' in widget_targets)
                     self.assertEqual(overlap,'lcviewer_cpu_headercheck' in widget_targets)
                     if tests=='ON' and self.args.platform=='MAC-X64':
-                        self.assertLess(stages.index('lcunittest'),stages.index('lcui_widgets_objects'))
+                        self.assertLess(stages.index('lcui_widgets_objects'),stages.index('lcunittest'))
                     configure=self.commands[0][0]
                     for flag in ('WITH_QT_UI','WITH_LUACMDINTERFACE','WITH_PERSISTENCE'):
                         self.assertIn('-D'+flag+':BOOL=ON',configure)
@@ -1175,7 +1175,7 @@ class HostSourceTests(unittest.TestCase):
                     self.assertEqual(['lcui_widgets_objects'],widget_build)
                     test_build=next(targets for targets in builds if targets[0]=='lcunittest')
                     self.assertEqual(['lcunittest','lcviewer_cpu_headercheck'],test_build)
-                    self.assertLess(builds.index(test_build),builds.index(widget_build))
+                    self.assertLess(builds.index(widget_build),builds.index(test_build))
                     test_command=next(c for c,e in self.commands if '--target' in c and c[c.index('--target')+1]=='lcunittest')
                     self.assertEqual('20',test_command[test_command.index('--parallel')+1])
                     self.assertEqual([
@@ -1191,7 +1191,10 @@ class HostSourceTests(unittest.TestCase):
                 self.assertEqual(workers,command[command.index('--parallel')+1])
                 for build in (c for c,e in self.commands if '--build' in c):
                     targets=build[build.index('--target')+1:build.index('--parallel')]
-                    expected=('20' if platform=='MAC-X64' else
+                    expected=('20' if platform=='MAC-X64' and targets[0] in
+                              ('lckernel','lcviewer_opengl','lcluascript','lcpythonscript',
+                               'lcui_objects','lcui_widgets_objects','lcunittest') else
+                              '10' if platform=='MAC-X64' else
                               workers if 'lcui_widgets_objects' in targets else runner.source_parallelism())
                     self.assertEqual(expected,build[build.index('--parallel')+1])
 
