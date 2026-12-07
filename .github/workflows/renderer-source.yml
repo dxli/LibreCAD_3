@@ -14,6 +14,7 @@ concurrency:
 
 # R1 native source/host matrix, not UI interaction, packaging or phase acceptance.
 # Only the vendored libdxfrw submodule builds from source, in-tree with persistence.
+# Share one runner profile across platforms; serialize the scarce Mac ARM64 lane.
 jobs:
   contracts:
     name: R1 source protocols and plan
@@ -31,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [LINUX-X64, LINUX-ARM64, MAC-ARM64, MAC-X64, WIN-X64]
+        platform: [LINUX-X64, LINUX-ARM64, MAC-X64, WIN-X64]
         tests: ['ON', 'OFF']
         contract_scope: [libraries-core, libraries-python, cli, cli-persistence, ui, both]
         library_profile: [all]
@@ -49,409 +50,40 @@ jobs:
             platform: LINUX-ARM64
             triplet: aarch64-linux-gnu
             python: /usr/bin/python3
-          - runner: macos-15
-            platform: MAC-ARM64
-            python: python
           - runner: macos-15-intel
             platform: MAC-X64
             python: python
           - runner: windows-2022
             platform: WIN-X64
             python: python
-    runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        shell: ${{ matrix.python }} -B {0}
-    timeout-minutes: 60 # Commands keep 300 s; library/host profiles share a 1,200 s total cap.
-    env:
-      R1_PLATFORM: ${{ matrix.platform }}
-      R1_TESTS: ${{ matrix.tests }}
-      R1_LIBRARY_PROFILE: ${{ matrix.library_profile }}
-      R1_SCOPE: ${{ startsWith(matrix.contract_scope, 'libraries-') && 'libraries' || matrix.contract_scope }}
-      R1_LIBRARY_GROUP: ${{ matrix.contract_scope == 'libraries-core' && 'core' || matrix.contract_scope == 'libraries-python' && 'python' || 'all' }}
-      # Both required library groups cover all eight modes within the job cap.
-      # Python tests repeat the CPU baseline for exact ID parity. Host ON
-      # covers dual/Python ON; OFF covers legacy/Python OFF on every platform.
-      R1_HOST_PROFILE: ${{ matrix.tests == 'ON' && 'dual-python' || 'legacy' }}
-      HOMEBREW_NO_AUTO_UPDATE: '1'
-      HOMEBREW_NO_INSTALL_CLEANUP: '1'
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-          submodules: recursive
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        if: runner.os != 'Linux' # 3.12.10 has no Ubuntu 26.04 release artifact.
-        with:
-          python-version: '3.12.10'
-      - name: Prepare evidence directory
-        run: |
-          from pathlib import Path
-          Path('build-r1').mkdir()
-      - name: Install Linux binary dependencies
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The Azure mirror throttled a 184 MB restore to 41 minutes. Keep the
-          # same signed Ubuntu suites/pins, using the official HTTPS archive.
-          if test "$R1_PLATFORM" = LINUX-X64; then
-            sudo sed -i 's|http://azure\.archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
-          fi
-          sudo apt-get update
-          test_dependencies=()
-          if test "$R1_TESTS" = ON; then test_dependencies=(libgtest-dev libgmock-dev); fi
-          scoped_dependencies=()
-          if test "$R1_SCOPE" = cli || test "$R1_SCOPE" = cli-persistence || test "$R1_SCOPE" = both; then
-            scoped_dependencies+=(libboost-program-options-dev libcurl4-gnutls-dev libglfw3-dev)
-          fi
-          if test "$R1_SCOPE" = libraries || test "$R1_SCOPE" = ui || test "$R1_SCOPE" = both || test "$R1_TESTS" = ON; then
-            scoped_dependencies+=(xvfb xauth weston=14.0.2-5
-              qt6-base-dev=6.10.2+dfsg-7 qt6-base-private-dev=6.10.2+dfsg-7
-              qt6-shadertools-dev=6.10.2-1 qt6-shader-baker=6.10.2-1
-              libqt6shadertools6=6.10.2-1 libvulkan-dev=1.4.341.0-1
-              vulkan-validationlayers=1.4.341.0-1 mesa-vulkan-drivers
-              qt6-wayland=6.10.2-4 libqt6waylandclient6=6.10.2+dfsg-7)
-          fi
-          if test "$R1_SCOPE" = ui || test "$R1_SCOPE" = both; then
-            scoped_dependencies+=(qt6-tools-dev=6.10.2-1 qt6-svg-dev=6.10.2-2)
-          fi
-          sudo apt-get install --no-install-recommends -y cmake ninja-build g++ \
-            libboost-log-dev libboost-filesystem-dev libeigen3-dev liblua5.4-dev libglew-dev libglm-dev libfreetype-dev \
-            rapidjson-dev "${test_dependencies[@]}" python3-dev "${scoped_dependencies[@]}"
-          dpkg-query -W > build-r1/debian-packages.txt
-          if test "$R1_SCOPE" = libraries || test "$R1_SCOPE" = ui || test "$R1_SCOPE" = both || test "$R1_TESTS" = ON; then
-            printf 'QT_ROOT_DIR=/usr\nVK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json\n' >> "$GITHUB_ENV"
-          fi
-      - name: Record native Intel Mac Metal adapter
-        if: runner.os == 'macOS' && matrix.platform == 'MAC-X64' && matrix.tests == 'ON' && startsWith(matrix.contract_scope, 'libraries-')
-        shell: bash
-        run: system_profiler -json SPDisplaysDataType > build-r1/metal-adapter.json
-      - name: Install Mac binary core dependencies without recursive source fallback
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Install every runtime dependency explicitly with --force-bottle and
-          # --ignore-dependencies, in dependency order. A missing bottle is fatal.
-          core=(boost eigen rapidjson lua@5.4 glew glm freetype)
-          if test "$R1_SCOPE" = cli || test "$R1_SCOPE" = cli-persistence || test "$R1_SCOPE" = both; then core+=(glfw); fi
-          if test "$R1_TESTS" = ON; then core+=(googletest); fi
-          dependencies="$(brew deps --formula --union --topological "${core[@]}")"
-          while IFS= read -r formula; do
-            if test -n "$formula"; then brew install --formula --force-bottle --ignore-dependencies "$formula"; fi
-          done <<< "$dependencies"
-          brew install --formula --force-bottle --ignore-dependencies "${core[@]}"
-          brew info --json=v2 --installed > build-r1/homebrew-packages.json
-          lua_root="$(brew --prefix lua@5.4)"
-          lua_include="$lua_root/include/lua5.4"
-          test -f "$lua_include/lua.h"
-          printf 'R1_LUA_INCLUDE=%s\nR1_LUA_LIBRARY=%s\nR1_BREW_PREFIX=%s\n' \
-            "$lua_include" "$lua_root/lib/liblua.dylib" "$(brew --prefix)" >> "$GITHUB_ENV"
-      - name: Restore pinned Mac Qt modules
-        if: runner.os == 'macOS' && (startsWith(matrix.contract_scope, 'libraries-') || matrix.contract_scope == 'ui' || matrix.contract_scope == 'both' || matrix.tests == 'ON')
-        shell: bash
-        run: |
-          set -euo pipefail
-          provider_root="$(mktemp -d "$RUNNER_TEMP/renderer-r1-qt683.XXXXXX")"
-          mkdir "$provider_root/archives"
-          python -B scripts/restore_renderer_qt683_macos.py --download --archives "$provider_root/archives" \
-            --destination "$provider_root/sdk" > build-r1/qt-restore.json
-          cp lcrenderer/rhi/providers/qt683-macos.json build-r1/qt-pin.json
-          printf 'QT_ROOT_DIR=%s\n' "$provider_root/sdk" >> "$GITHUB_ENV"
-      - name: Prepare Windows Qt installer logging
-        if: runner.os == 'Windows'
-        run: |
-          from configparser import RawConfigParser
-          from pathlib import Path
-          config=RawConfigParser()
-          config.read_dict({
-              'loggers':{'keys':'root,aqt'}, 'handlers':{'keys':'console,file'}, 'formatters':{'keys':'verbose,brief'},
-              'logger_root':{'level':'NOTSET','handlers':'console'},
-              'logger_aqt':{'level':'DEBUG','handlers':'console,file','propagate':'0','qualname':'aqt'},
-              'handler_console':{'level':'INFO','class':'logging.StreamHandler','formatter':'brief','args':'(sys.stderr,)'},
-              'handler_file':{'level':'DEBUG','class':'logging.FileHandler','formatter':'verbose',
-                              'args':repr((str(Path('build-r1/aqtinstall.log').resolve()),'a'))},
-              'formatter_verbose':{'format':'%(asctime)s - %(name)s - %(levelname)s - %(module)s %(thread)d %(message)s','class':'logging.Formatter'},
-              'formatter_brief':{'format':'%(levelname)-8s: %(message)s','class':'logging.Formatter'},
-          })
-          with Path('build-r1/aqt-logging.ini').open('w',encoding='utf-8') as out:config.write(out)
-      - uses: jurplel/install-qt-action/action@d325aaf2a8baeeda41ad0b5d39f84a6af9bcf005
-        if: runner.os == 'Windows'
-        env:
-          LOG_CFG: ${{ github.workspace }}/build-r1/aqt-logging.ini
-        with:
-          version: '6.8.3'
-          arch: win64_msvc2022_64
-          modules: qtshadertools
-          aqtversion: '==3.3.0'
-          py7zrversion: '==1.0.0'
-          cache: false
-      - name: Stage immutable Vulkan headers without compiling a dependency
-        if: runner.os == 'Windows'
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          repository: KhronosGroup/Vulkan-Headers
-          ref: b5c8f996196ba4aa6d8f97e52b5d3b6e70f7e4e2 # v1.4.341 peeled commit
-          path: build-r1/vulkan-headers
-          persist-credentials: false
-      - name: Restore Windows core binaries and exact per-case toolchains
-        if: runner.os == 'Windows'
-        run: |
-          import os, subprocess, sys
-          from pathlib import Path
-          sys.path.insert(0,'scripts')
-          from validate_renderer_conan_graph import CASES, HOST_CASES, case_options, windows_runtime_directories
-          subprocess.run([sys.executable, '-m', 'pip', 'install', '--only-binary=:all:', 'conan==2.33.0'], check=True)
-          # Fresh cache. --build=never forbids a source-build fallback, including
-          # transitive requirements. Only Lua is shared; publish its validated DLL path.
-          os.environ['CONAN_HOME'] = str(Path(os.environ['RUNNER_TEMP']) / 'renderer-r1-conan')
-          subprocess.run(['conan', 'profile', 'detect'], check=True)
-          scope=os.environ['R1_SCOPE'];tests=os.environ['R1_TESTS']=='ON'
-          if scope=='libraries':
-              names=[n for n,(t,_) in CASES.items() if n not in HOST_CASES and (t==tests or n=='empty')]
-          else:
-              kind='cli' if scope.startswith('cli') else scope
-              names=[kind+'-'+os.environ['R1_HOST_PROFILE']+('' if tests else '-no-tests')]
-          # Conan Center's newer zlib 1.4 changes package IDs for Boost and
-          # FreeType, for which this MSVC binary configuration is unavailable.
-          # Seed only the previously validated zlib recipe; resolve every other
-          # recipe afresh and retain strict generated-lock/binary-route checks.
-          seed=Path('lcrenderer/rhi/providers/windows-conan-zlib.lock')
-          runtimes=set()
-          for name in names:
-              options=case_options(name)
-              # CI passes the toolchain explicitly; keep IDE presets out of source.
-              common = ['.', '--build=never','-s:h','arch=x86_64','-s:h','compiler=msvc',
-                         '-c','tools.cmake.cmaketoolchain:user_presets=',
-                         '-s:h','compiler.version=194','-s:h','compiler.cppstd=17','-s:h','compiler.runtime=dynamic',
-                         '-s:h','compiler.runtime_type=Release','-s:h','build_type=Release',
-                         '-o','*:shared=False',
-                         # Lua states cross the UI, CLI and binding DLLs; master's recipe
-                         # makes Lua shared on Windows for that, and a later -o wins.
-                         '-o','lua/*:shared=True']
-              if scope=='libraries':common+=['-c','tools.cmake.cmaketoolchain:generator=Ninja']
-              for key,value in options.items(): common += ['-o','&:'+key+'='+str(value)]
-              graph=Path('build-r1')/('conan-'+name+'-preflight.json')
-              lock=Path('build-r1')/('conan-'+name+'.lock')
-              route=Path('build-r1')/('conan-'+name+'-route.json')
-              subprocess.run(['conan','graph','info',*common,'--lockfile',str(seed),'--lockfile-partial',
-                              '--lockfile-clean','--format=json','--out-file',str(graph),
-                              '--lockfile-out',str(lock)],check=True)
-              # graph info may exit zero despite Missing binaries. Inspect its
-              # actual nodes before install; never infer availability from rc=0.
-              validate=[sys.executable,'-B','scripts/validate_renderer_conan_graph.py',
-                        '--case',name,'--lockfile',str(lock)]
-              subprocess.run([*validate,'--graph',str(graph),'--report',str(route)],check=True)
-              installed=Path('build-r1')/('conan-'+name+'-installed.json')
-              subprocess.run(['conan','install',*common,'--lockfile',str(lock),
-                              '-of',str(Path('build-r1/conan')/name),'--format=json','--out-file',str(installed)],check=True)
-              subprocess.run([*validate,'--graph',str(installed),'--expected-route',str(route),
-                              '--report',str(Path('build-r1')/('conan-'+name+'-installed-route.json'))],check=True)
-              runtimes.add(tuple(windows_runtime_directories(installed)))
-          if len(runtimes)!=1:raise ValueError('R1 profiles must share one installed Lua runtime')
-          with open(os.environ['GITHUB_PATH'],'a',encoding='utf-8') as out:out.write('\n'.join(next(iter(runtimes)))+'\n')
-          with open(os.environ['GITHUB_ENV'],'a') as out:out.write('CONAN_HOME='+os.environ['CONAN_HOME']+'\n')
-      - name: Activate selected Windows library compiler
-        if: runner.os == 'Windows' && startsWith(matrix.contract_scope, 'libraries-')
-        run: |
-          import hashlib, json, os, subprocess
-          from pathlib import Path
-          raw=Path('build-r1/conan/empty/conanvcvars.bat');script=raw.resolve(strict=True)
-          if raw.is_symlink() or script!=raw.absolute() or not script.is_file() or not script.stat().st_size:raise ValueError('Foreign compiler environment script')
-          captured=subprocess.run('cmd /d /u /s /c call "'+str(script)+'" >nul && set',
-                                  check=True,stdout=subprocess.PIPE,encoding='utf-16-le',timeout=60)
-          required=('PATH','INCLUDE','LIB','LIBPATH');selected={}
-          for line in captured.stdout.splitlines():
-              key,separator,value=line.partition('=');key=key.upper()
-              if separator and key in required:
-                  if key in selected:raise ValueError('Duplicate compiler environment variable')
-                  selected[key]=value
-          if any(not selected.get(key,'').strip() for key in required):raise ValueError('Incomplete compiler environment')
-          with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:out.write(''.join(key+'='+selected[key]+'\n' for key in required))
-          Path('build-r1/msvc-environment.json').write_text(json.dumps(dict(evidence_kind='renderer-msvc-environment',
-              script=str(script),script_sha256=hashlib.sha256(script.read_bytes()).hexdigest(),exported_keys=list(required)),indent=2)+'\n')
-      - name: Restore pinned Windows software Vulkan inputs
-        if: runner.os == 'Windows' && matrix.tests == 'ON' && startsWith(matrix.contract_scope, 'libraries-')
-        run: |
-          import json, os, shutil, subprocess, sys, tempfile, urllib.request
-          from pathlib import Path
-          class HttpsOnly(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self,request,fp,code,message,headers,newurl):
-                  if not newurl.startswith('https://'): raise ValueError('HTTPS downgrade')
-                  return super().redirect_request(request,fp,code,message,headers,newurl)
-          pin_path=Path('lcrenderer/rhi/providers/swiftshader-windows-x64.json')
-          item=json.loads(pin_path.read_text())['archive']
-          if not item['url'].startswith('https://storage.googleapis.com/chrome-for-testing-public/'):raise ValueError('Unexpected provider host')
-          root=Path(tempfile.mkdtemp(prefix='renderer-r1-vulkan-',dir=os.environ['RUNNER_TEMP']))
-          archive=root/'provider.zip'
-          with urllib.request.build_opener(HttpsOnly()).open(item['url'],timeout=120) as response,archive.open('xb') as out:shutil.copyfileobj(response,out)
-          subprocess.run([sys.executable,'-B','scripts/restore_renderer_swiftshader_windows.py','--archive',str(archive),
-                          '--destination',str(root/'inputs'),'--native-probe'],check=True,stdout=Path('build-r1/vulkan-restore.json').open('wb'))
-          shutil.copy2(pin_path,'build-r1/vulkan-pin.json')
-          manifest=root/'inputs/vk_swiftshader_icd.json'
-          if not manifest.is_file():raise ValueError('Missing restored ICD')
-          with open(os.environ['GITHUB_ENV'],'a') as out:
-              out.write('VK_DRIVER_FILES='+str(manifest)+'\nR1_VULKAN_ROOT='+str(root/'inputs')+'\n')
-      - name: Require clean source before compilation
-        run: |
-          import subprocess
-          from pathlib import Path
-          status=subprocess.run(['git','status','--porcelain=v1','--untracked-files=all','--ignore-submodules=none'],
-                                check=True,stdout=subprocess.PIPE).stdout
-          Path('build-r1/source-status-before-build.log').write_bytes(status)
-          if status:raise SystemExit('Dirty source checkout; see build-r1/source-status-before-build.log')
-      - name: Run selected library or CLI source contracts
-        run: |
-          import json, os, subprocess, sys
-          from pathlib import Path
-          platform=os.environ['R1_PLATFORM'];scope=os.environ['R1_SCOPE']
-          base=[sys.executable,'-B','scripts/run_renderer_checks.py']
-          # Ninja schedules multiple requested targets as one graph, avoiding
-          # Make's repeated kernel build-info regeneration and consumer relinks.
-          if platform!='WIN-X64' or scope=='libraries':base+=['--generator','Ninja']
-          if scope not in ('libraries','cli','cli-persistence','ui','both'):raise ValueError('Unknown source contract scope')
-          if scope!='libraries':
-              kind='cli' if scope.startswith('cli') else scope
-              profile=os.environ['R1_HOST_PROFILE']
-              command=base+['--host-builds','--platform',platform,'--host-profile',profile,
-                  '--host-kind',kind,'--host-tests',os.environ['R1_TESTS'],
-                  '--report-dir',str(Path('build-r1/hosts').resolve()),'--timeout','300']
-              if kind=='cli':command+=['--host-install']
-              if profile.endswith('-python'):command+=[
-                  '--cmake-option','Python_EXECUTABLE='+sys.executable]
-              # Persistence hosts compile the vendored third_party/libdxfrw in-tree.
-              if scope=='cli':command+=['--host-no-persistence']
-              if platform=='WIN-X64':
-                  case=kind+'-'+profile+('' if os.environ['R1_TESTS']=='ON' else '-no-tests')
-                  command+=['--generator','Visual Studio 17 2022','--cmake-option',
-                      'CMAKE_TOOLCHAIN_FILE='+str(Path('build-r1/conan',case,'conan_toolchain.cmake').resolve())]
-              if platform.startswith('MAC-'):
-                  prefix=os.environ['R1_BREW_PREFIX']
-                  if kind!='cli' or profile.startswith('dual'):prefix=os.environ['QT_ROOT_DIR']+';'+prefix
-                  command+=['--cmake-option','CMAKE_PREFIX_PATH='+prefix]
-                  for name,variable in (('LUA_INCLUDE_DIR','R1_LUA_INCLUDE'),('LUA_LIBRARY','R1_LUA_LIBRARY')):
-                      command+=['--cmake-option',name+'='+os.environ[variable]]
-              if kind!='cli' or profile.startswith('dual'):
-                  qt=Path(os.environ['QT_ROOT_DIR']).resolve()
-                  qt_cmake=qt/('lib/'+os.environ.get('R1_TRIPLET','')+'/cmake/Qt6' if platform.startswith('LINUX-') else 'lib/cmake/Qt6')
-                  command+=['--cmake-option','Qt6_DIR='+str(qt_cmake)]
-              if platform=='WIN-X64':
-                  if profile.startswith('dual'):command+=['--cmake-option','LC_RHI_VULKAN_INCLUDE_DIR='+str(Path('build-r1/vulkan-headers/include').resolve())]
-                  os.environ['PATH']=str(Path(os.environ['QT_ROOT_DIR'])/'bin')+os.pathsep+os.environ['PATH']
-              subprocess.run(command,check=True)
-              sys.exit(0) # Explicit CLI/OFF-path proof, not a UI or provider fallback.
-          qt=Path(os.environ['QT_ROOT_DIR']).resolve()
-          cpu=base+['--build-contracts','--configuration','cpu-source/'+platform+'/cpu/cpu/none/none',
-                    '--report-dir',str(Path('build-r1/cpu').resolve()),'--timeout','300']
-          sdk=[]
-          if platform.startswith('MAC-'):
-              sdk=['LUA_INCLUDE_DIR='+os.environ['R1_LUA_INCLUDE'],'LUA_LIBRARY='+os.environ['R1_LUA_LIBRARY']]
-          if platform=='WIN-X64':
-              for variant in ('ordinary','empty'):
-                  cpu+=['--case-cmake-option',variant+':CMAKE_TOOLCHAIN_FILE='+str(Path('build-r1/conan',variant,'conan_toolchain.cmake').resolve())]
-          for option in sdk:cpu+=['--cmake-option',option]
-          qt_cmake=qt/('lib/'+os.environ.get('R1_TRIPLET','')+'/cmake/Qt6' if platform.startswith('LINUX-') else 'lib/cmake/Qt6')
-          options=sdk+['CMAKE_PREFIX_PATH='+str(qt),'Qt6_DIR='+str(qt_cmake),'Python_EXECUTABLE='+sys.executable]
-          if os.environ['R1_TESTS']=='OFF':
-              command=base+['--production-builds','--library-group',os.environ.get('R1_LIBRARY_GROUP','all'),
-                  '--platform',platform,'--report-dir',str(Path('build-r1/production').resolve()),'--timeout','300']
-              for option in options:command+=['--cmake-option',option]
-              if platform=='WIN-X64':
-                  command+=['--cmake-option',
-                            'LC_RHI_VULKAN_INCLUDE_DIR='+str(Path('build-r1/vulkan-headers/include').resolve())]
-                  for profile in ('cpu','legacy','dual','rhi','cpu-python','legacy-python','dual-python','rhi-python'):
-                      graph='empty' if profile=='cpu' else profile+'-no-tests'
-                      command+=['--case-cmake-option',profile+':CMAKE_TOOLCHAIN_FILE='+str(Path('build-r1/conan',graph,'conan_toolchain.cmake').resolve())]
-              subprocess.run(command,check=True)
-              sys.exit(0) # Compile-only evidence, not manifest/runtime GTest acceptance.
-          library_profile=os.environ.get('R1_LIBRARY_PROFILE','all')
-          if library_profile in ('cpu-python','legacy-python','dual-python','rhi-python'):
-              command=base+['--library-tests','--platform',platform,'--library-group','python',
-                  '--library-profile',library_profile,'--report-dir',str(Path('build-r1/libraries').resolve()),
-                  '--timeout','300']
-              for option in options:command+=['--cmake-option',option]
-              if platform=='WIN-X64':
-                  command+=['--case-cmake-option','cpu:CMAKE_TOOLCHAIN_FILE='+str(Path('build-r1/conan/ordinary/conan_toolchain.cmake').resolve()),
-                            '--case-cmake-option',library_profile+':CMAKE_TOOLCHAIN_FILE='+str(Path('build-r1/conan',library_profile,'conan_toolchain.cmake').resolve())]
-                  os.environ['PATH']=str(Path(os.environ['QT_ROOT_DIR'])/'bin')+os.pathsep+os.environ['PATH']
-              subprocess.run(command,check=True)
-              sys.exit(0) # Standalone Python library profile plus its CPU parity baseline.
-          if library_profile=='all' or library_profile=='source-rhi':subprocess.run(cpu,check=True)
-          if platform=='WIN-X64':
-              options+=['CMAKE_TOOLCHAIN_FILE='+str(Path('build-r1/conan/rhi/conan_toolchain.cmake').resolve()),
-                        'LC_RHI_VULKAN_INCLUDE_DIR='+str(Path('build-r1/vulkan-headers/include').resolve())]
-              os.environ['PATH']=os.environ['R1_VULKAN_ROOT']+os.pathsep+str(qt/'bin')+os.pathsep+os.environ['PATH']
-          api='metal' if platform.startswith('MAC-') else 'vulkan'
-          virtual_route={'MAC-X64':'r1-source-virtual-metal','MAC-ARM64':'r1-source-virtual-metal-arm64'}.get(platform)
-          device='virtual' if virtual_route else 'hardware' if api=='metal' else 'software'
-          host='macos' if api=='metal' else 'windows' if platform=='WIN-X64' else 'linux'
-          for qpa in (['xcb','wayland'] if host=='linux' else ['cocoa' if api=='metal' else 'windows']):
-              command=base+['--rhi-contracts','--build-source','--configuration',
-                  (virtual_route or 'gui-less-'+host)+'/'+platform+'/rhi-offscreen/offscreen/'+qpa+'/'+device,
-                  '--provider-prefix',str(qt),'--backend',api,'--device',device,'--mode','offscreen','--expected-qpa',qpa,
-                  '--report-dir',str(Path('build-r1/rhi-'+qpa).resolve()),'--timeout','300']
-              for option in options:command+=['--cmake-option',option]
-              # Build the library truth table once, not once per Linux QPA.
-              if qpa!='wayland' and library_profile=='all':
-                  command+=['--library-matrix','--library-group',os.environ.get('R1_LIBRARY_GROUP','all')]
-                  if host=='windows':
-                      for profile,graph in [('cpu','ordinary'),('legacy','legacy'),('dual','dual')]+[(p,p) for p in
-                              ('cpu-python','legacy-python','dual-python','rhi-python')]:
-                          command+=['--case-cmake-option',profile+':CMAKE_TOOLCHAIN_FILE='+str(Path('build-r1/conan',graph,'conan_toolchain.cmake').resolve())]
-              if api=='vulkan':command+=['--icd-manifest',os.environ['VK_DRIVER_FILES']]
-              if host=='linux':
-                  command+=['--xvfb-run','/usr/bin/xvfb-run','--vulkan-validation-manifest',
-                      '/usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json','--vulkan-validation-library',
-                      '/usr/lib/'+os.environ['R1_TRIPLET']+'/libVkLayer_khronos_validation.so']
-                  if qpa=='wayland':command+=['--weston','/usr/bin/weston','--weston-backend','headless']
-              subprocess.run(command,check=True)
-          if library_profile=='source-rhi':sys.exit(0) # One RHI source build; Python profiles run separately.
-        env:
-          R1_TRIPLET: ${{ matrix.triplet }}
-      - name: Retain selected source/provider/build/test/process evidence on failure too
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: renderer-r1-source-${{ matrix.contract_scope }}-${{ matrix.platform }}-tests-${{ matrix.tests }}-${{ matrix.library_profile }}
-          include-hidden-files: true # Required client-owned .cmake/api/v1/reply graphs.
-          path: |
-            build-r1/**/relocated-prefix/**
-            build-r1/**/install_manifest.txt
-            build-r1/**/*.json
-            build-r1/**/*.jsonl
-            build-r1/**/*.log
-            build-r1/aqt-logging.ini
-            build-r1/conan/empty/conanvcvars.bat
-            build-r1/**/*.xml
-            build-r1/**/discovery.txt
-            build-r1/**/vk_layer_settings.txt
-            build-r1/**/modules.txt
-            build-r1/**/bin/librecad*
-            build-r1/**/*.lock
-            build-r1/**/CMakeCache.txt
-            build-r1/**/flags.make
-            build-r1/**/link.txt
-            build-r1/**/cpu-headers/**
-            build-r1/**/cmake_pch.hxx
-            build-r1/**/cmake_pch.cxx
-            build-r1/**/cmake_pch.hxx.cxx
-            build-r1/**/lcviewer_cpu_headercheck.dir/**
-            build-r1/**/lib*.so*
-            build-r1/**/lib*.dylib
-            build-r1/**/*.a
-            build-r1/**/*.dll
-            build-r1/**/*.lib
-            build-r1/**/*.qsb
-            build-r1/**/python-runtime-inventory.txt
-            build-r1/**/bin/luacmdinterface*
-            build-r1/**/bin/lcunittest*
-            build-r1/**/bin/lcrenderertest*
-            build-r1/**/bin/lcbuildcontracttest*
-            build-r1/**/original.bin
-            build-r1/**/mutated.bin
-            build-r1/debian-packages.txt
-          if-no-files-found: error
+    uses: ./.github/workflows/renderer-source-profile.yml
+    with:
+      runner: ${{ matrix.runner }}
+      platform: ${{ matrix.platform }}
+      tests: ${{ matrix.tests }}
+      contract_scope: ${{ matrix.contract_scope }}
+      library_profile: ${{ matrix.library_profile }}
+      python: ${{ matrix.python }}
+      triplet: ${{ matrix.triplet }}
+  mac-arm64-source:
+    name: R1 source (${{ matrix.contract_scope }}, MAC-ARM64, tests ${{ matrix.tests }}, all)
+    needs: [contracts]
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        tests: ['ON', 'OFF']
+        contract_scope: [libraries-core, libraries-python, cli, cli-persistence, ui, both]
+        library_profile: [all]
+    uses: ./.github/workflows/renderer-source-profile.yml
+    with:
+      runner: macos-15
+      platform: MAC-ARM64
+      tests: ${{ matrix.tests }}
+      contract_scope: ${{ matrix.contract_scope }}
+      library_profile: ${{ matrix.library_profile }}
+      python: python
+      triplet: ''
   cairo-image-source:
     name: Cairo image source regression (Linux x64)
     runs-on: ubuntu-26.04
@@ -503,7 +135,7 @@ jobs:
   r1-source-contracts:
     name: R1 initial source contracts (not phase acceptance)
     if: always()
-    needs: [contracts, source, intel-python, cairo-image-source]
+    needs: [contracts, source, mac-arm64-source, intel-python, cairo-image-source]
     runs-on: ubuntu-26.04
     steps:
       - env:
@@ -512,7 +144,7 @@ jobs:
           python3 - <<'PY'
           import json,os
           results=json.loads(os.environ['NEEDS_JSON'])
-          if set(results)!={'contracts','source','intel-python','cairo-image-source'} or any(value['result']!='success' for value in results.values()):
+          if set(results)!={'contracts','source','mac-arm64-source','intel-python','cairo-image-source'} or any(value['result']!='success' for value in results.values()):
               raise SystemExit('Required source tuple failed/missing/skipped: '+str(results))
           print('R1 library/UI/CLI source matrix passed on all five platforms; Cairo image source passed on Linux x64; widget/runtime/package and R0/R1 acceptance remain separate')
           PY

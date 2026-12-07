@@ -1663,7 +1663,8 @@ class RendererRunnerTests(unittest.TestCase):
         workflow = (inventory.SPIKE_ROOT.parents[2] / ".github/workflows/renderer.yml").read_text()
         uses = re.findall(r"uses:\s*([^\s]+)", workflow)
         self.assertTrue(uses)
-        local_workflows={'./.github/workflows/renderer-source.yml','./.github/workflows/renderer-source-intel.yml'}
+        local_workflows={'./.github/workflows/renderer-source.yml','./.github/workflows/renderer-source-profile.yml',
+                         './.github/workflows/renderer-source-intel.yml'}
         pending=[action for action in uses if action in local_workflows]
         checked=set()
         for action in uses:

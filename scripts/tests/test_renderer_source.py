@@ -2285,7 +2285,7 @@ class CpuHeaderContractTests(unittest.TestCase):
 
 class SourceWorkflowTests(unittest.TestCase):
     def setUp(self):
-        self.text=(inventory.REPO_ROOT/'.github/workflows/renderer-source.yml').read_text()
+        self.text=(inventory.REPO_ROOT/'.github/workflows/renderer-source.yml').read_text()+'\n'+(inventory.REPO_ROOT/'.github/workflows/renderer-source-profile.yml').read_text()
         self.intel_text=(inventory.REPO_ROOT/'.github/workflows/renderer-source-intel.yml').read_text()
 
     def test_cairo_lane_adds_strict_native_host_without_changing_matrix(self):
@@ -2302,7 +2302,7 @@ class SourceWorkflowTests(unittest.TestCase):
         block=self.text.split('\n  r1-source-contracts:\n',1)[1]
         self.assertIn('if: always()',block)
         code=textwrap.dedent(block.split("python3 - <<'PY'\n",1)[1].split('\n          PY',1)[0])
-        good={name:dict(result='success') for name in ('contracts','source','intel-python','cairo-image-source')}
+        good={name:dict(result='success') for name in ('contracts','source','mac-arm64-source','intel-python','cairo-image-source')}
         def run(value):
             with patch.dict(os.environ,NEEDS_JSON=json.dumps(value)):
                 exec(compile(code,'source aggregate','exec'),{})
@@ -2319,7 +2319,7 @@ class SourceWorkflowTests(unittest.TestCase):
     def test_windows_library_compiler_exports_only_validated_owned_variables(self):
         marker='- name: Activate selected Windows library compiler'
         block=self.text.split(marker,1)[1].split('\n      - name:',1)[0]
-        self.assertIn("if: runner.os == 'Windows' && startsWith(matrix.contract_scope, 'libraries-')",block)
+        self.assertIn("if: runner.os == 'Windows' && startsWith(inputs.contract_scope, 'libraries-')",block)
         code=textwrap.dedent(block.split('run: |\n',1)[1])
         with tempfile.TemporaryDirectory(prefix='renderer-msvc-env-') as temporary:
             root=Path(temporary)/"source's SDK workspace";raw=root/'build-r1/conan/empty/conanvcvars.bat'
@@ -2498,15 +2498,16 @@ class SourceWorkflowTests(unittest.TestCase):
 
     def test_intel_metal_diagnostics_do_not_relax_device_classification(self):
         block=self.text.split('- name: Record native Intel Mac Metal adapter',1)[1].split('\n      - name:',1)[0]
-        self.assertIn("matrix.platform == 'MAC-X64'",block)
-        self.assertIn("matrix.tests == 'ON'",block)
+        self.assertIn("inputs.platform == 'MAC-X64'",block)
+        self.assertIn("inputs.tests == 'ON'",block)
         self.assertIn('system_profiler -json SPDisplaysDataType > build-r1/metal-adapter.json',block)
         source=(inventory.REPO_ROOT/'lcrenderer/rhi/tests/buildtest.cpp').read_text()
         self.assertIn('ASSERT_EQ(expectedDevice, info.deviceClass) << "Metal/Vulkan adapter: " << info.name;',source)
 
     def test_all_five_native_tuples_are_required_without_emulation_or_source_fallback(self):
         self.assertEqual({'LINUX-X64','LINUX-ARM64','MAC-X64','MAC-ARM64','WIN-X64'},set(re.findall(r'platform: ([A-Z0-9-]+)',self.text)))
-        self.assertIn('fail-fast: false',self.text);self.assertIn('needs: [contracts, source, cairo-image-source]',self.text)
+        self.assertIn('fail-fast: false',self.text)
+        self.assertIn('needs: [contracts, source, mac-arm64-source, intel-python, cairo-image-source]',self.text)
         self.assertIn("any(value['result']!='success' for value in results.values())",self.text)
         self.assertIn("'--build=never'",self.text);self.assertNotIn('--build=missing',self.text)
         self.assertIn('--force-bottle --ignore-dependencies',self.text)
@@ -2519,27 +2520,30 @@ class SourceWorkflowTests(unittest.TestCase):
         self.assertIn('build-r1/**/python-runtime-inventory.txt',self.text)
         self.assertIn('workflow_call: null',self.text)
         self.assertIn("tests: ['ON', 'OFF']",self.text)
-        self.assertIn('platform: [LINUX-X64, LINUX-ARM64, MAC-ARM64, MAC-X64, WIN-X64]',self.text)
-        self.assertIn('R1_TESTS: ${{ matrix.tests }}',self.text)
-        self.assertIn('name: renderer-r1-source-${{ matrix.contract_scope }}-${{ matrix.platform }}-tests-${{ matrix.tests }}-${{ matrix.library_profile }}',self.text)
+        self.assertIn('platform: [LINUX-X64, LINUX-ARM64, MAC-X64, WIN-X64]',self.text)
+        self.assertIn('platform: MAC-ARM64',self.text)
+        arm=self.text.split('  mac-arm64-source:',1)[1].split('  cairo-image-source:',1)[0]
+        self.assertIn('max-parallel: 1',arm)
+        self.assertIn('R1_TESTS: ${{ inputs.tests }}',self.text)
+        self.assertIn('name: renderer-r1-source-${{ inputs.contract_scope }}-${{ inputs.platform }}-tests-${{ inputs.tests }}-${{ inputs.library_profile }}',self.text)
         self.assertIn('contract_scope: [libraries-core, libraries-python, cli, cli-persistence, ui, both]',self.text)
         self.assertIn('library_profile: [all]',self.text)
         self.assertIn('library_profile: [source-rhi, cpu-python, legacy-python, dual-python, rhi-python]',self.text)
-        platforms=[p.strip() for p in re.search(r'(?m)^        platform: \[([^\]]+)\]',self.text).group(1).split(',')]
+        platforms=[p.strip() for p in re.search(r'(?m)^        platform: \[([^\]]+)\]',self.text).group(1).split(',')]+['MAC-ARM64']
         scopes=[p.strip() for p in re.search(r'(?m)^        contract_scope: \[([^\]]+)\]',self.text).group(1).split(',')]
         configurations={(p,t,s) for p in platforms for t in ('ON','OFF') for s in scopes}
-        self.assertEqual(60,len(configurations));self.assertEqual(64,len(configurations)-1+5)
+        self.assertEqual(60,len(configurations));self.assertEqual(59,len(configurations)-1)
         self.assertIn('platform: MAC-X64\n            tests: ON\n            contract_scope: libraries-python\n            library_profile: all',self.text)
-        self.assertIn('R1_LIBRARY_PROFILE: ${{ matrix.library_profile }}',self.text)
+        self.assertIn('R1_LIBRARY_PROFILE: ${{ inputs.library_profile }}',self.text)
         self.assertIn('max-parallel: 1',self.text)
         self.assertIn('uses: ./.github/workflows/renderer-source-intel.yml',self.text)
         self.assertIn('needs: [contracts, source, cairo-image-source]',self.text)
         self.assertEqual(10,sum(s=='cli' for _,_,s in configurations))
         for group in ('libraries-core','libraries-python'):self.assertEqual(10,sum(s==group for _,_,s in configurations))
-        self.assertIn("R1_SCOPE: ${{ startsWith(matrix.contract_scope, 'libraries-') && 'libraries' || matrix.contract_scope }}",self.text)
-        self.assertIn("R1_LIBRARY_GROUP: ${{ matrix.contract_scope == 'libraries-core' && 'core' || matrix.contract_scope == 'libraries-python' && 'python' || 'all' }}",self.text)
+        self.assertIn("R1_SCOPE: ${{ startsWith(inputs.contract_scope, 'libraries-') && 'libraries' || inputs.contract_scope }}",self.text)
+        self.assertIn("R1_LIBRARY_GROUP: ${{ inputs.contract_scope == 'libraries-core' && 'core' || inputs.contract_scope == 'libraries-python' && 'python' || 'all' }}",self.text)
         self.assertEqual(10,sum(s=='cli-persistence' for _,_,s in configurations))
-        self.assertIn("if: runner.os == 'macOS' && (startsWith(matrix.contract_scope, 'libraries-')",self.text)
+        self.assertIn("if: runner.os == 'macOS' && (startsWith(inputs.contract_scope, 'libraries-')",self.text)
         self.assertIn('branches: [codex/r1-platform-ci]',self.text)
         for executable in ('luacmdinterface','lcunittest','lcrenderertest','lcbuildcontracttest'):
             self.assertIn('build-r1/**/bin/'+executable+'*',self.text)
@@ -2846,8 +2850,8 @@ class SourceWorkflowTests(unittest.TestCase):
         self.assertIn("if: runner.os != 'Linux'",setup);self.assertIn("python-version: '3.12.10'",setup)
         self.assertIn('python3-dev',self.text)
         self.assertNotIn('shell: python -B {0}',self.text)
-        self.assertIn('defaults:\n      run:\n        shell: ${{ matrix.python }} -B {0}',self.text)
-        self.assertEqual(1,self.text.count('shell: ${{ matrix.python }} -B {0}'))
+        self.assertIn('defaults:\n      run:\n        shell: ${{ inputs.python }} -B {0}',self.text)
+        self.assertEqual(1,self.text.count('shell: ${{ inputs.python }} -B {0}'))
 
 
 if __name__=='__main__':unittest.main()
