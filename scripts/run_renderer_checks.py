@@ -1338,11 +1338,11 @@ def build_host_source(args):
             targets=[name for name in batch if name in libraries]
             if targets:
                 step([cmake,'--build',str(build),'--config','Release','--target',*targets,
-                      '--parallel','16'],'library-'+label)
+                      '--parallel','20'],'library-'+label)
         for name in ('lcluascript','lcpythonscript'):
             if name in libraries:
                 step([cmake,'--build',str(build),'--config','Release','--target',name,
-                      '--parallel','16'],'library-'+name)
+                      '--parallel','20'],'library-'+name)
     else:
         for name in libraries:
             step([cmake,'--build',str(build),'--config','Release','--target',name,'--parallel',host_workers],'library-'+name)
@@ -1360,7 +1360,7 @@ def build_host_source(args):
             if args.platform=='MAC-X64' and label=='tests':workers='20'
             elif overlap_tests and (label in ('ui-widgets','tests') or
                                     (args.platform=='MAC-X64' and label=='ui-objects')):
-                workers='16' if args.platform=='MAC-X64' else '6'
+                workers='20' if args.platform=='MAC-X64' else '6'
             else:workers=host_workers
             step([cmake,'--build',str(build),'--config','Release','--target',*names,'--parallel',workers],label)
     if install:
