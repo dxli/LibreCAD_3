@@ -1585,7 +1585,8 @@ def rhi_results(args, directory, selection):
     prefix = args.provider_prefix.resolve(strict=True)
     shader_dir = args.build_dir.resolve(strict=True) / 'lcrenderer/rhi/.qsb'
     shader_hash = sha256(b''.join((shader_dir / name).read_bytes() for name in
-        ('triangles.vert.qsb','triangles.frag.qsb','triangles_straight.frag.qsb')))
+        ('triangles.vert.qsb','triangles.frag.qsb','triangles_straight.frag.qsb',
+         'analytic_line.vert.qsb','analytic_line.frag.qsb')))
     corpus = inventory.read_json(inventory.REPO_ROOT / selection['fixtures']['contracts']['path'])['datasets']
     observations, builds, modules, attestations = {}, [], [], []
     for name, props in tests.items():
