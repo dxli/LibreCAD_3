@@ -106,6 +106,7 @@ lcviewernoqt/dimordinatedrawtest.cpp
 lcviewernoqt/dimlineardrawtest.cpp
 lcviewernoqt/testrenderframe.cpp
 lcviewernoqt/testpathrecorder.cpp
+lcviewernoqt/testpathcoverage.cpp
 lcviewernoqt/testhatchrecorder.cpp
 lcviewernoqt/testhatchtiler.cpp
 lcviewernoqt/testregionrecorder.cpp

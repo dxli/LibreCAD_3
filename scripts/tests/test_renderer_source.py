@@ -265,7 +265,8 @@ class SourceBuildTests(unittest.TestCase):
             'pathgeometry_curve.h':('CurveLimits','flatten'),
             'pathstroke.h':('StrokeStyle','prepareStroke','prepareStrokes'),
             'pathantialias.h':('PreparedAnalyticLine','prepareAnalyticLine'),
-            'pathcoverage.h':('CoverageLimits','CoverageEdge','CoverageCorner','PreparedCoverageBoundary','prepareCoverageBoundary'),
+            'pathcoverage.h':('CoverageLimits','maxInputTriangles','maxOutputElements','maxWorkUnits',
+                              'CoverageEdge','CoverageCorner','PreparedCoverageBoundary','prepareCoverageBoundary'),
             'pathfill.h':('FillRule','prepareFill'),
             'pathgradient.h':('GradientStop','LinearGradient','PreparedGradientFill','prepareLinearGradient','sampleGradient','prepareGradientFill','prepareGradientMesh'),
             'pathhatch.h':('HatchFamily','prepareHatch'),
@@ -283,6 +284,10 @@ class SourceBuildTests(unittest.TestCase):
         for source in ('pathrecorder_curves.cpp','pathhatch.cpp','hatchtiler.cpp','cadentitypath.cpp',
                        'hatchrecorder.cpp','regiongeometry.cpp','regiongradient.cpp'):
             self.assertIn('painters/'+source,cmake)
+        unit_cmake=(root/'unittest/CMakeLists.txt').read_text()
+        self.assertIn('lcviewernoqt/testpathcoverage.cpp',unit_cmake)
+        coverage_tests=(root/'unittest/lcviewernoqt/testpathcoverage.cpp').read_text()
+        self.assertEqual(3,len(re.findall(r'TEST\(CpuCoverageBoundaryTest,',coverage_tests)))
         recorder=(root/'lcviewernoqt/painters/pathrecorder.cpp').read_text()
         curves=(root/'lcviewernoqt/painters/pathrecorder_curves.cpp').read_text()
         self.assertIn('PathRecorder::recordCommand',recorder)

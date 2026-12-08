@@ -28,15 +28,16 @@ bool incidentLess(const Incident& a,const Incident& b) {
 
 PreparedCoverageBoundary prepareCoverageBoundary(const std::vector<Triangle>& triangles,
                                                   CoverageLimits limits) {
-    check(limits.elements<=MaxFrameElements && limits.work<=16*MaxFrameElements,
+    check(limits.maxInputTriangles<=MaxFrameElements/3 && limits.maxOutputElements<=MaxFrameElements &&
+          limits.maxWorkUnits<=16*MaxFrameElements,
           "invalid-coverage-limits");
-    check(triangles.size()<=limits.elements/3,"coverage-element-limit");
+    check(triangles.size()<=limits.maxInputTriangles,"coverage-input-limit");
     const std::size_t count=triangles.size()*3;
     if (!count) return {};
     std::size_t levels=1;
     for (std::size_t n=count;n>1;n=(n+1)/2) ++levels;
     const std::size_t cost=4*levels+8;
-    check(count<=limits.work/cost,"coverage-work-limit");
+    check(count<=limits.maxWorkUnits/cost,"coverage-work-limit");
 
     std::vector<EdgeUse> uses;
     uses.reserve(count);
@@ -72,7 +73,7 @@ PreparedCoverageBoundary prepareCoverageBoundary(const std::vector<Triangle>& tr
         }
         i=end;
     }
-    check(boundary.size()<=limits.elements,"coverage-element-limit");
+    check(boundary.size()<=limits.maxOutputElements,"coverage-output-limit");
     if (boundary.empty()) return {};
 
     std::vector<Incident> incidents;
@@ -95,11 +96,11 @@ PreparedCoverageBoundary prepareCoverageBoundary(const std::vector<Triangle>& tr
 
     PreparedCoverageBoundary result;
     result.edges.reserve(boundary.size());
-    result.corners.reserve(limits.elements-boundary.size());
+    result.corners.reserve(std::min(boundary.size(),limits.maxOutputElements-boundary.size()));
     for (std::size_t i=0;i<boundary.size();++i) {
         const auto& edge=boundary[i];
         const auto& following=boundary[next[i]];
-        check(result.edges.size()<limits.elements-result.corners.size(),"coverage-element-limit");
+        check(result.edges.size()<limits.maxOutputElements-result.corners.size(),"coverage-output-limit");
         result.edges.push_back({edge.start,edge.end,edge.outward});
         const int turn=detail::orient(edge.start,edge.end,following.end);
         if (!turn) {
@@ -107,7 +108,7 @@ PreparedCoverageBoundary prepareCoverageBoundary(const std::vector<Triangle>& tr
             const double bx=following.end.x-following.start.x,by=following.end.y-following.start.y;
             check(std::fma(ax,bx,ay*by)>0,"uncertifiable-coverage-corner");
         } else {
-            check(result.corners.size()<limits.elements-result.edges.size(),"coverage-element-limit");
+            check(result.corners.size()<limits.maxOutputElements-result.edges.size(),"coverage-output-limit");
             result.corners.push_back({edge.end,edge.outward,following.outward,turn>0});
         }
     }

@@ -193,19 +193,21 @@ R2.4 antialias implementation sequence:
    each command blends once. Retain single-sample targets; qualify MSAA
    separately.
 
-The provisional CPU preparation step now has a dedicated `pathcoverage` module:
-it normalizes triangle winding, cancels shared interior edges, emits outward
-edge normals and convex/reflex corners, and rejects non-manifold or branched
-boundaries under explicit element/work limits. `pathfill.cpp` reuses the exact
-orientation predicate from `pathnumeric_p.h`; it no longer carries a duplicate.
-Source-smoke regressions cover disjoint loops, concave fills, a hole, malformed
-topology and resource caps. Local C++14 compilation, the public-header check,
-all195 `Cpu*` tests, 160 renderer-source tests, 276 combined source/inventory
-tests and case-manifest validation pass. The local Mac has no usable Metal
-device, so the device-backed source-smoke rows remain pending exact-head
-five-platform CI. This helper is not yet consumed by `Frame`/RHI and adds no
-antialiased fill or hatch behavior; all R2.4 pixel, phase and acceptance gates
-remain open.
+The provisional CPU preparation step has a dedicated `pathcoverage` module.
+Its API separates input-triangle, output-element and work limits, documents the
+edge-matched non-overlapping partition precondition, normalizes winding,
+cancels shared interior edges and emits outward normals plus convex/reflex
+corners. It rejects detectable non-manifold or branched topology. `pathfill.cpp`
+reuses the exact orientation predicate from `pathnumeric_p.h`. Geometry
+regressions now run in the CPU unit suite, covering disjoint loops, concavity, a
+hole, malformed topology and each independent resource limit; RHI source
+metadata continues to bind the module's production inputs. Local macOS ARM64
+builds for `lcunittest`, `lcviewer_cpu_headercheck` and `lcrenderertest` pass;
+all 198 `Cpu*` tests, all 276 renderer source/inventory script tests and the
+65-case/256-variant manifest check pass. This host has no usable Metal device,
+so exact-head five-platform source CI remains pending. The helper is not yet
+consumed by `Frame`/RHI and adds no antialiased fill or hatch behavior; all R2.4
+pixel, phase and acceptance gates remain open.
 
 Next: complete the geometry domains and GPU coverage tests, then continue
 application/widget/cache integration and cross-device error certification.

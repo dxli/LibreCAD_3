@@ -6,8 +6,10 @@
 
 namespace lc { namespace viewer { namespace render {
 struct CoverageLimits {
-    std::size_t elements = MaxFrameElements;
-    std::size_t work = 16 * MaxFrameElements;
+    // The work budget charges the two sorts and their linear preparation passes.
+    std::size_t maxInputTriangles = MaxFrameElements / 3;
+    std::size_t maxOutputElements = MaxFrameElements;
+    std::size_t maxWorkUnits = 16 * MaxFrameElements;
 };
 struct CoverageEdge {
     Point start, end, outward;
@@ -20,8 +22,9 @@ struct PreparedCoverageBoundary {
     std::vector<CoverageEdge> edges;
     std::vector<CoverageCorner> corners;
 };
-// Extracts oriented loops from a disjoint triangle partition. Shared interior
-// edges cancel; open, branched or non-manifold boundaries fail closed.
+// Input must be an edge-matched, non-overlapping triangle partition. Returned
+// normals face out of the filled domain; corner convexity is relative to it.
+// This checks edge/vertex topology but does not test geometric intersections.
 PreparedCoverageBoundary prepareCoverageBoundary(const std::vector<Triangle>& triangles,
                                                  CoverageLimits limits = {});
 }}}

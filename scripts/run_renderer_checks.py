@@ -222,9 +222,6 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderBuildTest.CoverageTargetRecreationAndLegacyRecovery',
     'RenderBuildTest.TerminalFailuresReleaseAndRecreate',
     'RenderBuildTest.DefaultPathValuesAreSafe',
-    'RenderBuildTest.CoverageBoundaryExtractsOrientedLoopsFromTrianglePartitions',
-    'RenderBuildTest.CoverageBoundaryClassifiesConcaveAndHoleCorners',
-    'RenderBuildTest.CoverageBoundaryRejectsInvalidTopologyAndResourceOverruns',
 })
 RHI_REQUIRED_INPUTS = frozenset({
     'lcrenderer/rhi/renderer.cpp', 'lcrenderer/rhi/device.cpp', 'lcrenderer/rhi/executor.cpp',
