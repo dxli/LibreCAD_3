@@ -42,6 +42,31 @@ all60 source tuples (12 per architecture). This is latest-per-tuple proof across
 attempts1/2:59 initial successes plus one unchanged-budget Intel CLI retry, not
 sixty fresh second-attempt executions or pristine first-attempt success.
 
+### PR #453 modular API refinement — 2026-12-08
+
+The CPU preparation API remains split by responsibility, with
+`pathgeometry.h` as the compatibility umbrella and `PreparedFrameBuilder` as the
+frame-assembly boundary. The `pathcoverage` contract now gives input triangles,
+combined edge/corner output and work independent limits, states its
+edge-matched partition precondition, and describes which topology errors it can
+detect. Its boundary regressions run in the CPU unit suite, so they do not
+depend on a GPU-backed test target. This keeps frame packing and coverage
+preparation independently testable while retaining one integration point.
+
+Commit `29c77fea650a68a0e08caf2889f16e4a5f57ab96` on
+`dxli/LibreCAD_3:codex/r1-platform-ci` is the exact candidate for run
+`47985177298`. The run completed successfully: **67/67 jobs**, covering all 60
+required source tuples on Linux x64/ARM64, Windows x64 and macOS x64/ARM64,
+protocol and Cairo checks, and all five Intel source profiles. The ARM64
+virtual-Metal route passed its native identity checks; virtual devices qualify
+source CI only. This is source/build evidence, not GPU pixel, physical-device,
+widget or release acceptance. The plan-only evidence edit requires a fresh
+exact-head cohort before publication of its SHA.
+
+PR #453 remains open and upstream reconciliation remains separate. Legacy stays
+the default; R0, D1–D6, hardware, widget, later-stage, packaging and release
+acceptance gates remain open.
+
 ### Current full-plan implementation — 2026-12-06
 
 On 2026-12-06, Region fill, gradient and hatch adapters were refactored to share
