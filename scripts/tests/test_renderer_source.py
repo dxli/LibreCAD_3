@@ -266,7 +266,7 @@ class SourceBuildTests(unittest.TestCase):
             'pathstroke.h':('StrokeStyle','prepareStroke','prepareStrokes'),
             'pathantialias.h':('PreparedAnalyticLine','prepareAnalyticLine'),
             'pathcoverage.h':('CoverageLimits','maxInputTriangles','maxOutputElements','maxWorkUnits',
-                              'CoverageEdge','CoverageCorner','PreparedCoverageBoundary','prepareCoverageBoundary'),
+                              'CoverageEdge','CoverageLoop','PreparedCoverageBoundary','prepareCoverageBoundary'),
             'pathfill.h':('FillRule','prepareFill'),
             'pathgradient.h':('GradientStop','LinearGradient','PreparedGradientFill','prepareLinearGradient','sampleGradient','prepareGradientFill','prepareGradientMesh'),
             'pathhatch.h':('HatchFamily','prepareHatch'),

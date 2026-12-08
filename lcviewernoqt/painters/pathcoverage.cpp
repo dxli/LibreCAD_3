@@ -97,20 +97,34 @@ PreparedCoverageBoundary prepareCoverageBoundary(const std::vector<Triangle>& tr
     PreparedCoverageBoundary result;
     result.edges.reserve(boundary.size());
     result.corners.reserve(std::min(boundary.size(),limits.maxOutputElements-boundary.size()));
-    for (std::size_t i=0;i<boundary.size();++i) {
-        const auto& edge=boundary[i];
-        const auto& following=boundary[next[i]];
-        check(result.edges.size()<limits.maxOutputElements-result.corners.size(),"coverage-output-limit");
-        result.edges.push_back({edge.start,edge.end,edge.outward});
-        const int turn=detail::orient(edge.start,edge.end,following.end);
-        if (!turn) {
-            const double ax=edge.end.x-edge.start.x,ay=edge.end.y-edge.start.y;
-            const double bx=following.end.x-following.start.x,by=following.end.y-following.start.y;
-            check(std::fma(ax,bx,ay*by)>0,"uncertifiable-coverage-corner");
-        } else {
-            check(result.corners.size()<limits.maxOutputElements-result.edges.size(),"coverage-output-limit");
-            result.corners.push_back({edge.end,edge.outward,following.outward,turn>0});
-        }
+    std::vector<bool> visited(boundary.size());
+    for (std::size_t first=0;first<boundary.size();++first) {
+        if (visited[first]) continue;
+        CoverageLoop loop{result.edges.size(),0,result.corners.size(),0};
+        std::size_t current=first;
+        do {
+            check(!visited[current],"branched-coverage-boundary");
+            visited[current]=true;
+            const auto& edge=boundary[current];
+            const auto& following=boundary[next[current]];
+            const int turn=detail::orient(edge.start,edge.end,following.end);
+            if (!turn) {
+                const double ax=edge.end.x-edge.start.x,ay=edge.end.y-edge.start.y;
+                const double bx=following.end.x-following.start.x,by=following.end.y-following.start.y;
+                check(std::fma(ax,bx,ay*by)>0,"uncertifiable-coverage-corner");
+            }
+            check(result.edges.size()<limits.maxOutputElements-result.corners.size(),"coverage-output-limit");
+            const auto edgeIndex=result.edges.size();
+            result.edges.push_back({edge.start,edge.end,edge.outward});
+            ++loop.edgeCount;
+            if (turn) {
+                check(result.corners.size()<limits.maxOutputElements-result.edges.size(),"coverage-output-limit");
+                result.corners.push_back({edgeIndex,following.outward,turn>0});
+                ++loop.cornerCount;
+            }
+            current=next[current];
+        } while (current!=first);
+        result.loops.push_back(loop);
     }
     return result;
 }

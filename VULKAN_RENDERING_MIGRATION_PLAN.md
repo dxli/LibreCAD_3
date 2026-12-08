@@ -221,16 +221,19 @@ R2.4 antialias implementation sequence:
 The provisional CPU preparation step has a dedicated `pathcoverage` module.
 Its API separates input-triangle, output-element and work limits, documents the
 edge-matched non-overlapping partition precondition, normalizes winding,
-cancels shared interior edges and emits outward normals plus convex/reflex
-corners. It rejects detectable non-manifold or branched topology. `pathfill.cpp`
+cancels shared interior edges and emits deterministic flat loop ranges with
+outward normals and indexed convex/reflex corner records. It rejects detectable
+non-manifold or branched topology. `pathfill.cpp`
 reuses the exact orientation predicate from `pathnumeric_p.h`. Geometry
 regressions now run in the CPU unit suite, covering disjoint loops, concavity, a
-hole, malformed topology and each independent resource limit; RHI source
-metadata continues to bind the module's production inputs. Local macOS ARM64
-builds for `lcunittest`, `lcviewer_cpu_headercheck` and `lcrenderertest` pass;
-all 198 `Cpu*` tests, all 276 renderer source/inventory script tests and the
-65-case/256-variant manifest check pass. This host has no usable Metal device,
-so exact-head five-platform source CI remains pending. The helper is not yet
+hole, malformed topology, each independent resource limit and deterministic
+ordering under input-triangle permutation; RHI source metadata continues to
+bind the module's production inputs. Local macOS ARM64 builds for `lcunittest`
+and `lcviewer_cpu_headercheck` pass; all 198 `Cpu*` tests, all 160 renderer
+source tests, all 116 inventory tests, all 917 repository script tests (12
+expected macOS skips), and the 65-case/256-variant manifest check pass. This
+host has no usable Metal device, so exact-head five-platform source CI remains
+pending. The helper is not yet
 consumed by `Frame`/RHI and adds no antialiased fill or hatch behavior; all R2.4
 pixel, phase and acceptance gates remain open.
 
