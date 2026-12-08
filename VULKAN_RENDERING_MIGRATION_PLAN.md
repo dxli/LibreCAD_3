@@ -193,6 +193,20 @@ R2.4 antialias implementation sequence:
    each command blends once. Retain single-sample targets; qualify MSAA
    separately.
 
+The provisional CPU preparation step now has a dedicated `pathcoverage` module:
+it normalizes triangle winding, cancels shared interior edges, emits outward
+edge normals and convex/reflex corners, and rejects non-manifold or branched
+boundaries under explicit element/work limits. `pathfill.cpp` reuses the exact
+orientation predicate from `pathnumeric_p.h`; it no longer carries a duplicate.
+Source-smoke regressions cover disjoint loops, concave fills, a hole, malformed
+topology and resource caps. Local C++14 compilation, the public-header check,
+all195 `Cpu*` tests, 160 renderer-source tests, 276 combined source/inventory
+tests and case-manifest validation pass. The local Mac has no usable Metal
+device, so the device-backed source-smoke rows remain pending exact-head
+five-platform CI. This helper is not yet consumed by `Frame`/RHI and adds no
+antialiased fill or hatch behavior; all R2.4 pixel, phase and acceptance gates
+remain open.
+
 Next: complete the geometry domains and GPU coverage tests, then continue
 application/widget/cache integration and cross-device error certification.
 Refresh all R2.4 source-smoke cases with every exact-head five-platform run.

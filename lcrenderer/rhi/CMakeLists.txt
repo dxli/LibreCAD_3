@@ -75,6 +75,7 @@ if(WITH_RENDERER_TESTS)
         lcviewernoqt/painters/pathgeometry.cpp lcviewernoqt/painters/pathgeometry_curve.h
         lcviewernoqt/painters/pathstroke.h lcviewernoqt/painters/pathantialias.h
         lcviewernoqt/painters/pathantialias.cpp lcviewernoqt/painters/pathfill.h
+        lcviewernoqt/painters/pathcoverage.cpp lcviewernoqt/painters/pathcoverage.h
         lcviewernoqt/painters/pathnumeric_p.h lcviewernoqt/painters/pathrecorder.cpp
         lcviewernoqt/painters/pathrecorder_curves.cpp lcviewernoqt/painters/pathrecorder_p.h
         lcviewernoqt/painters/pathtransform.cpp

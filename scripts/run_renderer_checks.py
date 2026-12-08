@@ -222,6 +222,9 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderBuildTest.CoverageTargetRecreationAndLegacyRecovery',
     'RenderBuildTest.TerminalFailuresReleaseAndRecreate',
     'RenderBuildTest.DefaultPathValuesAreSafe',
+    'RenderBuildTest.CoverageBoundaryExtractsOrientedLoopsFromTrianglePartitions',
+    'RenderBuildTest.CoverageBoundaryClassifiesConcaveAndHoleCorners',
+    'RenderBuildTest.CoverageBoundaryRejectsInvalidTopologyAndResourceOverruns',
 })
 RHI_REQUIRED_INPUTS = frozenset({
     'lcrenderer/rhi/renderer.cpp', 'lcrenderer/rhi/device.cpp', 'lcrenderer/rhi/executor.cpp',
@@ -233,6 +236,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcrenderer/rhi/shaders/analytic_line.vert', 'lcrenderer/rhi/shaders/analytic_line.frag',
     'lcviewernoqt/painters/renderframe.cpp', 'lcviewernoqt/painters/renderframe.h',
     'lcviewernoqt/painters/pathfill.cpp', 'lcviewernoqt/painters/pathframe.cpp', 'lcviewernoqt/painters/pathframe.h',
+    'lcviewernoqt/painters/pathcoverage.cpp', 'lcviewernoqt/painters/pathcoverage.h',
     'lcviewernoqt/painters/pathgradient.cpp', 'lcviewernoqt/painters/pathgradient.h',
     'lcviewernoqt/painters/pathgeometry.cpp', 'lcviewernoqt/painters/pathgeometry_curve.h',
     'lcviewernoqt/painters/pathstroke.h', 'lcviewernoqt/painters/pathfill.h',
@@ -732,6 +736,7 @@ def source_private_pch_graph(targets,tests=True):
 CPU_PUBLIC_HEADERS=('painters/lcpainter.h','painters/createpainter.h','painters/renderlimits.h','painters/renderframe.h',
     'painters/pathtransform.h','painters/pathcommand.h','painters/pathrecordinglimits.h','painters/pathrecorder.h','painters/pathgeometry.h',
     'painters/pathpoint.h','painters/pathgradient.h',
+    'painters/pathcoverage.h',
     'painters/pathgeometry_curve.h','painters/pathstroke.h','painters/pathantialias.h','painters/pathfill.h','painters/pathhatch.h','painters/pathhatchtile.h',
     'painters/regiongeometry.h','painters/regiongradient.h','painters/regionhatch.h','painters/pathframe.h','documentcanvas.h','lcdrawoptions.h')
 CPU_HEADER_TEMPLATE='unittest/lcviewernoqt/cpu_headercheck.cpp.in'

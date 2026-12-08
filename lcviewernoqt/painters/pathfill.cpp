@@ -9,6 +9,7 @@
 namespace lc { namespace viewer { namespace render {
 namespace {
 constexpr double eps = std::numeric_limits<double>::epsilon();
+using detail::orient;
 void check(bool ok, const char* code) { if (!ok) throw std::invalid_argument(code); }
 bool same(Point a, Point b) { return a.x==b.x && a.y==b.y; }
 Point sub(Point a, Point b) { return {a.x-b.x,a.y-b.y}; }
@@ -22,24 +23,6 @@ void valid(Point p) {
 void validate(FillRule rule, FillLimits limits) {
     check(rule==FillRule::EvenOdd || rule==FillRule::NonZero,"invalid-fill-rule");
     check(limits.vertices<=MaxFrameElements && limits.work<=4*MaxFrameElements,"invalid-limits");
-}
-// Exact sign for the bounded input-double domain: two-difference, FMA product
-// residuals, and fixed-size error-free expansion sums. No epsilon winding test,
-// extended precision, allocation, or platform-specific long-double assumption.
-std::array<double,2> difference(double a,double b) {
-    const double x=a-b,z=x-a;
-    return {{(a-(x-z))-(b+z),x}};
-}
-int orient(Point a,Point b,Point c) {
-    const auto x=difference(b.x,a.x),y=difference(b.y,a.y);
-    const auto u=difference(c.x,a.x),v=difference(c.y,a.y);
-    detail::Sum e;
-    for (unsigned i=0;i<2;++i) for (unsigned j=0;j<2;++j) {
-        const double p=x[i]*v[j],q=y[i]*u[j];
-        e.add(std::fma(x[i],v[j],-p));e.add(p);
-        e.add(-std::fma(y[i],u[j],-q));e.add(-q);
-    }
-    return e.value()>0?1:(e.value()<0?-1:0);
 }
 struct Refine {};
 struct Edge { Point a,b; std::size_t loop,index,count; Polyline::Edge curve; };

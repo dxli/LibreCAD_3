@@ -1,4 +1,5 @@
 #pragma once
+#include "pathpoint.h"
 #include <array>
 #include <cmath>
 #include <limits>
@@ -40,4 +41,21 @@ struct Sum {
         return e;
     }
 };
+inline std::array<double,2> difference(double a,double b) {
+    const double x=a-b,z=x-a;
+    return {{(a-(x-z))-(b+z),x}};
+}
+// Exact orientation for the bounded input-double domain. The fixed expansion
+// avoids epsilon decisions and extended-precision assumptions.
+inline int orient(Point a,Point b,Point c) {
+    const auto x=difference(b.x,a.x),y=difference(b.y,a.y);
+    const auto u=difference(c.x,a.x),v=difference(c.y,a.y);
+    Sum e;
+    for (unsigned i=0;i<2;++i) for (unsigned j=0;j<2;++j) {
+        const double p=x[i]*v[j],q=y[i]*u[j];
+        e.add(std::fma(x[i],v[j],-p));e.add(p);
+        e.add(-std::fma(y[i],u[j],-q));e.add(-q);
+    }
+    return e.value()>0?1:(e.value()<0?-1:0);
+}
 }}}}

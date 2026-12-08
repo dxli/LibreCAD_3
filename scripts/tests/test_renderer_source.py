@@ -265,6 +265,7 @@ class SourceBuildTests(unittest.TestCase):
             'pathgeometry_curve.h':('CurveLimits','flatten'),
             'pathstroke.h':('StrokeStyle','prepareStroke','prepareStrokes'),
             'pathantialias.h':('PreparedAnalyticLine','prepareAnalyticLine'),
+            'pathcoverage.h':('CoverageLimits','CoverageEdge','CoverageCorner','PreparedCoverageBoundary','prepareCoverageBoundary'),
             'pathfill.h':('FillRule','prepareFill'),
             'pathgradient.h':('GradientStop','LinearGradient','PreparedGradientFill','prepareLinearGradient','sampleGradient','prepareGradientFill','prepareGradientMesh'),
             'pathhatch.h':('HatchFamily','prepareHatch'),
@@ -308,6 +309,15 @@ class SourceBuildTests(unittest.TestCase):
         self.assertIn('#include "pathcommand.h"',pathfill+pathstroke)
         self.assertIn('#include "pathcommand.h"',pathantialias)
         self.assertNotIn('pathstroke.h',pathantialias)
+        coverage=(root/'lcviewernoqt/painters/pathcoverage.h').read_text()
+        self.assertIn('#include "pathpoint.h"',coverage)
+        self.assertIn('#include "renderlimits.h"',coverage)
+        self.assertNotIn('renderframe.h',coverage)
+        coverage_source=(root/'lcviewernoqt/painters/pathcoverage.cpp').read_text()
+        self.assertIn('detail::orient',coverage_source)
+        self.assertIn('nonmanifold-coverage-edge',coverage_source)
+        self.assertIn('painters/pathcoverage.cpp',(root/'lcviewernoqt/CMakeLists.txt').read_text())
+        self.assertIn('coverage.h',(root/'lcrenderer/rhi/CMakeLists.txt').read_text())
         self.assertNotIn('#include "pathgradient.h"',pathfill)
         pathgradient=(root/'lcviewernoqt/painters/pathgradient.h').read_text()
         self.assertIn('#include "pathfill.h"',pathgradient)
