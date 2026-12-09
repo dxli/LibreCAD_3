@@ -8,21 +8,21 @@ namespace lc { namespace viewer { namespace render {
 struct CoverageLimits {
     // The work budget charges the two sorts and their linear preparation passes.
     std::size_t maxInputTriangles = MaxFrameElements / 3;
-    std::size_t maxOutputElements = MaxFrameElements;
+    std::size_t maxOutputElements = MaxFrameElements; // emitted edges plus non-straight corners
     std::size_t maxWorkUnits = 16 * MaxFrameElements;
 };
+struct CoverageCorner { Point nextOutward; bool convex = true; };
 struct CoverageEdge {
     Point start, end, outward;
+    CoverageCorner endCorner;
+    bool hasCorner = false;
 };
-struct CoverageCorner { std::size_t edge = 0; Point nextOutward; bool convex = true; };
-struct CoverageLoop {
-    std::size_t firstEdge = 0, edgeCount = 0, firstCorner = 0, cornerCount = 0;
-};
+struct CoverageLoop { std::size_t firstEdge = 0, edgeCount = 0; };
 struct PreparedCoverageBoundary {
-    // Edges and corners are contiguous and ordered within their loop ranges.
+    // Edges are contiguous and ordered within each loop. Non-straight corners
+    // are attached to their incoming edge; their point and incoming normal are
+    // edge.end and edge.outward.
     std::vector<CoverageEdge> edges;
-    // A corner's point and incoming normal are edges[edge].end/outward; edge is absolute.
-    std::vector<CoverageCorner> corners;
     std::vector<CoverageLoop> loops;
 };
 // Input must be an edge-matched, non-overlapping triangle partition. Returned
