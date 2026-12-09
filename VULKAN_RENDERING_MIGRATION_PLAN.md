@@ -232,8 +232,12 @@ bind the module's production inputs. Local macOS ARM64 builds for `lcunittest`
 and `lcviewer_cpu_headercheck` pass; all 198 `Cpu*` tests, all 160 renderer
 source tests, all 116 inventory tests, all 917 repository script tests (12
 expected macOS skips), and the 65-case/256-variant manifest check pass. This
-host has no usable Metal device, so exact-head five-platform source CI remains
-pending. The helper is not yet
+host has no usable Metal device, so no hardware acceptance is claimed. Exact-head
+run [48145662286](https://github.com/dxli/LibreCAD_3/actions/runs/48145662286)
+on `e9bef4c7a70fdf47035b849f12bb6d2c9ea757ab` passed on attempt 3 with 65/65
+jobs successful, including all 60 source tuples across the five supported
+platforms. The nine runner-capacity retries passed; no source/test failure or
+assertion/timeout change was needed. The helper is not yet
 consumed by `Frame`/RHI and adds no antialiased fill or hatch behavior; all R2.4
 pixel, phase and acceptance gates remain open.
 
@@ -4495,6 +4499,7 @@ the moving documentation is not a version-14 provider pin.
 
 | Date | State | Scope and next action |
 |---|---|---|
+| 2026-12-08 | Compact coverage-boundary API; exact-head source matrix passed | The deterministic boundary extractor now returns ordered loop ranges and indexed corner records, avoiding repeated point/normal storage while preserving bounded work and existing geometry behavior. Local validation passes 198 `Cpu*` tests, 160 renderer-source tests, 116 inventory tests, 917 scripts (12 expected macOS skips), and the 65-case/256-variant manifest check. Exact-head run [48145662286](https://github.com/dxli/LibreCAD_3/actions/runs/48145662286) on `e9bef4c7a70fdf47035b849f12bb6d2c9ea757ab` passed on attempt 3: 65/65 jobs, including all 60 required source tuples across the five supported platforms; nine runner-capacity retries passed without a source/test failure. No assertions or timeouts were relaxed. Legacy remains default, R0 and D1–D6 remain open, physical hardware acceptance remains open, and upstream reconciliation stays separate. |
 | 2026-12-07 | Leave one observed runner slot for serialized Mac ARM64 | Exact-head run [47883791707](https://github.com/dxli/LibreCAD_3/actions/runs/47883791707) on `bce5cbb0e0c10d1278b136e63c4a9331927f1565` passed 24 jobs with no failures; seven source profiles were assigned while the next Mac ARM64 profile remained queued, after its first profile was cancelled with no runner or steps. Reduce the main matrix bound from13 to6 to leave one of the seven observed slots for the serialized ARM lane; keep all 59 source tuples, targets, tests and 300/1,200-second limits unchanged. Fresh exact-head CI pending. Legacy remains default, all acceptance gates stay open and upstream reconciliation stays separate. |
 | 2026-12-07 | Tighten source-matrix concurrency after Mac ARM64 remained queued | Run [47881013436](https://github.com/dxli/LibreCAD_3/actions/runs/47881013436) on `702f474c86618ae0a8e43b3bb6e4010d344b4557` showed 15 source jobs running while the serialized Mac ARM64 profile and three Linux ARM64 profiles waited. No failures had appeared at this checkpoint. Reduce the main matrix bound to13 to leave more hosted capacity for Mac ARM64, retain its own bound of1, and keep all source tuples, targets, tests and deadlines unchanged. Fresh exact-head source CI pending. Legacy remains default, all acceptance gates stay open and upstream reconciliation remains separate. |
 | 2026-12-07 | Reserve hosted runner capacity for the serialized Mac ARM64 lane | Exact-head run [47869238859](https://github.com/dxli/LibreCAD_3/actions/runs/47869238859) on `72c14607b42788510d1cd2456e15ad733e21f688` had 47 successful jobs before supersession. The Mac x64 UI tests-on profile reached 45/46 widget-object actions, then exhausted its unchanged 1,200-second profile budget with 115 seconds left in the capped step; artifact [16086841845](https://github.com/dxli/LibreCAD_3/actions/runs/47869238859/artifacts/16086841845) shows no compiler diagnostic and the unit-test step was not reached. The first Mac ARM64 profile was cancelled after waiting without runner assignment (no steps), while the next remained queued. Limit the main source matrix to 18 concurrent jobs and retain the serialized Mac ARM64 lane, reserving hosted capacity without changing targets, assertions or timeouts. Add a workflow-contract regression. Fresh exact-head CI pending. Legacy remains default, all acceptance gates stay open and upstream reconciliation remains separate. |
