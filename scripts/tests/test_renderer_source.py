@@ -1200,7 +1200,7 @@ class HostSourceTests(unittest.TestCase):
                     self.assertEqual('20',test_command[test_command.index('--parallel')+1])
                     self.assertEqual([
                         ['lckernel','lcviewernoqt'],
-                        ['lcviewer_opengl','lcscripting','persistence','lcrenderer_rhi']],
+                        ['lcviewer_opengl','lcscripting','persistence','lcrenderer_rhi','lcviewer_cpu_headercheck']],
                         [targets for targets in builds if targets[0] in ('lckernel','lcviewer_opengl')])
                     self.assertEqual([['lcluascript'],['lcpythonscript']],
                         [targets for targets in builds if targets[0] in ('lcluascript','lcpythonscript')])
