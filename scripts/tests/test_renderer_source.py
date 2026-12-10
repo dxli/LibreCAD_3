@@ -2305,6 +2305,11 @@ class CpuHeaderContractTests(unittest.TestCase):
 
 
 class MacSourceDependenciesTests(unittest.TestCase):
+    def test_lua_locator_accepts_macports_54_dylib_name(self):
+        header=Path('/opt/local/include/lua54/lua.h')
+        library=Path('/opt/local/lib/liblua54.dylib')
+        self.assertEqual((header.parent,library),macos_deps._lua_paths(f'{header}\n{library}\n'))
+
     def test_intel_uses_pinned_binary_only_macports_dependencies(self):
         self.assertRegex(macos_deps.MACPORTS_SHA256,r'^[0-9a-f]{64}$')
         self.assertRegex(macos_deps.MACPORTS_SIGNER_FINGERPRINT,r'^[0-9a-f]{64}$')
