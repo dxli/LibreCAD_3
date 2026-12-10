@@ -50,7 +50,7 @@ Executor::Executor()
 void Executor::releaseTarget() {
     clearStencil.reset(); analyticLinePipeline.reset(); coverageBoundaryPipeline.reset();
     maskPipeline.reset(); unionStraightPipeline.reset(); straightPipeline.reset();
-    maskedUnionPipeline.reset(); unionPipeline.reset(); pipeline.reset(); pass = nullptr; target = nullptr;
+    maskedUnionPipeline.reset(); unionPipeline.reset(); pipeline.reset(); pass = nullptr;
 }
 
 void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame) {
@@ -58,8 +58,7 @@ void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame) {
     QRhi* rhi = target->rhi();
     require(!device || sameOwner(device, rhi), "Executor cannot cross device owners");
     device = rhi;
-    if (this->target != target || pass != target->renderPassDescriptor()) releaseTarget();
-    this->target = target;
+    if (pass != target->renderPassDescriptor()) releaseTarget();
     const auto unions = coverageResolveCount(frame);
     const bool masked = std::any_of(frame.draws.begin(), frame.draws.end(),
         [](const auto& draw) { return draw.hasStencilMask(); });
@@ -182,7 +181,6 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
     require(target && target->rhi() && cb && sameOwner(target->rhi(), cb->rhi()),
             "RHI target and command buffer must share a device");
     prepareResources(target, frame);
-    require(sameOwner(device, target->rhi()), "RHI executor is not prepared for this device");
     Counts counts;
     auto* updates = device->nextResourceUpdateBatch();
     QMatrix4x4 matrix = device->clipSpaceCorrMatrix();
