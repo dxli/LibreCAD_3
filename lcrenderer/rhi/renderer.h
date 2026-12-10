@@ -5,15 +5,19 @@
 #include <stdexcept>
 
 namespace lc { namespace rhi {
-enum class Api { Vulkan, Metal };
+enum class Api { Vulkan, Metal, Unknown };
 struct NativeDeviceAttestation {
     int backendType = -1;
     std::string registryId, registryClass;
 };
+struct TextureSizeLimits {
+    // Device-supported interval and the configured cap applied by this host.
+    int minimum = 0, maximum = 0, configuredMaximum = 0;
+};
 struct DeviceInfo {
-    Api api;
+    Api api = Api::Unknown;
     std::string name, deviceClass, qtVersion, shaderHash;
-    int textureSizeMin = 0, textureSizeMax = 0, textureLimit = 0;
+    TextureSizeLimits textureSize;
     NativeDeviceAttestation native;
 };
 class TextureSizeLimitError : public std::invalid_argument {

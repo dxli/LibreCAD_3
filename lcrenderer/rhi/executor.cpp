@@ -14,6 +14,8 @@ using viewer::render::AnalyticLine;
 using viewer::render::CoverageBoundary;
 using viewer::render::Vertex;
 using viewer::render::resolvesCoverage;
+enum class PipelineKind { Triangles, Union, MaskedUnion, Mask, ClearStencil };
+enum class InputLayout { Triangles, AnalyticLine, CoverageBoundary };
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
@@ -46,12 +48,14 @@ Executor::Executor()
                                               ShaderLayout::CoverageBoundary)) {}
 
 void Executor::releaseTarget() {
+    preparedFrame = nullptr;
     clearStencil.reset(); analyticLinePipeline.reset(); coverageBoundaryPipeline.reset();
     maskPipeline.reset(); unionStraightPipeline.reset(); straightPipeline.reset();
     maskedUnionPipeline.reset(); unionPipeline.reset(); pipeline.reset(); pass = nullptr; target = nullptr;
 }
 
 void Executor::prepare(QRhiRenderTarget* target, const Frame& frame) {
+    preparedFrame = nullptr;
     require(target && target->rhi(), "RHI render target is required");
     QRhi* rhi = target->rhi();
     require(!device || sameOwner(device, rhi), "Executor cannot cross device owners");
@@ -95,26 +99,26 @@ void Executor::prepare(QRhiRenderTarget* target, const Frame& frame) {
             QRhiShaderResourceBinding::VertexStage, uniforms.get())});
         require(bindings->create(), "RHI bindings creation failed");
     }
-    enum class PipelineKind { Triangles, Union, MaskedUnion, Mask, ClearStencil };
     auto createPipeline = [&](PipelineKind kind, ColorEncoding encoding = ColorEncoding::Premultiplied,
-                              bool analyticLine = false, bool coverageBoundary = false) {
+                              InputLayout input = InputLayout::Triangles) {
         std::unique_ptr<QRhiGraphicsPipeline> result(rhi->newGraphicsPipeline());
         require(bool(result), "RHI pipeline allocation failed");
-        result->setShaderStages({{QRhiShaderStage::Vertex, coverageBoundary ? coverageBoundaryVertex :
-                (analyticLine ? analyticLineVertex : vertex)},
-            {QRhiShaderStage::Fragment, coverageBoundary ? coverageBoundaryFragment :
-                (analyticLine ? analyticLineFragment :
+        result->setShaderStages({{QRhiShaderStage::Vertex, input == InputLayout::CoverageBoundary ? coverageBoundaryVertex :
+                (input == InputLayout::AnalyticLine ? analyticLineVertex : vertex)},
+            {QRhiShaderStage::Fragment, input == InputLayout::CoverageBoundary ? coverageBoundaryFragment :
+                (input == InputLayout::AnalyticLine ? analyticLineFragment :
                 (encoding == ColorEncoding::Straight ? straightFragment : fragment))}});
         QRhiVertexInputLayout layout;
-        layout.setBindings({{quint32(coverageBoundary ? sizeof(CoverageBoundary) :
-            (analyticLine ? sizeof(AnalyticLine) : sizeof(Vertex))),
-            analyticLine || coverageBoundary ? QRhiVertexInputBinding::PerInstance : QRhiVertexInputBinding::PerVertex}});
-        if (analyticLine)
+        const bool perInstance = input != InputLayout::Triangles;
+        layout.setBindings({{quint32(input == InputLayout::CoverageBoundary ? sizeof(CoverageBoundary) :
+            (input == InputLayout::AnalyticLine ? sizeof(AnalyticLine) : sizeof(Vertex))),
+            perInstance ? QRhiVertexInputBinding::PerInstance : QRhiVertexInputBinding::PerVertex}});
+        if (input == InputLayout::AnalyticLine)
             layout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, offsetof(AnalyticLine, ax)},
                 {0, 1, QRhiVertexInputAttribute::Float2, offsetof(AnalyticLine, bx)},
                 {0, 2, QRhiVertexInputAttribute::Float, offsetof(AnalyticLine, radius)},
                 {0, 3, QRhiVertexInputAttribute::Float4, offsetof(AnalyticLine, r)}});
-        else if (coverageBoundary)
+        else if (input == InputLayout::CoverageBoundary)
             layout.setAttributes({{0, 0, QRhiVertexInputAttribute::UInt, offsetof(CoverageBoundary, kind)},
                 {0, 1, QRhiVertexInputAttribute::Float2, offsetof(CoverageBoundary, ax)},
                 {0, 2, QRhiVertexInputAttribute::Float2, offsetof(CoverageBoundary, bx)},
@@ -168,13 +172,20 @@ void Executor::prepare(QRhiRenderTarget* target, const Frame& frame) {
         unionStraightPipeline = createPipeline(PipelineKind::Union, ColorEncoding::Straight);
     if (extra && !clearStencil) clearStencil = createPipeline(PipelineKind::ClearStencil);
     if (!frame.analyticLines.empty() && !analyticLinePipeline)
-        analyticLinePipeline = createPipeline(PipelineKind::Triangles, ColorEncoding::Premultiplied, true);
+        analyticLinePipeline = createPipeline(PipelineKind::Triangles, ColorEncoding::Premultiplied,
+                                             InputLayout::AnalyticLine);
     if (!frame.coverageBoundaries.empty() && !coverageBoundaryPipeline)
-        coverageBoundaryPipeline = createPipeline(PipelineKind::Union, ColorEncoding::Premultiplied, false, true);
+        coverageBoundaryPipeline = createPipeline(PipelineKind::Union, ColorEncoding::Premultiplied,
+                                                   InputLayout::CoverageBoundary);
     pass = target->renderPassDescriptor();
+    preparedFrame = &frame;
 }
 
-Executor::Counts Executor::render(QRhiCommandBuffer* cb, const Frame& frame) {
+Executor::Counts Executor::render(QRhiCommandBuffer* cb) {
+    const Frame* prepared = preparedFrame;
+    preparedFrame = nullptr;
+    require(prepared, "RHI executor has no prepared frame");
+    const Frame& frame = *prepared;
     require(target && sameOwner(device, target->rhi()) && cb && sameOwner(device, cb->rhi()),
             "RHI executor is not prepared for this device");
     Counts counts;

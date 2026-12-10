@@ -2,6 +2,7 @@
 #include "pathcommand.h"
 #include "renderlimits.h"
 #include <array>
+#include <cstddef>
 #include <vector>
 
 namespace lc { namespace viewer { namespace render {

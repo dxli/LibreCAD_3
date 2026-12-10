@@ -222,9 +222,9 @@ protected:
         RecordProperty("rhi_metal_registry_class", info.native.registryClass);
         RecordProperty("rhi_shader_sha256", info.shaderHash);
         RecordProperty("rhi_fixture_sha256", LC_RENDERER_CONTRACT_SHA256);
-        RecordProperty("rhi_texture_limit", info.textureLimit);
-        RecordProperty("rhi_texture_size_min", info.textureSizeMin);
-        RecordProperty("rhi_texture_size_max", info.textureSizeMax);
+        RecordProperty("rhi_texture_limit", info.textureSize.configuredMaximum);
+        RecordProperty("rhi_texture_size_min", info.textureSize.minimum);
+        RecordProperty("rhi_texture_size_max", info.textureSize.maximum);
         RecordProperty("rhi_qpa", QGuiApplication::platformName().toStdString());
         RecordProperty("rhi_arch", QSysInfo::currentCpuArchitecture().toStdString());
         RecordProperty("rhi_build_arch", QSysInfo::buildCpuArchitecture().toStdString());
@@ -235,6 +235,9 @@ protected:
     }
 };
 TEST_F(RenderBuildTest, RhiOrdinary) {
+    const lc::rhi::DeviceInfo defaults;
+    EXPECT_TRUE(defaults.api == lc::rhi::Api::Unknown && defaults.textureSize.minimum == 0 &&
+                defaults.textureSize.maximum == 0 && defaults.textureSize.configuredMaximum == 0);
     const FixtureCase c(dataset, "ordinary");
     const auto frame = c.quad();
     const auto result = renderer->render(frame);
@@ -250,7 +253,7 @@ TEST_F(RenderBuildTest, RhiOrdinary) {
     EXPECT_FALSE(lc::rhi::detail::sameOwner(&ownerToken, static_cast<int*>(nullptr)));
     lc::rhi::detail::Executor executor;
     EXPECT_THROW(executor.prepare(nullptr, Frame{}), std::runtime_error);
-    EXPECT_THROW(executor.render(nullptr, Frame{}), std::runtime_error);
+    EXPECT_THROW(executor.render(nullptr), std::runtime_error);
     RecordProperty("rhi_indexed_draw_count", result.indexedDrawCount);
     recordR1Case("ordinary",
         {{"normalized-rgba", bytes(result)}, {"draw-count", int(result.drawCount)},
@@ -272,8 +275,8 @@ TEST_F(RenderBuildTest, RhiEmpty) {
 TEST_F(RenderBuildTest, RhiLimit) {
     const FixtureCase c(dataset, "limit");
     const int limit = c.policyLimit();
-    ASSERT_EQ(limit, info.textureLimit);
-    ASSERT_GT(info.textureSizeMax, limit); // Exercise policy, not physical allocation exhaustion.
+    ASSERT_EQ(limit, info.textureSize.configuredMaximum);
+    ASSERT_GT(info.textureSize.maximum, limit); // Exercise policy, not physical allocation exhaustion.
     Frame f; f.width = integer(c.input("requested-width", "integer", "physical-pixel"), 1); f.height = 1;
     int accepted = 0;
     std::string diagnostic;
@@ -340,14 +343,14 @@ TEST_F(RenderBuildTest, InvalidIndexRecovery) {
     pixel(renderer->render(quad), 1, 1, {{255, 0, 0, 255}});
 }
 TEST_F(RenderBuildTest, TexturePolicyRecovery) {
-    Frame f; f.width = info.textureLimit + 1; f.height = 1;
+    Frame f; f.width = info.textureSize.configuredMaximum + 1; f.height = 1;
     EXPECT_THROW(renderer->render(f), lc::rhi::TextureSizeLimitError);
     try {
         renderer->render(f);
         ADD_FAILURE() << "Over-budget frame was not rejected";
     } catch (const lc::rhi::TextureSizeLimitError& error) {
-        EXPECT_EQ(info.textureSizeMin, error.minimum());
-        EXPECT_EQ(info.textureLimit, error.maximum());
+        EXPECT_EQ(info.textureSize.minimum, error.minimum());
+        EXPECT_EQ(info.textureSize.configuredMaximum, error.maximum());
         EXPECT_STREQ(lc::rhi::TextureSizeLimitError::code(), error.what());
     }
     const lc::rhi::TextureSizeLimitError legacy(7);
@@ -725,6 +728,7 @@ TEST_F(RenderBuildTest, OwnerThread) {
 TEST_F(RenderBuildTest, WrongBackendDoesNotFallback) {
     const auto wrong = nativeApi == Api::Metal ? Api::Vulkan : Api::Metal;
     EXPECT_THROW(lc::rhi::createOffscreenRenderer(wrong), std::invalid_argument);
+    EXPECT_THROW(lc::rhi::createOffscreenRenderer(Api::Unknown), std::invalid_argument);
     pixel(renderer->render(ordinary()), 10, 10, {{255, 0, 0, 255}});
 }
 TEST(RenderDeviceClassificationTest, RequiresVerifiedPlatformAndIdentity) {

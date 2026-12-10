@@ -104,7 +104,7 @@ struct OffscreenRenderer::Impl {
 #endif
         const auto kind = detail::deviceClass(native.deviceType, metalPlatform, identity);
         info = {api, QString::fromUtf8(native.deviceName).toStdString(), kind, qVersion(),
-                executor.shaderIdentity().toStdString(), minimum, maximum, std::min(policyLimit, maximum),
+                executor.shaderIdentity().toStdString(), {minimum, maximum, std::min(policyLimit, maximum)},
                 {int(native.deviceType), identity.registryId ? std::to_string(identity.registryId) : "",
                  identity.registryClass}};
     }
@@ -123,9 +123,9 @@ struct OffscreenRenderer::Impl {
             suspended.targetReady = bool(target);
             return suspended; // No target allocation, pass, submit or accepted pixels.
         }
-        if (f.width < info.textureSizeMin || f.height < info.textureSizeMin ||
-            f.width > info.textureLimit || f.height > info.textureLimit)
-            throw TextureSizeLimitError(info.textureLimit, info.textureSizeMin);
+        if (f.width < info.textureSize.minimum || f.height < info.textureSize.minimum ||
+            f.width > info.textureSize.configuredMaximum || f.height > info.textureSize.configuredMaximum)
+            throw TextureSizeLimitError(info.textureSize.configuredMaximum, info.textureSize.minimum);
         try {
             const bool needsStencil = detail::coverageResolveCount(f) != 0;
             if (!texture || texture->pixelSize() != QSize(f.width, f.height) || (needsStencil && !stencil)) {
@@ -158,7 +158,7 @@ struct OffscreenRenderer::Impl {
 #ifdef LC_RHI_TEST_FAULTS
             require(test::activeFault != test::Fault::AfterBegin, "Injected failure after RHI begin");
 #endif
-            const auto counts = executor.render(frame.cb, f);
+            const auto counts = executor.render(frame.cb);
             auto* updates = device->nextResourceUpdateBatch();
             updates->readBackTexture(QRhiReadbackDescription(texture.get()), &readback);
             frame.cb->resourceUpdate(updates);
