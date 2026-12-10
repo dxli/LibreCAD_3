@@ -2305,10 +2305,14 @@ class CpuHeaderContractTests(unittest.TestCase):
 
 
 class MacSourceDependenciesTests(unittest.TestCase):
-    def test_lua_locator_accepts_macports_54_dylib_name(self):
-        header=Path('/opt/local/include/lua54/lua.h')
-        library=Path('/opt/local/lib/liblua54.dylib')
-        self.assertEqual((header.parent,library),macos_deps._lua_paths(f'{header}\n{library}\n'))
+    def test_lua_locator_uses_macports_canonical_files(self):
+        header=Path('/opt/local/include/lua5.4/lua.h')
+        library=Path('/opt/local/lib/liblua5.4.dylib')
+        compatibility='\n'.join(('/opt/local/libexec/lua54/include/lua.h',
+            '/opt/local/libexec/lua54/lib/liblua.dylib',
+            '/opt/local/lib/lua-5.4/liblua-5.4.dylib'))
+        contents=f'Port lua54 contains:\n{header}\n{library}\n{compatibility}\n'
+        self.assertEqual((header.parent,library),macos_deps._lua_paths(contents))
 
     def test_intel_uses_pinned_binary_only_macports_dependencies(self):
         self.assertRegex(macos_deps.MACPORTS_SHA256,r'^[0-9a-f]{64}$')

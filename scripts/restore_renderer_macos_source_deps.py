@@ -86,8 +86,10 @@ def _run(command, timeout=300, **kwargs):
 def _lua_paths(port_contents):
     paths = [Path(line.strip()) for line in port_contents.splitlines()
              if line.strip().startswith(str(MACPORTS_PREFIX) + '/')]
-    headers = [path.parent for path in paths if path.name == 'lua.h' and '/include/' in str(path)]
-    libraries = [path for path in paths if path.name in
+    include_root, library_root = MACPORTS_PREFIX / 'include', MACPORTS_PREFIX / 'lib'
+    headers = [path.parent for path in paths if path.name == 'lua.h' and
+               path.parent.is_relative_to(include_root)]
+    libraries = [path for path in paths if path.parent == library_root and path.name in
                  ('liblua.dylib', 'liblua-5.4.dylib', 'liblua5.4.dylib', 'liblua54.dylib')]
     if len(set(headers)) != 1 or len(set(libraries)) != 1:
         raise RuntimeError('MacPorts Lua 5.4 did not provide one header and dynamic library')
