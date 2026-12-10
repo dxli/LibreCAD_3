@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <gtest/gtest.h>
 #include <vector>
 #include <cad/primitive/circle.h>
@@ -41,9 +42,12 @@ TEST(test, cubic) {
 
 TEST(test, quartic) {
     test c;
+    auto roots = c.quartic(5, 6, 1, 2);
+    std::sort(roots.begin(), roots.end());
 
-    EXPECT_NEAR(-3.1038034027355366, c.quartic(5, 6, 1, 2)[0], LCTOLERANCE);
-    EXPECT_NEAR(-2.0, c.quartic(5, 6, 1, 2)[1], LCTOLERANCE);
+    ASSERT_EQ(2, roots.size());
+    EXPECT_NEAR(-3.1038034027355366, roots[0], LCTOLERANCE);
+    EXPECT_NEAR(-2.0, roots[1], LCTOLERANCE);
 }
 
 TEST(test, testin) {

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <gtest/gtest.h>
 #include "cad/math/equation.h"
 #include "cad/math/intersectionhandler.h"
@@ -12,12 +13,17 @@ TEST(EIGEN, QUARTICFULL) {
     std::vector<double> z = {1080, -126, -123, 6, 3 };
     std::vector<double>res = {-4,3,-6,5};
     auto v = lc::maths::Math::quarticSolverFull(z);
+    std::sort(res.begin(), res.end());
+    std::sort(v.begin(), v.end());
+    ASSERT_EQ(res.size(), v.size());
     for(unsigned long i = 0; i < v.size(); i++) {
         ASSERT_NEAR(res[i], v[i], 1e-6);
     }
 
     std::vector<double> z2 = {2,-41,-42, 360};
     auto v2 = lc::maths::Math::quarticSolver(z2);
+    std::sort(v2.begin(), v2.end());
+    ASSERT_EQ(res.size(), v2.size());
     for(unsigned long i = 0; i < v2.size(); i++) {
         ASSERT_NEAR(res[i], v2[i], 1e-6);
     }
