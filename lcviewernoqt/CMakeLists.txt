@@ -120,6 +120,7 @@ events/snappointevent.h
 painters/lcpainter.h
 painters/renderlimits.h
 painters/renderframe.h
+painters/rendersnapshot.h
 painters/coverageboundary.h
 painters/pathpoint.h
 painters/pathtransform.h
@@ -243,7 +244,7 @@ endif()
 if(WITH_UNITTESTS)
     set(_cpu_header_sources "")
     foreach(LC_CPU_HEADER painters/lcpainter.h painters/createpainter.h
-            painters/renderlimits.h painters/coverageboundary.h painters/renderframe.h painters/pathtransform.h painters/pathcommand.h painters/pathrecordinglimits.h painters/pathrecorder.h painters/pathgeometry.h
+            painters/renderlimits.h painters/coverageboundary.h painters/renderframe.h painters/rendersnapshot.h painters/pathtransform.h painters/pathcommand.h painters/pathrecordinglimits.h painters/pathrecorder.h painters/pathgeometry.h
             painters/pathgeometry_curve.h painters/pathstroke.h painters/pathantialias.h painters/pathfill.h
             painters/pathcoverage.h
             painters/pathhatch.h painters/pathhatchtile.h painters/regiongeometry.h painters/regiongradient.h painters/regionhatch.h painters/pathpoint.h painters/pathgradient.h

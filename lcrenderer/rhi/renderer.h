@@ -1,5 +1,6 @@
 #pragma once
 #include "painters/renderframe.h"
+#include "painters/rendersnapshot.h"
 #include <memory>
 #include <string>
 #include <stdexcept>
