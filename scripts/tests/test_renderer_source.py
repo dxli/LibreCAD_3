@@ -272,6 +272,7 @@ class SourceBuildTests(unittest.TestCase):
         root=inventory.REPO_ROOT
         modules={
             'pathtransform.h':('Transform',),
+            'rendersnapshot.h':('Snapshot',),
             'pathcommand.h':('PaintState','PathCommand'),
             'pathrecordinglimits.h':('RecordingLimits',),
             'pathgeometry_curve.h':('CurveLimits','flatten'),
@@ -294,6 +295,7 @@ class SourceBuildTests(unittest.TestCase):
             self.assertIn('painters/'+header,runner.CPU_PUBLIC_HEADERS)
             self.assertIn('painters/'+header,cmake)
             for name in api:self.assertIn(name,source)
+        self.assertNotIn('struct Snapshot',(root/'lcviewernoqt/painters/renderframe.h').read_text())
         for source in ('coverageboundary.cpp','pathrecorder_curves.cpp','pathhatch.cpp','hatchtiler.cpp','cadentitypath.cpp',
                        'hatchrecorder.cpp','regiongeometry.cpp','regiongradient.cpp'):
             self.assertIn('painters/'+source,cmake)

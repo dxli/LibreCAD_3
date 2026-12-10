@@ -234,6 +234,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcrenderer/rhi/shaders/analytic_line.vert', 'lcrenderer/rhi/shaders/analytic_line.frag',
     'lcrenderer/rhi/shaders/coverage_boundary.vert', 'lcrenderer/rhi/shaders/coverage_boundary.frag',
     'lcviewernoqt/painters/renderframe.cpp', 'lcviewernoqt/painters/renderframe.h',
+    'lcviewernoqt/painters/rendersnapshot.h',
     'lcviewernoqt/painters/coverageboundary.cpp', 'lcviewernoqt/painters/coverageboundary.h',
     'lcviewernoqt/painters/pathfill.cpp', 'lcviewernoqt/painters/pathframe.cpp', 'lcviewernoqt/painters/pathframe.h',
     'lcviewernoqt/painters/pathcoverage.cpp', 'lcviewernoqt/painters/pathcoverage.h',
@@ -734,7 +735,7 @@ def source_private_pch_graph(targets,tests=True):
 
 
 CPU_PUBLIC_HEADERS=('painters/lcpainter.h','painters/createpainter.h','painters/renderlimits.h',
-    'painters/coverageboundary.h','painters/renderframe.h',
+    'painters/coverageboundary.h','painters/renderframe.h','painters/rendersnapshot.h',
     'painters/pathtransform.h','painters/pathcommand.h','painters/pathrecordinglimits.h','painters/pathrecorder.h','painters/pathgeometry.h',
     'painters/pathpoint.h','painters/pathgradient.h',
     'painters/pathcoverage.h',
