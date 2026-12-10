@@ -2807,6 +2807,16 @@ class SourceWorkflowTests(unittest.TestCase):
         self.assertEqual(source.replace('http://azure.archive.ubuntu.com/ubuntu','https://archive.ubuntu.com/ubuntu'),result.stdout)
         self.assertNotRegex(block,r'(?i)allow-unauthenticated|trusted=yes|check-valid-until')
 
+    def test_empty_ubuntu_sources_are_recreated_with_signed_mirror_entries(self):
+        block=self.text.split('- name: Install Linux binary dependencies',1)[1].split('sudo apt-get update',1)[0]
+        self.assertIn('if ! sudo test -s /etc/apt/sources.list.d/ubuntu.sources; then',block)
+        self.assertIn('. /etc/os-release',block)
+        self.assertEqual(2,block.count('Types: deb'))
+        self.assertEqual(2,block.count('URIs: mirror+file:/etc/apt/apt-mirrors.txt'))
+        self.assertIn('Suites: $VERSION_CODENAME $VERSION_CODENAME-updates $VERSION_CODENAME-backports',block)
+        self.assertIn('Suites: $VERSION_CODENAME-security',block)
+        self.assertEqual(2,block.count('Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg'))
+
     def test_persistence_hosts_build_the_vendored_libdxfrw_without_an_sdk_step(self):
         # Persistence hosts compile third_party/libdxfrw in-tree: no SDK is built,
         # passed, or found, on any platform or persistence scope.

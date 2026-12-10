@@ -56,6 +56,22 @@ jobs:
           if test "$R1_PLATFORM" = LINUX-X64; then
             sudo sed -i 's|http://azure\.archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
           fi
+          if ! sudo test -s /etc/apt/sources.list.d/ubuntu.sources; then
+            . /etc/os-release
+            cat <<EOF | sudo tee /etc/apt/sources.list.d/ubuntu.sources >/dev/null
+          Types: deb
+          URIs: mirror+file:/etc/apt/apt-mirrors.txt
+          Suites: $VERSION_CODENAME $VERSION_CODENAME-updates $VERSION_CODENAME-backports
+          Components: main universe restricted multiverse
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+          Types: deb
+          URIs: mirror+file:/etc/apt/apt-mirrors.txt
+          Suites: $VERSION_CODENAME-security
+          Components: main universe restricted multiverse
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          EOF
+          fi
           sudo apt-get update
           test_dependencies=()
           if test "$R1_TESTS" = ON; then test_dependencies=(libgtest-dev libgmock-dev); fi
