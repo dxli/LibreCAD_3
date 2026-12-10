@@ -27,9 +27,6 @@ void require(bool condition, const char* message) {
 }
 using viewer::render::Frame;
 using viewer::render::Snapshot;
-}
-
-namespace {
 class OwnedFrame {
 public:
     explicit OwnedFrame(QRhi* rhi) : device(rhi) {
@@ -47,13 +44,15 @@ private:
 };
 class OffscreenTarget {
 public:
-    void release(detail::Executor& executor) {
-        executor.releasePassPipelines(); // Pipelines depend on the pass descriptor.
+    bool matches(QSize size, bool needsStencil) const {
+        return texture && texture->pixelSize() == size && (!needsStencil || stencil);
+    }
+    void release() {
         target.reset(); pass.reset(); stencil.reset(); texture.reset();
     }
-    void ensure(QRhi* device, detail::Executor& executor, QSize size, bool needsStencil) {
-        if (texture && texture->pixelSize() == size && (!needsStencil || stencil)) return;
-        release(executor);
+    void ensure(QRhi* device, QSize size, bool needsStencil) {
+        if (matches(size, needsStencil)) return;
+        release();
         texture.reset(device->newTexture(QRhiTexture::RGBA8, size, 1,
             QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource));
         require(texture && texture->create(), "RHI target texture allocation failed");
@@ -93,7 +92,15 @@ struct OffscreenRenderer::Impl {
     OffscreenTarget target;
     const std::thread::id owner = std::this_thread::get_id();
     DeviceInfo info;
-    ~Impl() { target.release(executor); }
+    ~Impl() { releaseTarget(); }
+    void releaseTarget() {
+        executor.releasePassPipelines(); // Pipelines depend on the pass descriptor.
+        target.release();
+    }
+    void ensureTarget(QSize size, bool needsStencil) {
+        if (!target.matches(size, needsStencil)) executor.releasePassPipelines();
+        target.ensure(device.get(), size, needsStencil);
+    }
     explicit Impl(Api api, int policyLimit) {
         require(qobject_cast<QGuiApplication*>(QCoreApplication::instance()), "RHI requires a live QGuiApplication");
         require(QString::fromLatin1(qVersion()) == QString::fromLatin1(QT_VERSION_STR), "Private RHI Qt build/runtime mismatch");
@@ -142,11 +149,11 @@ struct OffscreenRenderer::Impl {
         require(!failed, "RHI host has a latched terminal failure");
         viewer::render::validateFrame(f); // Invalid input cannot mutate host/resources.
         if (f.width == 0 || f.height == 0) {
-            target.release(executor);
+            releaseTarget();
             completed = false; readback = QRhiReadbackResult();
             Snapshot suspended;
             suspended.width = f.width; suspended.height = f.height;
-            suspended.targetReady = bool(target.renderTarget());
+            suspended.targetReady = false;
             return suspended; // No target allocation, pass, submit or accepted pixels.
         }
         if (f.width < info.textureSize.minimum || f.height < info.textureSize.minimum ||
@@ -154,7 +161,7 @@ struct OffscreenRenderer::Impl {
             throw TextureSizeLimitError(info.textureSize.configuredMaximum, info.textureSize.minimum);
         try {
             const bool needsStencil = detail::coverageResolveCount(f) != 0;
-            target.ensure(device.get(), executor, {f.width, f.height}, needsStencil);
+            ensureTarget({f.width, f.height}, needsStencil);
             completed = false; readback = QRhiReadbackResult();
             readback.completed = [this] {
                 completed = true;
