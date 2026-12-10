@@ -455,6 +455,28 @@ TEST_F(RenderBuildTest, AnalyticLineAntialiasUsesBoundedSubpixelCoverage) {
     const auto twoLines=renderer->render(std::move(batch).finish());
     ASSERT_EQ(2u,twoLines.drawCount);pixel(twoLines,5,11,{{0,64,0,64}});pixel(twoLines,5,12,{{0,191,0,191}});
 }
+TEST_F(RenderBuildTest, FillBoundaryCoverageFeathersEdgesAndHole) {
+    using namespace lc::viewer::render;
+    PathRecorder recorder; recorder.source(1,0,0,.5);
+    recorder.rectangle({2.75,2.75},8,8); recorder.rectangle({5.25,5.25},3,3); recorder.fill();
+    recorder.source(0,0,1,.5); recorder.antialias(false); recorder.rectangle({3,4},1,2); recorder.fill();
+    PreparedFrameBuilder builder(16,16,{{0,0,0,0}});
+    builder.append(prepareFill(recorder.commands()[0],FillRule::EvenOdd));
+    builder.append(prepareFill(recorder.commands()[1],FillRule::EvenOdd));
+    const auto frame = std::move(builder).finish();
+    ASSERT_EQ(2u,frame.draws.size()); ASSERT_TRUE(frame.draws[0].hasBoundaryCoverage());
+    EXPECT_EQ(20u,frame.draws[0].boundary.count);
+    const auto image = renderer->render(frame);
+    EXPECT_EQ(2u,image.drawCount);
+    pixel(image,4,6,{{128,0,0,128}});
+    pixel(image,2,6,{{32,0,0,32}});
+    pixel(image,2,2,{{19,0,0,19}});
+    pixel(image,6,6,{{0,0,0,0}});
+    pixel(image,5,6,{{32,0,0,32}});
+    pixel(image,5,5,{{32,0,0,32}});
+    pixel(image,3,4,{{64,0,128,191}});
+    pixel(image,1,6,{{0,0,0,0}});
+}
 TEST_F(RenderBuildTest, RecordedFillAndStrokePreserveHoleAndOrder) {
     using namespace lc::viewer::render;
     PathRecorder recorder; recorder.antialias(false);
@@ -757,6 +779,10 @@ TEST(RenderShaderTest, EmbeddedVariantsAndRegistration) {
         lc::rhi::detail::ShaderLayout::AnalyticLine));
     EXPECT_NO_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/analytic_line.frag.qsb", QShader::FragmentStage,
         lc::rhi::detail::ShaderLayout::AnalyticLine));
+    EXPECT_NO_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/coverage_boundary.vert.qsb", QShader::VertexStage,
+        lc::rhi::detail::ShaderLayout::CoverageBoundary));
+    EXPECT_NO_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/coverage_boundary.frag.qsb", QShader::FragmentStage,
+        lc::rhi::detail::ShaderLayout::CoverageBoundary));
 }
 TEST(RenderShaderTest, MissingAndCorrupt) {
     EXPECT_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/missing.qsb", QShader::VertexStage), std::runtime_error);

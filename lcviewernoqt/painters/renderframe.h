@@ -1,4 +1,5 @@
 #pragma once
+#include "coverageboundary.h"
 #include "renderlimits.h"
 #include <array>
 #include <cstddef>
@@ -28,13 +29,17 @@ struct DrawRange {
     ColorEncoding colorEncoding = ColorEncoding::Premultiplied;
     // Optional non-indexed stencil mask in the same vertex buffer.
     VertexRange stencilMask;
+    // Optional fill boundary coverage, separate from its interior triangles.
+    CoverageBoundaryRange boundary;
     bool hasStencilMask() const noexcept { return stencilMask.count != 0; }
+    bool hasBoundaryCoverage() const noexcept { return !boundary.empty(); }
 };
 struct Frame {
     int width = 0, height = 0;
     std::array<float, 4> clear{{0, 0, 0, 1}}; // always premultiplied
     std::vector<Vertex> vertices;
     std::vector<AnalyticLine> analyticLines;
+    std::vector<CoverageBoundary> coverageBoundaries;
     // UInt32 triangle indices. In implicit single-batch mode, empty selects
     // non-indexed triangles; explicit draws can use either kind of range.
     std::vector<std::uint32_t> indices;

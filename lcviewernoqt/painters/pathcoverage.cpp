@@ -41,6 +41,63 @@ std::vector<EdgeUse> collectEdges(const std::vector<Triangle>& triangles) {
             uses.push_back({a,b,forward?1:-1});
         }
     }
+    return uses;
+}
+
+std::vector<EdgeUse> splitTJunctions(std::vector<EdgeUse> uses,
+                                     const std::vector<Triangle>& triangles,
+                                     std::size_t workLimit, std::size_t sortCost,
+                                     std::size_t baseWork) {
+    std::vector<Point> points;
+    points.reserve(triangles.size()*3);
+    for (const auto& triangle:triangles) points.insert(points.end(),triangle.begin(),triangle.end());
+    std::sort(points.begin(),points.end(),less);
+    points.erase(std::unique(points.begin(),points.end(),same),points.end());
+    const auto firstX=[&](double x) {
+        return std::lower_bound(points.begin(),points.end(),x,[](Point p,double value){return p.x<value;});
+    };
+    const auto endX=[&](double x) {
+        return std::upper_bound(points.begin(),points.end(),x,[](double value,Point p){return value<p.x;});
+    };
+    std::size_t extraWork=0,splitCount=0;
+    const auto charge=[&](std::size_t amount) {
+        check(extraWork<=workLimit-baseWork && amount<=workLimit-baseWork-extraWork,"coverage-work-limit");
+        extraWork+=amount;
+    };
+    std::vector<std::size_t> cuts(uses.size());
+    for (std::size_t i=0;i<uses.size();++i) {
+        const auto& edge=uses[i];
+        const double lowY=std::min(edge.a.y,edge.b.y),highY=std::max(edge.a.y,edge.b.y);
+        for (auto p=firstX(edge.a.x),end=endX(edge.b.x);p!=end;++p) {
+            charge(1);
+            if (!same(*p,edge.a) && !same(*p,edge.b) &&
+                p->y>=lowY && p->y<=highY && !detail::orient(edge.a,edge.b,*p)) {
+                ++cuts[i];++splitCount;charge(sortCost);
+            }
+        }
+    }
+    check(splitCount<=MaxFrameElements-uses.size(),"coverage-output-limit");
+    const std::size_t original=uses.size(),expanded=original+splitCount;
+    uses.resize(expanded);
+    std::size_t write=expanded;
+    for (std::size_t i=original;i-- > 0;) {
+        const auto edge=uses[i];
+        const double lowY=std::min(edge.a.y,edge.b.y),highY=std::max(edge.a.y,edge.b.y);
+        const std::size_t segments=cuts[i]+1;
+        write-=segments;
+        std::size_t destination=write+segments;
+        Point end=edge.b;
+        for (auto p=endX(edge.b.x),first=firstX(edge.a.x);p!=first;) {
+            --p;charge(1);
+            if (!same(*p,edge.a) && !same(*p,edge.b) &&
+                p->y>=lowY && p->y<=highY && !detail::orient(edge.a,edge.b,*p)) {
+                uses[--destination]={*p,end,edge.direction};end=*p;
+            }
+        }
+        uses[--destination]={edge.a,end,edge.direction};
+        check(destination==write,"coverage-split-accounting");
+    }
+    check(write==0,"coverage-split-accounting");
     std::sort(uses.begin(),uses.end(),edgeLess);
     return uses;
 }
@@ -135,8 +192,10 @@ PreparedCoverageBoundary prepareCoverageBoundary(const std::vector<Triangle>& tr
     if (!count) return {};
     std::size_t levels=1;
     for (std::size_t n=count;n>1;n=(n+1)/2) ++levels;
-    const std::size_t cost=4*levels+8;
+    const std::size_t cost=6*levels+10;
     check(count<=limits.maxWorkUnits/cost,"coverage-work-limit");
-    return orderBoundary(extractBoundary(collectEdges(triangles)),limits);
+    const std::size_t baseWork=count*cost;
+    auto edges=splitTJunctions(collectEdges(triangles),triangles,limits.maxWorkUnits,cost,baseWork);
+    return orderBoundary(extractBoundary(edges),limits);
 }
 }}}

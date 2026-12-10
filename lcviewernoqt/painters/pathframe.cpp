@@ -4,6 +4,7 @@
 #include "pathfill.h"
 #include "pathhatchtile.h"
 #include "pathstroke.h"
+#include "pathcoverage.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -87,20 +88,97 @@ void appendAnalyticLine(Frame& frame, const PreparedAnalyticLine& line) {
                            ColorEncoding::Premultiplied, {}});
 }
 
+std::vector<CoverageBoundary> packBoundary(const Frame& frame, const PreparedCoverageBoundary& boundary,
+                                           const std::array<double,4>& rgba, double positionBound) {
+    check(boundary.edges.size() <= MaxFrameElements, "coverage-output-limit");
+    std::size_t cornerCount = 0;
+    double scale = std::max({1., double(frame.width), double(frame.height)});
+    for (const auto& edge : boundary.edges) {
+        cornerCount += edge.hasCorner;
+        for (Point p : {edge.start, edge.end})
+            scale = std::max({scale, std::abs(p.x), std::abs(p.y)});
+    }
+    check(cornerCount >= 3 && boundary.edges.size() >= 3 &&
+          cornerCount <= MaxFrameElements - boundary.edges.size(), "invalid-coverage-boundary");
+    const double normalBound = std::nextafter(32 * std::numeric_limits<float>::epsilon() * scale,
+                                              std::numeric_limits<double>::infinity());
+    const double packedBound = std::nextafter(positionBound + normalBound,
+                                              std::numeric_limits<double>::infinity());
+    check(packedBound <= .25, "precision-limit");
+    auto packedNormal = [](Point p) {
+        check(std::isfinite(p.x) && std::isfinite(p.y) && std::abs(p.x) <= 1 && std::abs(p.y) <= 1,
+              "invalid-coverage-normal");
+        return std::array<float,2>{{float(p.x), float(p.y)}};
+    };
+    auto unit = [](Point p) {
+        const double length = std::hypot(p.x, p.y);
+        check(std::isfinite(length) && length > 0, "invalid-coverage-tangent");
+        return Point{p.x / length, p.y / length};
+    };
+
+    std::vector<CoverageBoundary> result;
+    result.reserve(cornerCount + boundary.edges.size());
+    for (const auto& loop : boundary.loops) {
+        check(loop.edgeCount >= 3 && loop.firstEdge <= boundary.edges.size() &&
+              loop.edgeCount <= boundary.edges.size() - loop.firstEdge, "invalid-coverage-loop");
+        for (std::size_t i = 0; i < loop.edgeCount; ++i) {
+            const auto& edge = boundary.edges[loop.firstEdge + i];
+            if (!edge.hasCorner) continue;
+            const auto& next = boundary.edges[loop.firstEdge + (i + 1) % loop.edgeCount];
+            const auto point = pack(frame, edge.end, rgba, packedBound, ColorEncoding::Premultiplied);
+            const auto n0 = packedNormal(edge.outward), n1 = packedNormal(edge.endCorner.nextOutward);
+            const auto t0 = packedNormal(unit({edge.start.x - edge.end.x, edge.start.y - edge.end.y}));
+            const auto t1 = packedNormal(unit({next.end.x - next.start.x, next.end.y - next.start.y}));
+            CoverageBoundary record;
+            record.kind = CoverageBoundaryKind::Corner;
+            record.ax = record.bx = point.x; record.ay = record.by = point.y;
+            record.n0x = n0[0]; record.n0y = n0[1]; record.n1x = n1[0]; record.n1y = n1[1];
+            record.t0x = t0[0]; record.t0y = t0[1]; record.t1x = t1[0]; record.t1y = t1[1];
+            record.r = point.r; record.g = point.g; record.b = point.b; record.a = point.a;
+            result.push_back(record);
+        }
+    }
+    for (const auto& edge : boundary.edges) {
+        const auto a = pack(frame, edge.start, rgba, packedBound, ColorEncoding::Premultiplied);
+        const auto b = pack(frame, edge.end, rgba, packedBound, ColorEncoding::Premultiplied);
+        const auto n = packedNormal(edge.outward);
+        check(a.x != b.x || a.y != b.y, "precision-limit");
+        CoverageBoundary record;
+        record.kind = CoverageBoundaryKind::Edge;
+        record.ax = a.x; record.ay = a.y; record.bx = b.x; record.by = b.y;
+        record.n0x = n[0]; record.n0y = n[1];
+        record.r = a.r; record.g = a.g; record.b = a.b; record.a = a.a;
+        result.push_back(record);
+    }
+    return result;
+}
+
 void publish(Frame& frame, const std::vector<Vertex>& vertices,
-             Coverage coverage, ColorEncoding encoding, std::size_t maskCount = 0) {
+             Coverage coverage, ColorEncoding encoding, std::size_t maskCount = 0,
+             std::vector<CoverageBoundary> boundary = {}) {
     check(frame.analyticLines.size() <= MaxFrameElements - frame.vertices.size() &&
-          vertices.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size(), "vertex-limit");
+          frame.coverageBoundaries.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size() &&
+          vertices.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size() -
+                             frame.coverageBoundaries.size() &&
+          boundary.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size() -
+                                     frame.coverageBoundaries.size() - vertices.size(), "vertex-limit");
     check(maskCount <= vertices.size() && maskCount % 3 == 0 &&
           (vertices.size() - maskCount) % 3 == 0, "invalid-hatch-mask");
     if (vertices.empty() || maskCount == vertices.size()) return;
+    frame.vertices.reserve(frame.vertices.size() + vertices.size());
+    frame.coverageBoundaries.reserve(frame.coverageBoundaries.size() + boundary.size());
     if (frame.draws.size() == frame.draws.capacity())
         frame.draws.reserve(std::min(MaxFrameElements, std::max<std::size_t>(1, frame.draws.size() * 2)));
 
     const auto first = frame.vertices.size();
     frame.vertices.insert(frame.vertices.end(), vertices.begin(), vertices.end());
-    frame.draws.push_back({first + maskCount, vertices.size() - maskCount, DrawSource::Vertices, coverage, encoding,
-                           {maskCount ? first : 0, maskCount}});
+    const auto boundaryFirst = frame.coverageBoundaries.size();
+    frame.coverageBoundaries.insert(frame.coverageBoundaries.end(), boundary.begin(), boundary.end());
+    DrawRange draw{first + maskCount, vertices.size() - maskCount, DrawSource::Vertices, coverage, encoding,
+                   {maskCount ? first : 0, maskCount}};
+    if (!boundary.empty())
+        draw.boundary = {boundaryFirst, boundary.size()};
+    frame.draws.push_back(draw);
 }
 
 void packTriangles(const Frame& frame, std::vector<Vertex>& vertices,
@@ -112,19 +190,23 @@ void packTriangles(const Frame& frame, std::vector<Vertex>& vertices,
 }
 
 void appendSolid(Frame& frame, const std::vector<Triangle>& triangles,
-                 const PaintState& state, double positionBound) {
+                 const PaintState& state, double positionBound,
+                 std::vector<CoverageBoundary> boundary = {}) {
     validatePaint(state, positionBound);
     check(frame.analyticLines.size() <= MaxFrameElements - frame.vertices.size() &&
-          triangles.size() <= (MaxFrameElements - frame.vertices.size() - frame.analyticLines.size()) / 3,
+          frame.coverageBoundaries.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size() &&
+          triangles.size() <= (MaxFrameElements - frame.vertices.size() - frame.analyticLines.size() -
+                               frame.coverageBoundaries.size()) / 3,
           "vertex-limit");
     if (triangles.empty()) return;
-    check(!state.antialias, "unsupported-frame-antialias");
+    check(!state.antialias || !boundary.empty(), "unsupported-frame-antialias");
+    check(state.antialias || boundary.empty(), "unexpected-frame-boundary");
     validateAppendTarget(frame);
 
     std::vector<Vertex> vertices;
     vertices.reserve(triangles.size() * 3);
     packTriangles(frame, vertices, triangles, state.rgba, positionBound, ColorEncoding::Premultiplied);
-    publish(frame, vertices, Coverage::Union, ColorEncoding::Premultiplied);
+    publish(frame, vertices, Coverage::Union, ColorEncoding::Premultiplied, 0, std::move(boundary));
 }
 
 void appendGradient(Frame& frame, const PreparedGradientFill& prepared) {
@@ -188,7 +270,19 @@ void PreparedFrameBuilder::append(const PreparedAnalyticLine& line) {
 }
 
 void PreparedFrameBuilder::append(const PreparedFill& fill) {
-    appendSolid(frame_, fill.triangles, fill.state, fill.positionBound);
+    if (!fill.state.antialias) {
+        appendSolid(frame_, fill.triangles, fill.state, fill.positionBound);
+        return;
+    }
+    CoverageLimits limits;
+    const auto available = MaxFrameElements - frame_.vertices.size() - frame_.analyticLines.size() -
+                           frame_.coverageBoundaries.size();
+    check(fill.triangles.size() <= available / 3, "vertex-limit");
+    limits.maxInputTriangles = std::min(limits.maxInputTriangles, available / 3);
+    limits.maxOutputElements = std::min(limits.maxOutputElements, available - fill.triangles.size() * 3);
+    const auto geometry = prepareCoverageBoundary(fill.triangles, limits);
+    appendSolid(frame_, fill.triangles, fill.state, fill.positionBound,
+                packBoundary(frame_, geometry, fill.state.rgba, fill.positionBound));
 }
 
 void PreparedFrameBuilder::append(const PreparedGradientFill& fill) {

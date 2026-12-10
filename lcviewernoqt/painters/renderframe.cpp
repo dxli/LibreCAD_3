@@ -7,12 +7,13 @@ void validateFrame(const Frame& f) {
     if (f.width < 0 || f.height < 0 || f.width > MaxFrameDimension || f.height > MaxFrameDimension ||
         std::uint64_t(f.width) * std::uint64_t(f.height) > MaxFramePixels ||
         f.vertices.size() > MaxFrameElements || f.analyticLines.size() > MaxFrameElements - f.vertices.size() ||
+        f.coverageBoundaries.size() > MaxFrameElements - f.vertices.size() - f.analyticLines.size() ||
         f.indices.size() > MaxFrameElements ||
         f.draws.size() > MaxFrameElements ||
-        (f.draws.empty() && (!f.analyticLines.empty() ||
+        (f.draws.empty() && (!f.analyticLines.empty() || !f.coverageBoundaries.empty() ||
          (f.indices.empty() ? f.vertices.size() % 3 != 0 : f.indices.size() % 3 != 0))) ||
         ((f.width == 0 || f.height == 0) && (!f.vertices.empty() || !f.analyticLines.empty() ||
-         !f.indices.empty() || !f.draws.empty())))
+         !f.coverageBoundaries.empty() || !f.indices.empty() || !f.draws.empty())))
         throw std::invalid_argument("Invalid frame dimensions or resource limit");
     const auto color = [](float r, float g, float b, float a, bool premultiplied) {
         return std::isfinite(r) && std::isfinite(g) && std::isfinite(b) && std::isfinite(a) &&
@@ -27,21 +28,35 @@ void validateFrame(const Frame& f) {
         if (!std::isfinite(v.x) || !std::isfinite(v.y) || std::abs(v.x) > 1e8f || std::abs(v.y) > 1e8f ||
             !color(v.r, v.g, v.b, v.a, false))
             throw std::invalid_argument("Frame vertex requires finite coordinates and RGBA in [0,1]");
+    for (const auto& v : f.coverageBoundaries)
+        if (!validCoverageBoundary(v))
+            throw std::invalid_argument("Frame coverage boundary is invalid");
     if (f.draws.empty()) for (const auto& v : f.vertices)
         if (!color(v.r, v.g, v.b, v.a, true))
             throw std::invalid_argument("Implicit frame draw requires premultiplied RGBA");
 
-    std::size_t referenced = 0;
+    std::size_t referenced = 0, boundaryReferenced = 0;
     for (const auto& draw : f.draws) {
         const bool lines = draw.source == DrawSource::AnalyticLines;
         const bool indexed = draw.source == DrawSource::Indices;
         const std::size_t size = lines ? f.analyticLines.size() : indexed ? f.indices.size() : f.vertices.size();
+        const std::size_t boundaryCount = draw.boundary.count;
         if ((draw.source != DrawSource::Vertices && !indexed && !lines) ||
             (draw.coverage != Coverage::Triangles && draw.coverage != Coverage::Union &&
              draw.coverage != Coverage::PartitionedUnion) ||
             (draw.colorEncoding != ColorEncoding::Premultiplied && draw.colorEncoding != ColorEncoding::Straight) ||
             draw.count == 0 || (!lines && draw.count % 3 != 0) || draw.first > size || draw.count > size - draw.first ||
             draw.count > MaxFrameElements - referenced ||
+            boundaryCount > f.coverageBoundaries.size() ||
+            (!draw.hasBoundaryCoverage() && draw.boundary.first != 0) ||
+            (draw.hasBoundaryCoverage() &&
+             (draw.source != DrawSource::Vertices || draw.coverage != Coverage::Union ||
+              draw.colorEncoding != ColorEncoding::Premultiplied || draw.hasStencilMask() ||
+              boundaryCount < 3 ||
+              draw.boundary.first > f.coverageBoundaries.size() ||
+              boundaryCount > f.coverageBoundaries.size() - draw.boundary.first ||
+              draw.boundary.first != boundaryReferenced ||
+              boundaryCount > MaxFrameElements - referenced - draw.count)) ||
             (draw.hasStencilMask() && (indexed || lines || draw.coverage != Coverage::Union ||
              draw.stencilMask.count % 3 != 0 ||
              draw.colorEncoding != ColorEncoding::Premultiplied ||
@@ -54,6 +69,10 @@ void validateFrame(const Frame& f) {
             throw std::invalid_argument("Invalid frame draw range or resource limit");
         referenced += draw.count;
         referenced += draw.stencilMask.count;
+        referenced += boundaryCount;
+        if (draw.hasBoundaryCoverage()) {
+            boundaryReferenced += boundaryCount;
+        }
         if (lines) {
             if (draw.coverage != Coverage::Triangles || draw.colorEncoding != ColorEncoding::Premultiplied ||
                 draw.hasStencilMask())
@@ -79,5 +98,7 @@ void validateFrame(const Frame& f) {
             }
         }
     }
+    if (boundaryReferenced != f.coverageBoundaries.size())
+        throw std::invalid_argument("Frame contains unreferenced coverage boundaries");
 }
 }}}

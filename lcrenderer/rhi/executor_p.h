@@ -21,13 +21,15 @@ public:
     QByteArray shaderIdentity() const;
 private:
     QRhiGraphicsPipeline* pipelineFor(const viewer::render::DrawRange& draw) const;
-    QShader vertex, fragment, straightFragment, analyticLineVertex, analyticLineFragment;
+    QShader vertex, fragment, straightFragment, analyticLineVertex, analyticLineFragment,
+        coverageBoundaryVertex, coverageBoundaryFragment;
     QRhi* device = nullptr;
     QRhiRenderTarget* target = nullptr;
     QRhiRenderPassDescriptor* pass = nullptr;
-    std::unique_ptr<QRhiBuffer> vertices, analyticLines, indices, uniforms;
+    std::unique_ptr<QRhiBuffer> vertices, analyticLines, coverageBoundaries, indices, uniforms;
     std::unique_ptr<QRhiShaderResourceBindings> bindings;
     std::unique_ptr<QRhiGraphicsPipeline> pipeline, unionPipeline, maskedUnionPipeline,
-        straightPipeline, unionStraightPipeline, maskPipeline, clearStencil, analyticLinePipeline;
+        straightPipeline, unionStraightPipeline, maskPipeline, clearStencil, analyticLinePipeline,
+        coverageBoundaryPipeline;
 };
 }}}

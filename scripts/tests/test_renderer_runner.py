@@ -41,7 +41,9 @@ class RhiRunnerTests(unittest.TestCase):
         self.shaders = self.build/'lcrenderer/rhi/.qsb'; self.shaders.mkdir(parents=True)
         for name,data in (('triangles.vert.qsb',b'vert'),('triangles.frag.qsb',b'frag'),
                           ('triangles_straight.frag.qsb',b'straight'),
-                          ('analytic_line.vert.qsb',b'analytic-vert'),('analytic_line.frag.qsb',b'analytic-frag')):
+                          ('analytic_line.vert.qsb',b'analytic-vert'),('analytic_line.frag.qsb',b'analytic-frag'),
+                          ('coverage_boundary.vert.qsb',b'coverage-vert'),
+                          ('coverage_boundary.frag.qsb',b'coverage-frag')):
             (self.shaders/name).write_bytes(data)
         self.qt = {}
         for n in ('Qt6Core.so','Qt6Gui.so'):
@@ -70,7 +72,8 @@ class RhiRunnerTests(unittest.TestCase):
                 rhi_qpa='cocoa',rhi_arch='arm64',rhi_build_arch='arm64',rhi_device='synthetic device',rhi_qt='6.12.0',
                 rhi_build=json.dumps(self.metadata),rhi_qt_modules=json.dumps(self.qt),
                 rhi_fixture_sha256=self.selection['fixtures']['contracts']['sha256'],
-                rhi_shader_sha256=inventory.sha256(b'vertfragstraightanalytic-vertanalytic-frag'),rhi_indexed_draw_count='1',
+                rhi_shader_sha256=inventory.sha256(
+                    b'vertfragstraightanalytic-vertanalytic-fragcoverage-vertcoverage-frag'),rhi_indexed_draw_count='1',
                 rhi_texture_limit='4',rhi_texture_size_max='16384',rhi_observations=json.dumps(observed))
         common=dict(self.props['RenderBuildTest.RhiOrdinary'])
         common.pop('rhi_case');common.pop('rhi_observations')
@@ -313,6 +316,9 @@ class RhiRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'shader baker'):self.result()
         self.qsb.write_bytes(b'synthetic-qsb')
         (self.shaders/'analytic_line.frag.qsb').write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError,'identity mismatch'):self.result()
+        (self.shaders/'analytic_line.frag.qsb').write_bytes(b'analytic-frag')
+        (self.shaders/'coverage_boundary.vert.qsb').write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError,'identity mismatch'):self.result()
 
     def test_private_header_bytes_are_bound(self):

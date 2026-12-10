@@ -6,7 +6,7 @@
 
 namespace lc { namespace viewer { namespace render {
 struct CoverageLimits {
-    // The work budget charges the two sorts and their linear preparation passes.
+    // Work charges bounded sorting, edge splitting and loop construction.
     std::size_t maxInputTriangles = MaxFrameElements / 3;
     std::size_t maxOutputElements = MaxFrameElements; // emitted edges plus non-straight corners
     std::size_t maxWorkUnits = 16 * MaxFrameElements;
@@ -25,7 +25,8 @@ struct PreparedCoverageBoundary {
     std::vector<CoverageEdge> edges;
     std::vector<CoverageLoop> loops;
 };
-// Input must be an edge-matched, non-overlapping triangle partition. Returned
+// Input must be a non-overlapping triangle partition. Existing vertices split
+// T-junctions before interior edges cancel; crossings are not tested. Returned
 // normals face out of the filled domain; corner convexity is relative to it.
 // Loop order is deterministic; straight vertices have no corner record.
 // This checks edge/vertex topology but does not test geometric intersections.

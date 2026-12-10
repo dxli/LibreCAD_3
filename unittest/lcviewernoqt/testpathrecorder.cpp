@@ -1760,6 +1760,22 @@ TEST(CpuPreparedFrameTest, PreservesPreparedCommandOrderAndPremultipliedPaint) {
     EXPECT_NO_THROW(validateFrame(frame));
 }
 
+TEST(CpuPreparedFrameTest, AntialiasedFillOwnsOneTypedBoundaryRange) {
+    PathRecorder recorder;recorder.source(1,0,0,.5);recorder.rectangle({2,2},8,8);recorder.fill();
+    const auto fill=prepareFill(recorder.commands()[0]);
+    ASSERT_TRUE(fill.state.antialias);
+    PreparedFrameBuilder builder(16,16,{{0,0,0,0}});builder.append(fill);
+    const auto frame=std::move(builder).finish();
+    ASSERT_EQ(1u,frame.draws.size());
+    const auto& range=frame.draws[0].boundary;
+    ASSERT_TRUE(frame.draws[0].hasBoundaryCoverage());
+    EXPECT_EQ(8u,range.count);
+    EXPECT_EQ(CoverageBoundaryKind::Corner,frame.coverageBoundaries[range.first].kind);
+    EXPECT_EQ(CoverageBoundaryKind::Edge,frame.coverageBoundaries[range.first+4].kind);
+    EXPECT_EQ(Coverage::Union,frame.draws[0].coverage);
+    EXPECT_NO_THROW(validateFrame(frame));
+}
+
 TEST(CpuAntialiasTest, IsolatedAnalyticLinePathProducesOneBoundedFrameRange) {
     PathRecorder recorder;recorder.source(1,0,0,.5);recorder.lineWidth(1);
     recorder.moveTo({2,8.25});recorder.lineTo({10,8.25});recorder.stroke();

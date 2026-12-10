@@ -42,6 +42,39 @@ all60 source tuples (12 per architecture). This is latest-per-tuple proof across
 attempts1/2:59 initial successes plus one unchanged-budget Intel CLI retry, not
 sixty fresh second-attempt executions or pristine first-attempt success.
 
+### PR #453 modular R2.4 fill-boundary update — 2026-12-09
+
+Provisional antialiasing now covers solid `PreparedFill` geometry. The
+implementation keeps topology extraction in `pathcoverage`, the fixed-layout
+GPU instance and frame validation in `coverageboundary`/`renderframe`, frame
+packing in `pathframe`, and upload/draw/shader reflection in `lcrenderer/rhi`.
+`DrawRange` owns one contiguous optional boundary-record range; edge and corner
+instances live in a separate frame buffer, leaving interior triangles intact.
+One command still uses one union stencil reference and one color resolve.
+
+The mesh contract accepts a non-overlapping triangle partition, normalizes
+winding, splits existing-vertex T-junctions before shared-edge cancellation,
+then emits deterministic oriented loops. Input triangles, combined edge/corner
+output and work remain independently bounded; crossings are outside the
+contract and are not inferred as valid partitions. CPU regressions cover
+disconnected loops, concavity, holes, malformed topology, resource limits,
+deterministic order and T-junctions. GPU pixel checks cover outer edge/corner,
+hole edge/corner, hole interior and mixed AA/non-AA draw order.
+
+On macOS ARM64 with Qt 6.12, local validation passes the full CPU suite
+(452/452), Metal RHI suite (38/38), renderer inventory/case checks (228/228),
+the runner/source suite (199/199), the focused source contract check, and the
+C++14 CPU public-header build. The last API cleanup removes an unnecessary
+one-field packing wrapper; after it, the full CPU suite passes 452/452 and the
+Metal RHI suite passes 38/38. The exact-head five-platform source cohort for
+this candidate is pending. ARM64 virtual Metal remains source-CI evidence only.
+This does not enable AA gradient or hatch fills, expand stroke AA, prove
+widget/application behavior, or close a rendering phase gate.
+
+Legacy remains the default; R0, D1–D6, hardware, widget, cache, later-stage,
+packaging and release acceptance gates remain open. Upstream reconciliation
+stays separate.
+
 ### PR #453 modular API refinement — 2026-12-08
 
 The CPU preparation API remains split by responsibility, with

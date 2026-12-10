@@ -30,6 +30,41 @@ TEST(RenderFrameTest, InvalidFrames) {
     f = triangle(); f.vertices[0].a = 0;
     EXPECT_THROW(validateFrame(f), std::invalid_argument);
 }
+
+TEST(RenderFrameTest, TypedCoverageBoundariesUseOneOwnedRange) {
+    using namespace lc::viewer::render;
+    CoverageBoundary edge;
+    edge.ax = 1; edge.ay = 2; edge.bx = 5; edge.by = 2; edge.n0y = -1;
+    edge.r = .25f; edge.a = .5f;
+    EXPECT_TRUE(validCoverageBoundary(edge));
+
+    CoverageBoundary corner;
+    corner.kind = CoverageBoundaryKind::Corner;
+    corner.ax = corner.bx = 2; corner.ay = corner.by = 3;
+    corner.n0x = -1; corner.n1y = -1; corner.t0x = 1; corner.t1y = 1;
+    corner.r = corner.a = 1;
+    EXPECT_TRUE(validCoverageBoundary(corner));
+
+    Frame f = triangle();
+    f.coverageBoundaries = {corner, corner, edge};
+    DrawRange draw{0, 3, DrawSource::Vertices, Coverage::Union};
+    draw.boundary = {0, f.coverageBoundaries.size()};
+    f.draws = {draw};
+    EXPECT_NO_THROW(validateFrame(f));
+
+    auto invalid = f;
+    invalid.draws[0].boundary.count = 4;
+    EXPECT_THROW(validateFrame(invalid), std::invalid_argument);
+    invalid = f;
+    invalid.coverageBoundaries[0].r = 1.1f;
+    EXPECT_THROW(validateFrame(invalid), std::invalid_argument);
+    invalid = f;
+    invalid.draws[0].coverage = Coverage::Triangles;
+    EXPECT_THROW(validateFrame(invalid), std::invalid_argument);
+    invalid = f;
+    invalid.draws.clear();
+    EXPECT_THROW(validateFrame(invalid), std::invalid_argument);
+}
 TEST(RenderFrameTest, InvalidIndices) {
     Frame f; f.width = 3; f.height = 2;
     f.vertices = {{0, 0, 1, 0, 0, 1}, {3, 0, 1, 0, 0, 1}, {3, 2, 1, 0, 0, 1}, {0, 2, 1, 0, 0, 1}};

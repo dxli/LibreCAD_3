@@ -210,6 +210,7 @@ def native_platform():
 # Metal is permitted here only through the existing R1 source configuration.
 RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderBuildTest.AnalyticLineAntialiasUsesBoundedSubpixelCoverage',
+    'RenderBuildTest.FillBoundaryCoverageFeathersEdgesAndHole',
     'RenderBuildTest.GradientFillUsesStraightAlphaInterpolation',
     'RenderBuildTest.UnionCoverageBlendsOnceAndPreservesDrawOrder',
     'RenderBuildTest.RecordedStrokePreparationRendersEachCommandOnceInOrder',
@@ -231,7 +232,9 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcrenderer/rhi/shaders/triangles.vert', 'lcrenderer/rhi/shaders/triangles.frag',
     'lcrenderer/rhi/shaders/triangles_straight.frag', 'lcrenderer/rhi/CMakeLists.txt',
     'lcrenderer/rhi/shaders/analytic_line.vert', 'lcrenderer/rhi/shaders/analytic_line.frag',
+    'lcrenderer/rhi/shaders/coverage_boundary.vert', 'lcrenderer/rhi/shaders/coverage_boundary.frag',
     'lcviewernoqt/painters/renderframe.cpp', 'lcviewernoqt/painters/renderframe.h',
+    'lcviewernoqt/painters/coverageboundary.cpp', 'lcviewernoqt/painters/coverageboundary.h',
     'lcviewernoqt/painters/pathfill.cpp', 'lcviewernoqt/painters/pathframe.cpp', 'lcviewernoqt/painters/pathframe.h',
     'lcviewernoqt/painters/pathcoverage.cpp', 'lcviewernoqt/painters/pathcoverage.h',
     'lcviewernoqt/painters/pathgradient.cpp', 'lcviewernoqt/painters/pathgradient.h',
@@ -1589,7 +1592,8 @@ def rhi_results(args, directory, selection):
     shader_dir = args.build_dir.resolve(strict=True) / 'lcrenderer/rhi/.qsb'
     shader_hash = sha256(b''.join((shader_dir / name).read_bytes() for name in
         ('triangles.vert.qsb','triangles.frag.qsb','triangles_straight.frag.qsb',
-         'analytic_line.vert.qsb','analytic_line.frag.qsb')))
+         'analytic_line.vert.qsb','analytic_line.frag.qsb',
+         'coverage_boundary.vert.qsb','coverage_boundary.frag.qsb')))
     corpus = inventory.read_json(inventory.REPO_ROOT / selection['fixtures']['contracts']['path'])['datasets']
     observations, builds, modules, attestations = {}, [], [], []
     for name, props in tests.items():

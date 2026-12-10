@@ -287,7 +287,7 @@ class SourceBuildTests(unittest.TestCase):
         unit_cmake=(root/'unittest/CMakeLists.txt').read_text()
         self.assertIn('lcviewernoqt/testpathcoverage.cpp',unit_cmake)
         coverage_tests=(root/'unittest/lcviewernoqt/testpathcoverage.cpp').read_text()
-        self.assertEqual(3,len(re.findall(r'TEST\(CpuCoverageBoundaryTest,',coverage_tests)))
+        self.assertEqual(4,len(re.findall(r'TEST\(CpuCoverageBoundaryTest,',coverage_tests)))
         recorder=(root/'lcviewernoqt/painters/pathrecorder.cpp').read_text()
         curves=(root/'lcviewernoqt/painters/pathrecorder_curves.cpp').read_text()
         self.assertIn('PathRecorder::recordCommand',recorder)

@@ -51,7 +51,8 @@ if(NOT APPLE)
 endif()
 qt_add_shaders(lcrenderer_rhi lc_rhi_shaders PREFIX "/librecad/rhi" BASE shaders
     NOGLSL NOHLSL MSL 12 FILES shaders/triangles.vert shaders/triangles.frag shaders/triangles_straight.frag
-    shaders/analytic_line.vert shaders/analytic_line.frag)
+    shaders/analytic_line.vert shaders/analytic_line.frag
+    shaders/coverage_boundary.vert shaders/coverage_boundary.frag)
 
 if(WITH_RENDERER_TESTS)
     find_package(GTest REQUIRED)
@@ -70,7 +71,8 @@ if(WITH_RENDERER_TESTS)
     # and untracked files. This is not a whole-project or SDK source manifest.
     set(_rhi_inputs CMakeLists.txt lcviewernoqt/CMakeLists.txt
         lcviewernoqt/cmake/RendererOptions.cmake lcviewernoqt/painters/renderframe.cpp
-        lcviewernoqt/painters/renderframe.h lcviewernoqt/painters/pathfill.cpp lcviewernoqt/painters/pathframe.cpp lcviewernoqt/painters/pathframe.h
+        lcviewernoqt/painters/renderframe.h lcviewernoqt/painters/coverageboundary.cpp lcviewernoqt/painters/coverageboundary.h
+        lcviewernoqt/painters/pathfill.cpp lcviewernoqt/painters/pathframe.cpp lcviewernoqt/painters/pathframe.h
         lcviewernoqt/painters/pathgradient.cpp lcviewernoqt/painters/pathgradient.h
         lcviewernoqt/painters/pathgeometry.cpp lcviewernoqt/painters/pathgeometry_curve.h
         lcviewernoqt/painters/pathstroke.h lcviewernoqt/painters/pathantialias.h
@@ -90,6 +92,7 @@ if(WITH_RENDERER_TESTS)
         lcrenderer/rhi/shaders/triangles.vert lcrenderer/rhi/shaders/triangles.frag
         lcrenderer/rhi/shaders/triangles_straight.frag
         lcrenderer/rhi/shaders/analytic_line.vert lcrenderer/rhi/shaders/analytic_line.frag
+        lcrenderer/rhi/shaders/coverage_boundary.vert lcrenderer/rhi/shaders/coverage_boundary.frag
         lcrenderer/rhi/tests/buildtest.cpp lcrenderer/rhi/tests/faults_p.h lcrenderer/rhi/tests/headercheck.cpp
         lcrenderer/rhi/tests/provenance.h lcrenderer/rhi/tests/build.json.in
         lcrenderer/rhi/spike/cmake/LegacyQtMacSdk.cmake)

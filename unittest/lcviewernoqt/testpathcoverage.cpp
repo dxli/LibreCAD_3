@@ -139,3 +139,16 @@ TEST(CpuCoverageBoundaryTest, RejectsMalformedTopologyAndIndependentResourceLimi
     limits.maxWorkUnits = 1;
     EXPECT_THROW(prepareCoverageBoundary(one, limits), std::invalid_argument);
 }
+
+TEST(CpuCoverageBoundaryTest, SplitsTeeJunctionsBeforeCancellingInteriorEdges) {
+    using namespace lc::viewer::render;
+    const std::vector<Triangle> triangles{
+        {{Point{0,0},Point{4,0},Point{4,1}}}, {{Point{0,0},Point{4,1},Point{0,1}}},
+        {{Point{0,1},Point{2,1},Point{2,2}}}, {{Point{0,1},Point{2,2},Point{0,2}}},
+        {{Point{2,1},Point{4,1},Point{4,2}}}, {{Point{2,1},Point{4,2},Point{2,2}}}};
+    const auto boundary=prepareCoverageBoundary(triangles);
+    ASSERT_EQ(1u,boundary.loops.size());
+    EXPECT_EQ(7u,boundary.loops[0].edgeCount);
+    for (const auto& edge:boundary.edges)
+        EXPECT_TRUE(edge.start.x==0 || edge.start.x==4 || edge.start.y==0 || edge.start.y==2);
+}
