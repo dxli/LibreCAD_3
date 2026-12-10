@@ -252,8 +252,7 @@ TEST_F(RenderBuildTest, RhiOrdinary) {
     EXPECT_FALSE(lc::rhi::detail::sameOwner(&ownerToken, &foreignToken));
     EXPECT_FALSE(lc::rhi::detail::sameOwner(&ownerToken, static_cast<int*>(nullptr)));
     lc::rhi::detail::Executor executor;
-    EXPECT_THROW(executor.prepare(nullptr, Frame{}), std::runtime_error);
-    EXPECT_THROW(executor.render(nullptr), std::runtime_error);
+    EXPECT_THROW(executor.render(nullptr, Frame{}, nullptr), std::runtime_error);
     RecordProperty("rhi_indexed_draw_count", result.indexedDrawCount);
     recordR1Case("ordinary",
         {{"normalized-rgba", bytes(result)}, {"draw-count", int(result.drawCount)},

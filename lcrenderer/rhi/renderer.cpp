@@ -146,7 +146,6 @@ struct OffscreenRenderer::Impl {
                 target->setRenderPassDescriptor(pass.get());
                 require(target->create(), "RHI render target creation failed");
             }
-            executor.prepare(target.get(), f);
             completed = false; readback = QRhiReadbackResult();
             readback.completed = [this] {
                 completed = true;
@@ -158,7 +157,7 @@ struct OffscreenRenderer::Impl {
 #ifdef LC_RHI_TEST_FAULTS
             require(test::activeFault != test::Fault::AfterBegin, "Injected failure after RHI begin");
 #endif
-            const auto counts = executor.render(frame.cb);
+            const auto counts = executor.render(target.get(), f, frame.cb);
             auto* updates = device->nextResourceUpdateBatch();
             updates->readBackTexture(QRhiReadbackDescription(texture.get()), &readback);
             frame.cb->resourceUpdate(updates);

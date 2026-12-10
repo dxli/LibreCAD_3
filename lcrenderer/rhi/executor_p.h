@@ -16,17 +16,17 @@ public:
     struct Counts { unsigned draws = 0, indexed = 0; };
     Executor();
     void releaseTarget(); // Call before destroying the borrowed target.
-    void prepare(QRhiRenderTarget* target, const viewer::render::Frame& frame); // Binds frame for one render().
-    Counts render(QRhiCommandBuffer* commands); // Consumes the frame bound by prepare().
+    Counts render(QRhiRenderTarget* target, const viewer::render::Frame& frame,
+                  QRhiCommandBuffer* commands);
     QByteArray shaderIdentity() const;
 private:
+    void prepareResources(QRhiRenderTarget* target, const viewer::render::Frame& frame);
     QRhiGraphicsPipeline* pipelineFor(const viewer::render::DrawRange& draw) const;
     QShader vertex, fragment, straightFragment, analyticLineVertex, analyticLineFragment,
         coverageBoundaryVertex, coverageBoundaryFragment;
     QRhi* device = nullptr;
     QRhiRenderTarget* target = nullptr;
     QRhiRenderPassDescriptor* pass = nullptr;
-    const viewer::render::Frame* preparedFrame = nullptr;
     std::unique_ptr<QRhiBuffer> vertices, analyticLines, coverageBoundaries, indices, uniforms;
     std::unique_ptr<QRhiShaderResourceBindings> bindings;
     std::unique_ptr<QRhiGraphicsPipeline> pipeline, unionPipeline, maskedUnionPipeline,

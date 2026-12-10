@@ -48,14 +48,12 @@ Executor::Executor()
                                               ShaderLayout::CoverageBoundary)) {}
 
 void Executor::releaseTarget() {
-    preparedFrame = nullptr;
     clearStencil.reset(); analyticLinePipeline.reset(); coverageBoundaryPipeline.reset();
     maskPipeline.reset(); unionStraightPipeline.reset(); straightPipeline.reset();
     maskedUnionPipeline.reset(); unionPipeline.reset(); pipeline.reset(); pass = nullptr; target = nullptr;
 }
 
-void Executor::prepare(QRhiRenderTarget* target, const Frame& frame) {
-    preparedFrame = nullptr;
+void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame) {
     require(target && target->rhi(), "RHI render target is required");
     QRhi* rhi = target->rhi();
     require(!device || sameOwner(device, rhi), "Executor cannot cross device owners");
@@ -178,16 +176,13 @@ void Executor::prepare(QRhiRenderTarget* target, const Frame& frame) {
         coverageBoundaryPipeline = createPipeline(PipelineKind::Union, ColorEncoding::Premultiplied,
                                                    InputLayout::CoverageBoundary);
     pass = target->renderPassDescriptor();
-    preparedFrame = &frame;
 }
 
-Executor::Counts Executor::render(QRhiCommandBuffer* cb) {
-    const Frame* prepared = preparedFrame;
-    preparedFrame = nullptr;
-    require(prepared, "RHI executor has no prepared frame");
-    const Frame& frame = *prepared;
-    require(target && sameOwner(device, target->rhi()) && cb && sameOwner(device, cb->rhi()),
-            "RHI executor is not prepared for this device");
+Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, QRhiCommandBuffer* cb) {
+    require(target && target->rhi() && cb && sameOwner(target->rhi(), cb->rhi()),
+            "RHI target and command buffer must share a device");
+    prepareResources(target, frame);
+    require(sameOwner(device, target->rhi()), "RHI executor is not prepared for this device");
     Counts counts;
     auto* updates = device->nextResourceUpdateBatch();
     QMatrix4x4 matrix = device->clipSpaceCorrMatrix();
