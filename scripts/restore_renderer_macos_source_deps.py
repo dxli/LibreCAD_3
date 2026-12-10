@@ -29,8 +29,12 @@ def macports_ports(scope, tests):
 
 
 def macports_install_command(scope, tests):
+    ports = macports_ports(scope, tests)
+    # Boost's default Python variant pulls python313 and OpenSSL. LibreCAD
+    # uses pybind11, so keep the binary-only MacPorts graph lean and current.
+    ports = [ports[0], '-python313', *ports[1:]]
     return ['/usr/bin/sudo', '-n', str(MACPORTS_PREFIX / 'bin/port'),
-            '-N', '-b', 'install', *macports_ports(scope, tests)]
+            '-N', '-b', 'install', *ports]
 
 
 def _run(command, timeout=300, **kwargs):

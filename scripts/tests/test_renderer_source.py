@@ -2315,6 +2315,8 @@ class MacSourceDependenciesTests(unittest.TestCase):
         command=macos_deps.macports_install_command('both',True)
         self.assertIn('-b',command)
         self.assertEqual('install',command[command.index('-b')+1])
+        install=command.index('install')
+        self.assertEqual(['boost','-python313'],command[install+1:install+3])
         self.assertFalse(any('brew' in arg for arg in command))
         helper=(inventory.REPO_ROOT/'scripts/restore_renderer_macos_source_deps.py').read_text()
         self.assertIn('--force-bottle',helper)
