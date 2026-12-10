@@ -47,7 +47,7 @@ Executor::Executor()
       coverageBoundaryFragment(resourceShader(":/librecad/rhi/coverage_boundary.frag.qsb", QShader::FragmentStage,
                                               ShaderLayout::CoverageBoundary)) {}
 
-void Executor::releaseTarget() {
+void Executor::releasePassPipelines() {
     clearStencil.reset(); analyticLinePipeline.reset(); coverageBoundaryPipeline.reset();
     maskPipeline.reset(); unionStraightPipeline.reset(); straightPipeline.reset();
     maskedUnionPipeline.reset(); unionPipeline.reset(); pipeline.reset(); pass = nullptr;
@@ -58,7 +58,7 @@ void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame) {
     QRhi* rhi = target->rhi();
     require(!device || sameOwner(device, rhi), "Executor cannot cross device owners");
     device = rhi;
-    if (pass != target->renderPassDescriptor()) releaseTarget();
+    if (pass != target->renderPassDescriptor()) releasePassPipelines();
     const auto unions = coverageResolveCount(frame);
     const bool masked = std::any_of(frame.draws.begin(), frame.draws.end(),
         [](const auto& draw) { return draw.hasStencilMask(); });

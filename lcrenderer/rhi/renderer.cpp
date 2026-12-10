@@ -65,7 +65,7 @@ struct OffscreenRenderer::Impl {
     DeviceInfo info;
     void releaseTarget() {
         // Pipelines must be released before their target/pass descriptors.
-        executor.releaseTarget(); target.reset(); pass.reset(); stencil.reset(); texture.reset();
+        executor.releasePassPipelines(); target.reset(); pass.reset(); stencil.reset(); texture.reset();
     }
     ~Impl() { releaseTarget(); }
     explicit Impl(Api api, int policyLimit) {

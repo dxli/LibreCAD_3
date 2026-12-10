@@ -10,12 +10,12 @@ bool sameOwner(const T* owner, const T* resource) noexcept {
     return owner && owner == resource;
 }
 
-// Owns buffers/pipelines and borrows the prepared target; never owns frame timing.
+// Owns device resources; target, frame and commands are borrowed for each render call.
 class Executor {
 public:
     struct Counts { unsigned draws = 0, indexed = 0; };
     Executor();
-    void releaseTarget(); // Drop target-bound pipelines before destroying their pass descriptor.
+    void releasePassPipelines(); // Call before destroying the pass descriptor.
     Counts render(QRhiRenderTarget* target, const viewer::render::Frame& frame,
                   QRhiCommandBuffer* commands);
     QByteArray shaderIdentity() const;
