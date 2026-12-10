@@ -84,6 +84,21 @@ frame tests pass 11/11, all five CPU-header/module tests pass, the full CPU suit
 passes 452/452 and the Metal RHI suite passes 38/38. The next exact-head cohort
 remains pending; no build assertion or timeout was relaxed.
 
+The attempt on `b60eb71c` (run `48468936691`) exposed a dependency-provider
+change on Intel Mac: Homebrew has no Sequoia x86_64 bottle for `icu4c@79`, so
+the binary-only install correctly failed before compilation in CLI, UI and
+combined-host profiles. Keep Apple Silicon on forced Homebrew bottles. For Intel, pin the
+notarized MacPorts 2.12.7 Sequoia installer by SHA-256 and signer identity,
+refresh its port index, and install the selected dependency closure with
+MacPorts binary-only mode (`port -b`), which must fail if an archive is absent.
+The shared restore helper is called by both Mac source workflows and retains
+installer and installed-port provenance. The ARM virtual tuple is already wired
+through the shared source profile to
+`r1-source-virtual-metal-arm64/MAC-ARM64/rhi-offscreen/offscreen/cocoa/virtual`;
+its exact-host evidence remains source/offscreen only. Local workflow tests pass
+27/27; hosted validation of the new Intel dependency path is pending. No
+assertions, command/profile budgets, source tuples or hardware gates change.
+
 Legacy remains the default; R0, D1–D6, hardware, widget, cache, later-stage,
 packaging and release acceptance gates remain open. Upstream reconciliation
 stays separate.
@@ -4545,6 +4560,7 @@ the moving documentation is not a version-14 provider pin.
 
 | Date | State | Scope and next action |
 |---|---|---|
+| 2026-12-10 | Pin Intel Mac source dependencies to binary-only MacPorts | Exact-head run [48468936691](https://github.com/dxli/LibreCAD_3/actions/runs/48468936691) on `b60eb71c0aee4ede2157f23709e873687e33812a` reached 41 successes; three MAC-X64 tests-OFF host profiles failed before compilation because Homebrew had no Sequoia Intel ICU bottle, with seven jobs active/queued. Add a shared Mac dependency restore helper: pinned/notarized MacPorts 2.12.7 Sequoia installer, binary-only `port -b` closure on Intel, and existing forced Homebrew bottles on ARM. Retain installer and package provenance; preserve the ARM virtual Metal tuple's native ID/class/type and all 22 RHI IDs. Local workflow checks and all 919 scripts pass (12 expected platform skips); new exact-head CI is pending. No tests/assertions/timeouts, source tuples or gates are removed; legacy remains default and upstream reconciliation stays separate. |
 | 2026-12-08 | Compact coverage-boundary API; exact-head source matrix passed | The deterministic boundary extractor now returns ordered loop ranges and indexed corner records, avoiding repeated point/normal storage while preserving bounded work and existing geometry behavior. Local validation passes 198 `Cpu*` tests, 160 renderer-source tests, 116 inventory tests, 917 scripts (12 expected macOS skips), and the 65-case/256-variant manifest check. Exact-head run [48145662286](https://github.com/dxli/LibreCAD_3/actions/runs/48145662286) on `e9bef4c7a70fdf47035b849f12bb6d2c9ea757ab` passed on attempt 3: 65/65 jobs, including all 60 required source tuples across the five supported platforms; nine runner-capacity retries passed without a source/test failure. No assertions or timeouts were relaxed. Legacy remains default, R0 and D1–D6 remain open, physical hardware acceptance remains open, and upstream reconciliation stays separate. |
 | 2026-12-07 | Leave one observed runner slot for serialized Mac ARM64 | Exact-head run [47883791707](https://github.com/dxli/LibreCAD_3/actions/runs/47883791707) on `bce5cbb0e0c10d1278b136e63c4a9331927f1565` passed 24 jobs with no failures; seven source profiles were assigned while the next Mac ARM64 profile remained queued, after its first profile was cancelled with no runner or steps. Reduce the main matrix bound from13 to6 to leave one of the seven observed slots for the serialized ARM lane; keep all 59 source tuples, targets, tests and 300/1,200-second limits unchanged. Fresh exact-head CI pending. Legacy remains default, all acceptance gates stay open and upstream reconciliation stays separate. |
 | 2026-12-07 | Tighten source-matrix concurrency after Mac ARM64 remained queued | Run [47881013436](https://github.com/dxli/LibreCAD_3/actions/runs/47881013436) on `702f474c86618ae0a8e43b3bb6e4010d344b4557` showed 15 source jobs running while the serialized Mac ARM64 profile and three Linux ARM64 profiles waited. No failures had appeared at this checkpoint. Reduce the main matrix bound to13 to leave more hosted capacity for Mac ARM64, retain its own bound of1, and keep all source tuples, targets, tests and deadlines unchanged. Fresh exact-head source CI pending. Legacy remains default, all acceptance gates stay open and upstream reconciliation remains separate. |

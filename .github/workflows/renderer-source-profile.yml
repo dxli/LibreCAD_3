@@ -85,27 +85,13 @@ jobs:
         if: runner.os == 'macOS' && inputs.platform == 'MAC-X64' && inputs.tests == 'ON' && startsWith(inputs.contract_scope, 'libraries-')
         shell: bash
         run: system_profiler -json SPDisplaysDataType > build-r1/metal-adapter.json
-      - name: Install Mac binary core dependencies without recursive source fallback
+      - name: Restore binary-only Mac source dependencies
         if: runner.os == 'macOS'
-        shell: bash
         run: |
-          set -euo pipefail
-          # Install every runtime dependency explicitly with --force-bottle and
-          # --ignore-dependencies, in dependency order. A missing bottle is fatal.
-          core=(boost eigen rapidjson lua@5.4 glew glm freetype)
-          if test "$R1_SCOPE" = cli || test "$R1_SCOPE" = cli-persistence || test "$R1_SCOPE" = both; then core+=(glfw); fi
-          if test "$R1_TESTS" = ON; then core+=(googletest); fi
-          dependencies="$(brew deps --formula --union --topological "${core[@]}")"
-          while IFS= read -r formula; do
-            if test -n "$formula"; then brew install --formula --force-bottle --ignore-dependencies "$formula"; fi
-          done <<< "$dependencies"
-          brew install --formula --force-bottle --ignore-dependencies "${core[@]}"
-          brew info --json=v2 --installed > build-r1/homebrew-packages.json
-          lua_root="$(brew --prefix lua@5.4)"
-          lua_include="$lua_root/include/lua5.4"
-          test -f "$lua_include/lua.h"
-          printf 'R1_LUA_INCLUDE=%s\nR1_LUA_LIBRARY=%s\nR1_BREW_PREFIX=%s\n' \
-            "$lua_include" "$lua_root/lib/liblua.dylib" "$(brew --prefix)" >> "$GITHUB_ENV"
+          import os, subprocess, sys
+          subprocess.run([sys.executable, '-B', 'scripts/restore_renderer_macos_source_deps.py',
+              '--platform', os.environ['R1_PLATFORM'], '--scope', os.environ['R1_SCOPE'],
+              '--tests', os.environ['R1_TESTS'], '--output-dir', 'build-r1'], check=True)
       - name: Restore pinned Mac Qt modules
         if: runner.os == 'macOS' && (startsWith(inputs.contract_scope, 'libraries-') || inputs.contract_scope == 'ui' || inputs.contract_scope == 'both' || inputs.tests == 'ON')
         shell: bash
@@ -285,9 +271,10 @@ jobs:
                   command+=['--generator','Visual Studio 17 2022','--cmake-option',
                       'CMAKE_TOOLCHAIN_FILE='+str(Path('build-r1/conan',case,'conan_toolchain.cmake').resolve())]
               if platform.startswith('MAC-'):
-                  prefix=os.environ['R1_BREW_PREFIX']
+                  prefix=os.environ['R1_MAC_PREFIX']
                   if kind!='cli' or profile.startswith('dual'):prefix=os.environ['QT_ROOT_DIR']+';'+prefix
                   command+=['--cmake-option','CMAKE_PREFIX_PATH='+prefix]
+                  if platform=='MAC-X64':command+=['--cmake-option','CMAKE_IGNORE_PREFIX_PATH=/usr/local']
                   for name,variable in (('LUA_INCLUDE_DIR','R1_LUA_INCLUDE'),('LUA_LIBRARY','R1_LUA_LIBRARY')):
                       command+=['--cmake-option',name+'='+os.environ[variable]]
               if kind!='cli' or profile.startswith('dual'):
@@ -305,12 +292,17 @@ jobs:
           sdk=[]
           if platform.startswith('MAC-'):
               sdk=['LUA_INCLUDE_DIR='+os.environ['R1_LUA_INCLUDE'],'LUA_LIBRARY='+os.environ['R1_LUA_LIBRARY']]
+          mac_prefix=os.environ.get('R1_MAC_PREFIX') if platform.startswith('MAC-') else None
+          mac_ignore=['CMAKE_IGNORE_PREFIX_PATH=/usr/local'] if platform=='MAC-X64' else []
           if platform=='WIN-X64':
               for variant in ('ordinary','empty'):
                   cpu+=['--case-cmake-option',variant+':CMAKE_TOOLCHAIN_FILE='+str(Path('build-r1/conan',variant,'conan_toolchain.cmake').resolve())]
-          for option in sdk:cpu+=['--cmake-option',option]
+          for option in sdk+(['CMAKE_PREFIX_PATH='+mac_prefix] if mac_prefix else [])+mac_ignore:
+              cpu+=['--cmake-option',option]
           qt_cmake=qt/('lib/'+os.environ.get('R1_TRIPLET','')+'/cmake/Qt6' if platform.startswith('LINUX-') else 'lib/cmake/Qt6')
-          options=sdk+['CMAKE_PREFIX_PATH='+str(qt),'Qt6_DIR='+str(qt_cmake),'Python_EXECUTABLE='+sys.executable]
+          search_prefix=str(qt)+(';'+mac_prefix if mac_prefix else '')
+          options=sdk+['CMAKE_PREFIX_PATH='+search_prefix,'Qt6_DIR='+str(qt_cmake),
+              'Python_EXECUTABLE='+sys.executable]+mac_ignore
           if os.environ['R1_TESTS']=='OFF':
               command=base+['--production-builds','--library-group',os.environ.get('R1_LIBRARY_GROUP','all'),
                   '--platform',platform,'--report-dir',str(Path('build-r1/production').resolve()),'--timeout','300']
@@ -409,4 +401,5 @@ jobs:
             build-r1/**/original.bin
             build-r1/**/mutated.bin
             build-r1/debian-packages.txt
+            build-r1/macports-packages.txt
           if-no-files-found: error

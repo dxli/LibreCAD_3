@@ -38,21 +38,12 @@ jobs:
       - name: Record native Intel Mac Metal adapter
         run: system_profiler -json SPDisplaysDataType > build-r1/metal-adapter.json
         shell: bash
-      - name: Install Mac binary core dependencies without recursive source fallback
+      - name: Restore binary-only Mac source dependencies
         run: |
-          import os, subprocess
-          core=['boost','eigen','rapidjson','lua@5.4','glew','glm','freetype','googletest']
-          dependencies=subprocess.check_output(['brew','deps','--formula','--union','--topological',*core],text=True)
-          for formula in dependencies.splitlines():
-              if formula:subprocess.run(['brew','install','--formula','--force-bottle','--ignore-dependencies',formula],check=True)
-          subprocess.run(['brew','install','--formula','--force-bottle','--ignore-dependencies',*core],check=True)
-          with open('build-r1/homebrew-packages.json','w') as out:
-              subprocess.run(['brew','info','--json=v2','--installed'],stdout=out,check=True)
-          root=subprocess.check_output(['brew','--prefix','lua@5.4'],text=True).strip()
-          include=os.path.join(root,'include','lua5.4')
-          if not os.path.isfile(os.path.join(include,'lua.h')):raise SystemExit('Lua 5.4 headers are missing')
-          with open(os.environ['GITHUB_ENV'],'a') as out:
-              out.write(f'R1_LUA_INCLUDE={include}\nR1_LUA_LIBRARY={root}/lib/liblua.dylib\nR1_BREW_PREFIX={subprocess.check_output(["brew","--prefix"],text=True).strip()}\n')
+          import os, subprocess, sys
+          subprocess.run([sys.executable, '-B', 'scripts/restore_renderer_macos_source_deps.py',
+              '--platform', os.environ['R1_PLATFORM'], '--scope', 'libraries', '--tests', 'ON',
+              '--output-dir', 'build-r1'], check=True)
       - name: Restore pinned Mac Qt modules
         run: |
           import os, subprocess, sys, tempfile
@@ -82,8 +73,10 @@ jobs:
           profile=os.environ['R1_LIBRARY_PROFILE']
           qt=Path(os.environ['QT_ROOT_DIR']).resolve()
           sdk=['LUA_INCLUDE_DIR='+os.environ['R1_LUA_INCLUDE'], 'LUA_LIBRARY='+os.environ['R1_LUA_LIBRARY']]
-          options=sdk+['CMAKE_PREFIX_PATH='+str(qt),'Qt6_DIR='+str(qt/'lib/cmake/Qt6'),
-                       'Python_EXECUTABLE='+sys.executable]
+          mac_prefix=os.environ['R1_MAC_PREFIX']
+          mac_ignore=['CMAKE_IGNORE_PREFIX_PATH=/usr/local']
+          options=sdk+['CMAKE_PREFIX_PATH='+str(qt)+';'+mac_prefix,'Qt6_DIR='+str(qt/'lib/cmake/Qt6'),
+                       'Python_EXECUTABLE='+sys.executable]+mac_ignore
           if profile!='source-rhi':
               command=base+['--library-tests','--platform','MAC-X64','--library-group','python',
                   '--library-profile',profile,'--report-dir',str(Path('build-r1/libraries').resolve()),'--timeout','300']
@@ -92,7 +85,7 @@ jobs:
           else:
               cpu=base+['--build-contracts','--configuration','cpu-source/MAC-X64/cpu/cpu/none/none',
                   '--report-dir',str(Path('build-r1/cpu').resolve()),'--timeout','300']
-              for option in sdk:cpu+=['--cmake-option',option]
+              for option in sdk+['CMAKE_PREFIX_PATH='+mac_prefix]+mac_ignore:cpu+=['--cmake-option',option]
               subprocess.run(cpu,check=True)
               command=base+['--rhi-contracts','--build-source','--configuration',
                   'r1-source-virtual-metal/MAC-X64/rhi-offscreen/offscreen/cocoa/virtual',
