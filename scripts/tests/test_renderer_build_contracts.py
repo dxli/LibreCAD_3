@@ -144,12 +144,12 @@ class BuildContractFixtures(unittest.TestCase):
     def test_gtest_import_adapter_preserves_pre_320_target_without_using_main(self):
         cmake=shutil.which('cmake');self.assertTrue(cmake,'CMake is required for this CPU protocol fixture')
         text=(inventory.REPO_ROOT/'unittest/CMakeLists.txt').read_text()
-        adapter=text.split('if(TARGET GTest::gtest)',1)[1].split('target_link_libraries(lcbuildcontracttest',1)[0]
+        adapter=text.split('if(TARGET GTest::gtest)',1)[1].split('endif()',1)[0]
         for index,(target,selected) in enumerate([('GTest::gtest','GTest::gtest'),('GTest::GTest','GTest::GTest')]):
             directory=self.root/('adapter-'+str(index));directory.mkdir()
             (directory/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.15)\nproject(adapter NONE)\n'
-                'add_library('+target+' INTERFACE IMPORTED)\nif(TARGET GTest::gtest)'+adapter+
-                '\nif(NOT _build_contract_gtest STREQUAL "'+selected+'")\nmessage(FATAL_ERROR "wrong GTest target")\nendif()\n')
+                'add_library('+target+' INTERFACE IMPORTED)\nif(TARGET GTest::gtest)'+adapter+'endif()\n'
+                'if(NOT _gtest_target STREQUAL "'+selected+'")\nmessage(FATAL_ERROR "wrong GTest target")\nendif()\n')
             result=subprocess.run([cmake,'-S',str(directory),'-B',str(directory/'build')],capture_output=True,timeout=20)
             self.assertEqual(0,result.returncode,result.stdout+result.stderr)
 

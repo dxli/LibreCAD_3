@@ -143,6 +143,17 @@ class KernelObjectTests(unittest.TestCase):
                 read.assert_not_called()
 
 
+class GTestLinkTargetTests(unittest.TestCase):
+    def test_unit_executables_link_the_imported_gtest_target(self):
+        cmake=(inventory.REPO_ROOT/'unittest/CMakeLists.txt').read_text()
+        self.assertIn('set(_gtest_target GTest::gtest)',cmake)
+        self.assertIn('set(_gtest_target GTest::GTest)',cmake)
+        self.assertIn('target_link_libraries(lcbuildcontracttest PRIVATE ${_gtest_target}',cmake)
+        self.assertRegex(cmake,r'target_link_libraries\(lcunittest [^\n]*\$\{_gtest_target\}')
+        self.assertNotRegex(cmake,r'target_link_libraries\(lcunittest [^\n]*\bgtest\b')
+        self.assertNotIn('third_party/gtest_build',cmake)
+
+
 class SourceBuildTests(unittest.TestCase):
     def test_build_metadata_stays_stable_per_profile_but_real_inputs_still_refresh(self):
         with tempfile.TemporaryDirectory(prefix='renderer-build-metadata-') as temporary:

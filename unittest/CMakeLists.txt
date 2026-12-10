@@ -19,8 +19,6 @@ endif ()
 
 FIND_PACKAGE ( Threads REQUIRED )
 
-link_directories(${PROJECT_SOURCE_DIR}/../third_party/gtest_build) # Used by Travis CI
-
 # Boost logging, plus filesystem for the path handling in the Python tests
 # (this list is unconditional; the one further down is WITH_RENDERING_UNITTESTS
 # only, so relying on that one left filesystem satisfied merely transitively
@@ -37,6 +35,12 @@ include_directories(${GLEW_INCLUDE_DIR})
 find_package(RapidJSON)
 include_directories(${RAPIDJSON_INCLUDE_DIRS})
 find_package(GTest REQUIRED)
+# FindGTest before CMake 3.20 provides GTest::GTest, not GTest::gtest.
+if(TARGET GTest::gtest)
+    set(_gtest_target GTest::gtest)
+else()
+    set(_gtest_target GTest::GTest)
+endif()
 
 if (MSVC)
 	#gtest
@@ -61,14 +65,7 @@ configure_file(rendering/buildcontracts_config.h.in buildcontracts_config.h @ONL
 add_executable(lcbuildcontracttest rendering/buildcontracts.cpp)
 target_compile_features(lcbuildcontracttest PRIVATE cxx_std_17)
 target_include_directories(lcbuildcontracttest PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-# FindGTest before CMake 3.20 provides GTest::GTest, not GTest::gtest.
-if(TARGET GTest::gtest)
-    set(_build_contract_gtest GTest::gtest)
-else()
-    set(_build_contract_gtest GTest::GTest)
-endif()
-target_link_libraries(lcbuildcontracttest PRIVATE ${_build_contract_gtest} Boost::filesystem)
-unset(_build_contract_gtest)
+target_link_libraries(lcbuildcontracttest PRIVATE ${_gtest_target} Boost::filesystem)
 if(MSVC)
     target_compile_options(lcbuildcontracttest PRIVATE /utf-8)
 endif()
@@ -362,5 +359,5 @@ target_compile_features(lcunittest PRIVATE cxx_std_17)
 # Guards the scripted DXF round trips out of persistence-free CPU/RHI builds.
 target_compile_definitions(lcunittest PRIVATE LC_USE_PERSISTENCE=${LC_USE_PERSISTENCE})
 target_include_directories(lcunittest PRIVATE ${LUA_INCLUDE_DIR})
-target_link_libraries(lcunittest lckernel lcviewernoqt lcluascript gtest ${EXTRA_LIBS}
+target_link_libraries(lcunittest lckernel lcviewernoqt lcluascript ${_gtest_target} ${EXTRA_LIBS}
     ${CMAKE_THREAD_LIBS_INIT} ${Boost_LIBRARIES} ${LUA_LIBRARIES})
