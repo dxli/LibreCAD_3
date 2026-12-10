@@ -14,7 +14,7 @@ concurrency:
 
 # R1 native source/host matrix, not UI interaction, packaging or phase acceptance.
 # Only the vendored libdxfrw submodule builds from source, in-tree with persistence.
-# Bound source-matrix concurrency to leave capacity for the serialized Mac ARM64 lane.
+# Reserve a runner for the serialized Mac ARM64 lane while the source matrix runs.
 jobs:
   contracts:
     name: R1 source protocols and plan
@@ -31,7 +31,7 @@ jobs:
     name: R1 source (${{ matrix.contract_scope }}, ${{ matrix.platform }}, tests ${{ matrix.tests }}, ${{ matrix.library_profile }})
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 5
       matrix:
         platform: [LINUX-X64, LINUX-ARM64, MAC-X64, WIN-X64]
         tests: ['ON', 'OFF']
