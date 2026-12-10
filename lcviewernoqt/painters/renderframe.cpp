@@ -96,6 +96,11 @@ void validateFrame(const Frame& f) {
                     (v.r != first.r || v.g != first.g || v.b != first.b || v.a != first.a))
                     throw std::invalid_argument("Union coverage requires one constant color");
             }
+            for (std::size_t i = 0; draw.hasBoundaryCoverage() && i < boundaryCount; ++i) {
+                const auto& v = f.coverageBoundaries[draw.boundary.first + i];
+                if (v.r != first.r || v.g != first.g || v.b != first.b || v.a != first.a)
+                    throw std::invalid_argument("Fill boundary color differs from its interior");
+            }
         }
     }
     if (boundaryReferenced != f.coverageBoundaries.size())

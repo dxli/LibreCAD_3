@@ -35,7 +35,7 @@ TEST(RenderFrameTest, TypedCoverageBoundariesUseOneOwnedRange) {
     using namespace lc::viewer::render;
     CoverageBoundary edge;
     edge.ax = 1; edge.ay = 2; edge.bx = 5; edge.by = 2; edge.n0y = -1;
-    edge.r = .25f; edge.a = .5f;
+    edge.r = edge.a = 1;
     EXPECT_TRUE(validCoverageBoundary(edge));
 
     CoverageBoundary corner;
@@ -57,6 +57,9 @@ TEST(RenderFrameTest, TypedCoverageBoundariesUseOneOwnedRange) {
     EXPECT_THROW(validateFrame(invalid), std::invalid_argument);
     invalid = f;
     invalid.coverageBoundaries[0].r = 1.1f;
+    EXPECT_THROW(validateFrame(invalid), std::invalid_argument);
+    invalid = f;
+    invalid.coverageBoundaries[0].r = .5f;
     EXPECT_THROW(validateFrame(invalid), std::invalid_argument);
     invalid = f;
     invalid.draws[0].coverage = Coverage::Triangles;

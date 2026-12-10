@@ -50,7 +50,9 @@ GPU instance and frame validation in `coverageboundary`/`renderframe`, frame
 packing in `pathframe`, and upload/draw/shader reflection in `lcrenderer/rhi`.
 `DrawRange` owns one contiguous optional boundary-record range; edge and corner
 instances live in a separate frame buffer, leaving interior triangles intact.
-One command still uses one union stencil reference and one color resolve.
+Frame validation checks the boundary range and requires its premultiplied color
+to match the constant-color fill interior. One command still uses one union
+stencil reference and one color resolve.
 
 The mesh contract accepts a non-overlapping triangle partition, normalizes
 winding, splits existing-vertex T-junctions before shared-edge cancellation,
@@ -74,9 +76,13 @@ widget/application behavior, or close a rendering phase gate.
 The initial hosted run `48467569067` exposed a missing entry for the new public
 header in the independent CPU-header manifest; the Linux x64 Cairo source check
 failed before compilation. The runner manifest and source regression now
-require `coverageboundary.h` and its implementation to be listed, and all five
-focused CPU-header/module tests pass. The superseded run was canceled. A fresh
-exact-head cohort remains pending; no build assertion or timeout was relaxed.
+require `coverageboundary.h` and its implementation to be listed. Its
+superseded run `48467974620` was canceled after review found that frame
+validation also needed to reject fringe colors that differed from the fill.
+Validation now enforces that contract with a negative regression; the focused
+frame tests pass 11/11, all five CPU-header/module tests pass, the full CPU suite
+passes 452/452 and the Metal RHI suite passes 38/38. The next exact-head cohort
+remains pending; no build assertion or timeout was relaxed.
 
 Legacy remains the default; R0, D1–D6, hardware, widget, cache, later-stage,
 packaging and release acceptance gates remain open. Upstream reconciliation
