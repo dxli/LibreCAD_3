@@ -160,7 +160,7 @@ struct OffscreenRenderer::Impl {
             f.width > info.textureSize.configuredMaximum || f.height > info.textureSize.configuredMaximum)
             throw TextureSizeLimitError(info.textureSize.configuredMaximum, info.textureSize.minimum);
         try {
-            const bool needsStencil = detail::coverageResolveCount(f) != 0;
+            const bool needsStencil = executor.needsCoverageStencil(f);
             ensureTarget({f.width, f.height}, needsStencil);
             completed = false; readback = QRhiReadbackResult();
             readback.completed = [this] {
