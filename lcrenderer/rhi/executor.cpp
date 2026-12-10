@@ -56,7 +56,7 @@ void Executor::releasePassPipelines() {
 void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame) {
     require(target && target->rhi(), "RHI render target is required");
     QRhi* rhi = target->rhi();
-    require(!device || sameOwner(device, rhi), "Executor cannot cross device owners");
+    require(!device || device == rhi, "Executor cannot cross device owners");
     device = rhi;
     if (pass != target->renderPassDescriptor()) releasePassPipelines();
     const auto unions = coverageResolveCount(frame);
@@ -178,7 +178,7 @@ void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame) {
 }
 
 Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, QRhiCommandBuffer* cb) {
-    require(target && target->rhi() && cb && sameOwner(target->rhi(), cb->rhi()),
+    require(target && target->rhi() && cb && target->rhi() == cb->rhi(),
             "RHI target and command buffer must share a device");
     prepareResources(target, frame);
     Counts counts;

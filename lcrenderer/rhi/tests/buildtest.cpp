@@ -247,10 +247,6 @@ TEST_F(RenderBuildTest, RhiOrdinary) {
     EXPECT_EQ(1u, result.indexedDrawCount);
     EXPECT_EQ(c.expected("normalized-rgba", "bytes", "8bit-channel"), bytes(result));
     EXPECT_EQ("backend", c.expected("actual-backend", "configuration", "none"));
-    int ownerToken = 0, foreignToken = 0;
-    EXPECT_TRUE(lc::rhi::detail::sameOwner(&ownerToken, &ownerToken));
-    EXPECT_FALSE(lc::rhi::detail::sameOwner(&ownerToken, &foreignToken));
-    EXPECT_FALSE(lc::rhi::detail::sameOwner(&ownerToken, static_cast<int*>(nullptr)));
     lc::rhi::detail::Executor executor;
     EXPECT_THROW(executor.render(nullptr, Frame{}, nullptr), std::runtime_error);
     RecordProperty("rhi_indexed_draw_count", result.indexedDrawCount);

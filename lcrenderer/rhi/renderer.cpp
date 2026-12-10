@@ -45,6 +45,39 @@ private:
     QRhi* device;
     bool active = true;
 };
+class OffscreenTarget {
+public:
+    void release(detail::Executor& executor) {
+        executor.releasePassPipelines(); // Pipelines depend on the pass descriptor.
+        target.reset(); pass.reset(); stencil.reset(); texture.reset();
+    }
+    void ensure(QRhi* device, detail::Executor& executor, QSize size, bool needsStencil) {
+        if (texture && texture->pixelSize() == size && (!needsStencil || stencil)) return;
+        release(executor);
+        texture.reset(device->newTexture(QRhiTexture::RGBA8, size, 1,
+            QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource));
+        require(texture && texture->create(), "RHI target texture allocation failed");
+        if (needsStencil) {
+            stencil.reset(device->newRenderBuffer(QRhiRenderBuffer::DepthStencil, size, 1));
+            require(stencil && stencil->create(), "RHI stencil allocation failed");
+        }
+        QRhiTextureRenderTargetDescription description{QRhiColorAttachment(texture.get())};
+        if (stencil) description.setDepthStencilBuffer(stencil.get());
+        target.reset(device->newTextureRenderTarget(description));
+        require(bool(target), "RHI target allocation failed");
+        pass.reset(target->newCompatibleRenderPassDescriptor());
+        require(bool(pass), "RHI render pass allocation failed");
+        target->setRenderPassDescriptor(pass.get());
+        require(target->create(), "RHI render target creation failed");
+    }
+    QRhiTextureRenderTarget* renderTarget() const { return target.get(); }
+    QRhiTexture* colorTexture() const { return texture.get(); }
+private:
+    std::unique_ptr<QRhiTexture> texture;
+    std::unique_ptr<QRhiRenderBuffer> stencil;
+    std::unique_ptr<QRhiRenderPassDescriptor> pass;
+    std::unique_ptr<QRhiTextureRenderTarget> target;
+};
 }
 
 struct OffscreenRenderer::Impl {
@@ -57,17 +90,10 @@ struct OffscreenRenderer::Impl {
 #endif
     std::unique_ptr<QRhi> device;
     detail::Executor executor;
-    std::unique_ptr<QRhiTexture> texture;
-    std::unique_ptr<QRhiRenderBuffer> stencil;
-    std::unique_ptr<QRhiRenderPassDescriptor> pass;
-    std::unique_ptr<QRhiTextureRenderTarget> target;
+    OffscreenTarget target;
     const std::thread::id owner = std::this_thread::get_id();
     DeviceInfo info;
-    void releaseTarget() {
-        // Pipelines must be released before their target/pass descriptors.
-        executor.releasePassPipelines(); target.reset(); pass.reset(); stencil.reset(); texture.reset();
-    }
-    ~Impl() { releaseTarget(); }
+    ~Impl() { target.release(executor); }
     explicit Impl(Api api, int policyLimit) {
         require(qobject_cast<QGuiApplication*>(QCoreApplication::instance()), "RHI requires a live QGuiApplication");
         require(QString::fromLatin1(qVersion()) == QString::fromLatin1(QT_VERSION_STR), "Private RHI Qt build/runtime mismatch");
@@ -116,11 +142,11 @@ struct OffscreenRenderer::Impl {
         require(!failed, "RHI host has a latched terminal failure");
         viewer::render::validateFrame(f); // Invalid input cannot mutate host/resources.
         if (f.width == 0 || f.height == 0) {
-            releaseTarget();
+            target.release(executor);
             completed = false; readback = QRhiReadbackResult();
             Snapshot suspended;
             suspended.width = f.width; suspended.height = f.height;
-            suspended.targetReady = bool(target);
+            suspended.targetReady = bool(target.renderTarget());
             return suspended; // No target allocation, pass, submit or accepted pixels.
         }
         if (f.width < info.textureSize.minimum || f.height < info.textureSize.minimum ||
@@ -128,24 +154,7 @@ struct OffscreenRenderer::Impl {
             throw TextureSizeLimitError(info.textureSize.configuredMaximum, info.textureSize.minimum);
         try {
             const bool needsStencil = detail::coverageResolveCount(f) != 0;
-            if (!texture || texture->pixelSize() != QSize(f.width, f.height) || (needsStencil && !stencil)) {
-                releaseTarget();
-                texture.reset(device->newTexture(QRhiTexture::RGBA8, {f.width, f.height}, 1,
-                    QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource));
-                require(texture && texture->create(), "RHI target texture allocation failed");
-                if (needsStencil) {
-                    stencil.reset(device->newRenderBuffer(QRhiRenderBuffer::DepthStencil, {f.width, f.height}, 1));
-                    require(stencil && stencil->create(), "RHI stencil allocation failed");
-                }
-                QRhiTextureRenderTargetDescription description{QRhiColorAttachment(texture.get())};
-                if (stencil) description.setDepthStencilBuffer(stencil.get());
-                target.reset(device->newTextureRenderTarget(description));
-                require(bool(target), "RHI target allocation failed");
-                pass.reset(target->newCompatibleRenderPassDescriptor());
-                require(bool(pass), "RHI render pass allocation failed");
-                target->setRenderPassDescriptor(pass.get());
-                require(target->create(), "RHI render target creation failed");
-            }
+            target.ensure(device.get(), executor, {f.width, f.height}, needsStencil);
             completed = false; readback = QRhiReadbackResult();
             readback.completed = [this] {
                 completed = true;
@@ -157,9 +166,9 @@ struct OffscreenRenderer::Impl {
 #ifdef LC_RHI_TEST_FAULTS
             require(test::activeFault != test::Fault::AfterBegin, "Injected failure after RHI begin");
 #endif
-            const auto counts = executor.render(target.get(), f, frame.cb);
+            const auto counts = executor.render(target.renderTarget(), f, frame.cb);
             auto* updates = device->nextResourceUpdateBatch();
-            updates->readBackTexture(QRhiReadbackDescription(texture.get()), &readback);
+            updates->readBackTexture(QRhiReadbackDescription(target.colorTexture()), &readback);
             frame.cb->resourceUpdate(updates);
 #ifdef LC_RHI_TEST_FAULTS
             require(test::activeFault != test::Fault::QueuedReadback, "Injected failure after RHI readback queue");
@@ -174,7 +183,7 @@ struct OffscreenRenderer::Impl {
                     readback.data.size() == qsizetype(f.width) * f.height * 4, "Incomplete or invalid RHI readback");
             Snapshot result{f.width, f.height, std::vector<std::uint8_t>(std::size_t(f.width) * f.height * 4)};
             result.drawCount = counts.draws; result.indexedDrawCount = counts.indexed;
-            result.targetReady = bool(target);
+            result.targetReady = bool(target.renderTarget());
             const std::size_t stride = std::size_t(f.width) * 4;
             for (int y = 0; y < f.height; ++y) {
                 const int source = device->isYUpInFramebuffer() ? f.height - 1 - y : y;

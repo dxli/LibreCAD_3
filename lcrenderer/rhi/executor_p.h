@@ -5,10 +5,6 @@
 
 namespace lc { namespace rhi { namespace detail {
 std::size_t coverageResolveCount(const viewer::render::Frame& frame);
-template<class T>
-bool sameOwner(const T* owner, const T* resource) noexcept {
-    return owner && owner == resource;
-}
 
 // Owns device resources; target, frame and commands are borrowed for each render call.
 class Executor {
