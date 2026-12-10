@@ -1,0 +1,33 @@
+{
+  "remote": "conancenter",
+  "reference": "boost/1.91.0",
+  "recipe_revision": "857a04e51881582791677311c881b00d",
+  "package_id": "9ff6e47600012c6839e7da09a40fa22e4aa6713c",
+  "package_revision": "79b4107cc813c5315a47579983d4b1d8",
+  "settings": {
+    "os": "Macos",
+    "arch": "x86_64",
+    "compiler": "apple-clang",
+    "compiler.version": "17",
+    "compiler.cppstd": "gnu17",
+    "compiler.libcxx": "libc++",
+    "build_type": "Release"
+  },
+  "options": {
+    "shared": "True",
+    "without_python": "True"
+  },
+  "boost_version": 109100,
+  "components": [
+    "atomic",
+    "chrono",
+    "container",
+    "date_time",
+    "filesystem",
+    "log",
+    "log_setup",
+    "program_options",
+    "regex",
+    "thread"
+  ]
+}

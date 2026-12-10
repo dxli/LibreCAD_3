@@ -274,7 +274,12 @@ jobs:
                   prefix=os.environ['R1_MAC_PREFIX']
                   if kind!='cli' or profile.startswith('dual'):prefix=os.environ['QT_ROOT_DIR']+';'+prefix
                   command+=['--cmake-option','CMAKE_PREFIX_PATH='+prefix]
-                  if platform=='MAC-X64':command+=['--cmake-option','CMAKE_IGNORE_PREFIX_PATH=/usr/local']
+                  if platform=='MAC-X64':command+=['--cmake-option','CMAKE_IGNORE_PREFIX_PATH=/usr/local',
+                      '--cmake-option','Boost_ROOT='+os.environ['R1_BOOST_ROOT'],
+                      '--cmake-option','BOOST_ROOT='+os.environ['R1_BOOST_ROOT'],
+                      '--cmake-option','Boost_NO_BOOST_CMAKE=ON','--cmake-option','Boost_NO_SYSTEM_PATHS=ON',
+                      '--cmake-option','Boost_USE_STATIC_LIBS=OFF',
+                      '--cmake-option','CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON']
                   for name,variable in (('LUA_INCLUDE_DIR','R1_LUA_INCLUDE'),('LUA_LIBRARY','R1_LUA_LIBRARY')):
                       command+=['--cmake-option',name+'='+os.environ[variable]]
               if kind!='cli' or profile.startswith('dual'):
@@ -294,15 +299,19 @@ jobs:
               sdk=['LUA_INCLUDE_DIR='+os.environ['R1_LUA_INCLUDE'],'LUA_LIBRARY='+os.environ['R1_LUA_LIBRARY']]
           mac_prefix=os.environ.get('R1_MAC_PREFIX') if platform.startswith('MAC-') else None
           mac_ignore=['CMAKE_IGNORE_PREFIX_PATH=/usr/local'] if platform=='MAC-X64' else []
+          mac_boost=(['Boost_ROOT='+os.environ['R1_BOOST_ROOT'],'BOOST_ROOT='+os.environ['R1_BOOST_ROOT'],
+                      'Boost_NO_BOOST_CMAKE=ON','Boost_NO_SYSTEM_PATHS=ON','Boost_USE_STATIC_LIBS=OFF',
+                      'CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON']
+                     if platform=='MAC-X64' else [])
           if platform=='WIN-X64':
               for variant in ('ordinary','empty'):
                   cpu+=['--case-cmake-option',variant+':CMAKE_TOOLCHAIN_FILE='+str(Path('build-r1/conan',variant,'conan_toolchain.cmake').resolve())]
-          for option in sdk+(['CMAKE_PREFIX_PATH='+mac_prefix] if mac_prefix else [])+mac_ignore:
+          for option in sdk+(['CMAKE_PREFIX_PATH='+mac_prefix] if mac_prefix else [])+mac_ignore+mac_boost:
               cpu+=['--cmake-option',option]
           qt_cmake=qt/('lib/'+os.environ.get('R1_TRIPLET','')+'/cmake/Qt6' if platform.startswith('LINUX-') else 'lib/cmake/Qt6')
           search_prefix=str(qt)+(';'+mac_prefix if mac_prefix else '')
           options=sdk+['CMAKE_PREFIX_PATH='+search_prefix,'Qt6_DIR='+str(qt_cmake),
-              'Python_EXECUTABLE='+sys.executable]+mac_ignore
+              'Python_EXECUTABLE='+sys.executable]+mac_ignore+mac_boost
           if os.environ['R1_TESTS']=='OFF':
               command=base+['--production-builds','--library-group',os.environ.get('R1_LIBRARY_GROUP','all'),
                   '--platform',platform,'--report-dir',str(Path('build-r1/production').resolve()),'--timeout','300']

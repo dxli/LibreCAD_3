@@ -6,12 +6,15 @@
 
 namespace lc { namespace rhi {
 enum class Api { Vulkan, Metal };
+struct NativeDeviceAttestation {
+    int backendType = -1;
+    std::string registryId, registryClass;
+};
 struct DeviceInfo {
     Api api;
     std::string name, deviceClass, qtVersion, shaderHash;
     int textureSizeMin = 0, textureSizeMax = 0, textureLimit = 0;
-    int qrhiDeviceType = -1;
-    std::string metalRegistryId, metalRegistryClass;
+    NativeDeviceAttestation native;
 };
 class TextureSizeLimitError : public std::invalid_argument {
 public:

@@ -2308,20 +2308,30 @@ class MacSourceDependenciesTests(unittest.TestCase):
     def test_intel_uses_pinned_binary_only_macports_dependencies(self):
         self.assertRegex(macos_deps.MACPORTS_SHA256,r'^[0-9a-f]{64}$')
         self.assertRegex(macos_deps.MACPORTS_SIGNER_FINGERPRINT,r'^[0-9a-f]{64}$')
-        self.assertEqual(['boost','eigen3','rapidjson','lua54','glew','glm','freetype'],
+        self.assertEqual(['eigen3','rapidjson','lua54','glew','glm','freetype'],
                          macos_deps.macports_ports('libraries',False))
-        self.assertEqual(['boost','eigen3','rapidjson','lua54','glew','glm','freetype','glfw','gtest'],
+        self.assertEqual(['eigen3','rapidjson','lua54','glew','glm','freetype','glfw','gtest'],
                          macos_deps.macports_ports('both',True))
         command=macos_deps.macports_install_command('both',True)
         self.assertIn('-b',command)
         self.assertEqual('install',command[command.index('-b')+1])
         install=command.index('install')
-        self.assertEqual(['boost','-python313'],command[install+1:install+3])
+        self.assertNotIn('boost',command[install+1:])
         self.assertFalse(any('brew' in arg for arg in command))
+        provider=json.loads(macos_deps.BOOST_PROVIDER_PATH.read_text())
+        self.assertEqual(('boost/1.91.0','857a04e51881582791677311c881b00d',
+                          '9ff6e47600012c6839e7da09a40fa22e4aa6713c',
+                          '79b4107cc813c5315a47579983d4b1d8'),
+                         (provider['reference'],provider['recipe_revision'],provider['package_id'],provider['package_revision']))
+        self.assertEqual('True',provider['options']['shared'])
+        self.assertEqual('True',provider['options']['without_python'])
+        self.assertEqual('2.33.0',macos_deps.CONAN_VERSION)
         helper=(inventory.REPO_ROOT/'scripts/restore_renderer_macos_source_deps.py').read_text()
         self.assertIn('--force-bottle',helper)
         self.assertIn("'-N', 'sync'",helper)
         self.assertNotIn('selfupdate',helper)
+        self.assertIn("'download', reference",helper)
+        self.assertIn('Apple Clang 17',helper)
         self.assertIn('PKG_CONFIG_LIBDIR=/opt/local/lib/pkgconfig:/opt/local/share/pkgconfig',helper)
 
     def test_both_mac_source_workflows_use_the_shared_provider_setup(self):
@@ -2331,6 +2341,8 @@ class MacSourceDependenciesTests(unittest.TestCase):
             self.assertIn('scripts/restore_renderer_macos_source_deps.py',workflow)
             self.assertNotIn('R1_BREW_PREFIX',workflow)
             self.assertNotIn("brew install",workflow)
+            self.assertIn('Boost_NO_SYSTEM_PATHS=ON',workflow)
+            self.assertIn('CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON',workflow)
 
 
 class SourceWorkflowTests(unittest.TestCase):
@@ -2610,7 +2622,7 @@ class SourceWorkflowTests(unittest.TestCase):
         code=self.text.split('- name: Run selected library or CLI source contracts',1)[1]
         code=textwrap.dedent(code.split('run: |\n',1)[1].split('\n        env:',1)[0])
         for platform in ('LINUX-X64','LINUX-ARM64','MAC-X64','MAC-ARM64','WIN-X64'):
-            env=dict(R1_SCOPE='libraries',R1_PLATFORM=platform,R1_TESTS='ON',R1_LIBRARY_PROFILE='all',QT_ROOT_DIR='/provider',R1_MAC_PREFIX='/mac-prefix',R1_LUA_INCLUDE='/lua/include',R1_LUA_LIBRARY='/lua/lib',
+            env=dict(R1_SCOPE='libraries',R1_PLATFORM=platform,R1_TESTS='ON',R1_LIBRARY_PROFILE='all',QT_ROOT_DIR='/provider',R1_MAC_PREFIX='/mac-prefix',R1_BOOST_ROOT='/conan-boost',R1_LUA_INCLUDE='/lua/include',R1_LUA_LIBRARY='/lua/lib',
                      R1_VULKAN_ROOT='/vulkan',R1_TRIPLET='aarch64-linux-gnu' if platform=='LINUX-ARM64' else 'x86_64-linux-gnu',
                      VK_DRIVER_FILES='/vulkan/vk_swiftshader_icd.json',PATH=os.environ.get('PATH',''))
             with self.subTest(platform=platform),patch.dict(os.environ,env),patch.object(subprocess,'run') as run:
@@ -2646,7 +2658,7 @@ class SourceWorkflowTests(unittest.TestCase):
         code=textwrap.dedent(code.split('run: |\n',1)[1].split('\n      - name:',1)[0])
         for profile in ('cpu-python','legacy-python','dual-python','rhi-python'):
             env=dict(R1_LIBRARY_PROFILE=profile,QT_ROOT_DIR='/provider',R1_MAC_PREFIX='/macports',R1_LUA_INCLUDE='/lua/include',
-                R1_LUA_LIBRARY='/lua/lib',PATH=os.environ.get('PATH',''))
+                R1_LUA_LIBRARY='/lua/lib',R1_BOOST_ROOT='/conan-boost',PATH=os.environ.get('PATH',''))
             with self.subTest(profile=profile),patch.dict(os.environ,env),patch.object(subprocess,'run') as run:
                 exec(compile(code,'split Intel Python source profile','exec'),{})
                 commands=[call.args[0] for call in run.call_args_list]
@@ -2658,18 +2670,20 @@ class SourceWorkflowTests(unittest.TestCase):
                 self.assertEqual('python',command[command.index('--library-group')+1])
                 self.assertEqual('300',command[command.index('--timeout')+1])
                 self.assertIn('CMAKE_IGNORE_PREFIX_PATH=/usr/local',command)
+                self.assertIn('Boost_ROOT=/conan-boost',command)
 
     def test_intel_python_cohort_runs_rhi_source_once_and_keeps_library_tests_separate(self):
         code=self.intel_text.split('- name: Run selected Intel source profile',1)[1]
         code=textwrap.dedent(code.split('run: |\n',1)[1].split('\n      - name:',1)[0])
         env=dict(R1_LIBRARY_PROFILE='source-rhi',QT_ROOT_DIR='/provider',R1_MAC_PREFIX='/opt/local',R1_LUA_INCLUDE='/lua/include',
-            R1_LUA_LIBRARY='/lua/lib',PATH=os.environ.get('PATH',''))
+            R1_LUA_LIBRARY='/lua/lib',R1_BOOST_ROOT='/conan-boost',PATH=os.environ.get('PATH',''))
         with patch.dict(os.environ,env),patch.object(subprocess,'run') as run:
             exec(compile(code,'Intel RHI source profile','exec'),{})
             commands=[call.args[0] for call in run.call_args_list]
         self.assertEqual(2,len(commands));self.assertIn('--build-contracts',commands[0])
         self.assertIn('CMAKE_PREFIX_PATH=/opt/local',commands[0])
         self.assertIn('CMAKE_IGNORE_PREFIX_PATH=/usr/local',commands[0])
+        self.assertIn('Boost_ROOT=/conan-boost',commands[0])
         rhi=commands[1];self.assertIn('--rhi-contracts',rhi);self.assertIn('--build-source',rhi)
         self.assertNotIn('--library-matrix',rhi);self.assertNotIn('--library-profile',rhi)
 
@@ -2677,7 +2691,7 @@ class SourceWorkflowTests(unittest.TestCase):
         code=self.text.split('- name: Run selected library or CLI source contracts',1)[1]
         code=textwrap.dedent(code.split('run: |\n',1)[1].split('\n        env:',1)[0])
         for platform in inventory.CASE_PLATFORMS:
-            env=dict(R1_SCOPE='libraries',R1_PLATFORM=platform,R1_TESTS='OFF',QT_ROOT_DIR='/provider',R1_MAC_PREFIX='/mac-prefix',R1_LUA_INCLUDE='/lua/include',R1_LUA_LIBRARY='/lua/lib',
+            env=dict(R1_SCOPE='libraries',R1_PLATFORM=platform,R1_TESTS='OFF',QT_ROOT_DIR='/provider',R1_MAC_PREFIX='/mac-prefix',R1_BOOST_ROOT='/conan-boost',R1_LUA_INCLUDE='/lua/include',R1_LUA_LIBRARY='/lua/lib',
                      R1_TRIPLET='aarch64-linux-gnu' if platform=='LINUX-ARM64' else 'x86_64-linux-gnu')
             with self.subTest(platform=platform),patch.dict(os.environ,env),patch.object(subprocess,'run') as run:
                 with self.assertRaises(SystemExit) as stopped:exec(compile(code,'tests-OFF shared native step','exec'),{})
@@ -2688,6 +2702,7 @@ class SourceWorkflowTests(unittest.TestCase):
                 self.assertEqual(platform,command[command.index('--platform')+1])
                 self.assertEqual('Ninja',command[command.index('--generator')+1])
                 self.assertEqual('300',command[command.index('--timeout')+1])
+                if platform=='MAC-X64':self.assertIn('Boost_ROOT=/conan-boost',command)
                 if platform=='WIN-X64':
                     overrides=[command[i+1] for i,v in enumerate(command) if v=='--case-cmake-option']
                     self.assertEqual(8,len(overrides))
@@ -2722,7 +2737,8 @@ class SourceWorkflowTests(unittest.TestCase):
             for tests in ('ON','OFF'):
                 profile='dual-python' if tests=='ON' else 'legacy'
                 env=dict(R1_SCOPE='cli',R1_PLATFORM=platform,R1_TESTS=tests,R1_LUA_INCLUDE='/lua/include',
-                         R1_LUA_LIBRARY='/lua/lib',R1_MAC_PREFIX='/brew',R1_HOST_PROFILE=profile,QT_ROOT_DIR='/qt',PATH=os.environ.get('PATH',''))
+                         R1_LUA_LIBRARY='/lua/lib',R1_MAC_PREFIX='/brew',R1_BOOST_ROOT='/conan-boost',
+                         R1_HOST_PROFILE=profile,QT_ROOT_DIR='/qt',PATH=os.environ.get('PATH',''))
                 with self.subTest(platform=platform,tests=tests),patch.dict(os.environ,env,clear=True),patch.object(subprocess,'run') as run:
                     with self.assertRaises(SystemExit) as ended:exec(compile(code,'CLI source scope','exec'),{})
                     self.assertEqual(0,ended.exception.code);self.assertEqual(1,run.call_count)
@@ -2781,7 +2797,8 @@ class SourceWorkflowTests(unittest.TestCase):
             for tests in ('ON','OFF'):
                 env=dict(R1_SCOPE=scope,R1_PLATFORM=platform,R1_TESTS=tests,
                     R1_HOST_PROFILE='dual-python' if tests=='ON' else 'legacy',QT_ROOT_DIR='/qt',
-                    R1_MAC_PREFIX='/brew',R1_LUA_INCLUDE='/lua/include',R1_LUA_LIBRARY='/lua/lib')
+                    R1_MAC_PREFIX='/brew',R1_BOOST_ROOT='/conan-boost',
+                    R1_LUA_INCLUDE='/lua/include',R1_LUA_LIBRARY='/lua/lib')
                 with self.subTest(platform=platform,scope=scope,tests=tests),patch.dict(os.environ,env), \
                         patch.object(subprocess,'run') as run:
                     with self.assertRaises(SystemExit) as stopped:exec(compile(code,'source persistence CLI step','exec'),{})

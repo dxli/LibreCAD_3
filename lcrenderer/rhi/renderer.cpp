@@ -105,7 +105,8 @@ struct OffscreenRenderer::Impl {
         const auto kind = detail::deviceClass(native.deviceType, metalPlatform, identity);
         info = {api, QString::fromUtf8(native.deviceName).toStdString(), kind, qVersion(),
                 executor.shaderIdentity().toStdString(), minimum, maximum, std::min(policyLimit, maximum),
-                int(native.deviceType), identity.registryId ? std::to_string(identity.registryId) : "", identity.registryClass};
+                {int(native.deviceType), identity.registryId ? std::to_string(identity.registryId) : "",
+                 identity.registryClass}};
     }
     void checkOwner() const {
         if (std::this_thread::get_id() != owner) throw std::logic_error("RHI access requires its owner thread");

@@ -75,8 +75,12 @@ jobs:
           sdk=['LUA_INCLUDE_DIR='+os.environ['R1_LUA_INCLUDE'], 'LUA_LIBRARY='+os.environ['R1_LUA_LIBRARY']]
           mac_prefix=os.environ['R1_MAC_PREFIX']
           mac_ignore=['CMAKE_IGNORE_PREFIX_PATH=/usr/local']
+          boost_root=os.environ['R1_BOOST_ROOT']
+          mac_boost=['Boost_ROOT='+boost_root,'BOOST_ROOT='+boost_root,'Boost_NO_BOOST_CMAKE=ON',
+                      'Boost_NO_SYSTEM_PATHS=ON','Boost_USE_STATIC_LIBS=OFF',
+                      'CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON']
           options=sdk+['CMAKE_PREFIX_PATH='+str(qt)+';'+mac_prefix,'Qt6_DIR='+str(qt/'lib/cmake/Qt6'),
-                       'Python_EXECUTABLE='+sys.executable]+mac_ignore
+                       'Python_EXECUTABLE='+sys.executable]+mac_ignore+mac_boost
           if profile!='source-rhi':
               command=base+['--library-tests','--platform','MAC-X64','--library-group','python',
                   '--library-profile',profile,'--report-dir',str(Path('build-r1/libraries').resolve()),'--timeout','300']
@@ -85,7 +89,7 @@ jobs:
           else:
               cpu=base+['--build-contracts','--configuration','cpu-source/MAC-X64/cpu/cpu/none/none',
                   '--report-dir',str(Path('build-r1/cpu').resolve()),'--timeout','300']
-              for option in sdk+['CMAKE_PREFIX_PATH='+mac_prefix]+mac_ignore:cpu+=['--cmake-option',option]
+              for option in sdk+['CMAKE_PREFIX_PATH='+mac_prefix]+mac_ignore+mac_boost:cpu+=['--cmake-option',option]
               subprocess.run(cpu,check=True)
               command=base+['--rhi-contracts','--build-source','--configuration',
                   'r1-source-virtual-metal/MAC-X64/rhi-offscreen/offscreen/cocoa/virtual',

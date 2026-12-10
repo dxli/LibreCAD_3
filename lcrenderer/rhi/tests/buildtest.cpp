@@ -211,15 +211,15 @@ protected:
         ASSERT_EQ(expectedDevice, info.deviceClass) << "Metal/Vulkan adapter: " << info.name;
         ASSERT_FALSE(info.name.empty());
 #ifdef Q_OS_MACOS
-        ASSERT_FALSE(info.metalRegistryId.empty());
-        ASSERT_FALSE(info.metalRegistryClass.empty());
+        ASSERT_FALSE(info.native.registryId.empty());
+        ASSERT_FALSE(info.native.registryClass.empty());
 #endif
         ASSERT_EQ(64u, info.shaderHash.size());
         RecordProperty("rhi_api", apiName); RecordProperty("rhi_device", info.name);
         RecordProperty("rhi_device_class", info.deviceClass); RecordProperty("rhi_qt", info.qtVersion);
-        RecordProperty("rhi_qrhi_device_type", info.qrhiDeviceType);
-        RecordProperty("rhi_metal_registry_id", info.metalRegistryId);
-        RecordProperty("rhi_metal_registry_class", info.metalRegistryClass);
+        RecordProperty("rhi_qrhi_device_type", info.native.backendType);
+        RecordProperty("rhi_metal_registry_id", info.native.registryId);
+        RecordProperty("rhi_metal_registry_class", info.native.registryClass);
         RecordProperty("rhi_shader_sha256", info.shaderHash);
         RecordProperty("rhi_fixture_sha256", LC_RENDERER_CONTRACT_SHA256);
         RecordProperty("rhi_texture_limit", info.textureLimit);

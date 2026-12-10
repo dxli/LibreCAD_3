@@ -6,8 +6,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform as host_platform
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import urllib.request
 
@@ -17,10 +20,12 @@ MACPORTS_URL = ('https://distfiles.macports.org/MacPorts/'
 MACPORTS_SHA256 = '87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63'
 MACPORTS_SIGNER_FINGERPRINT = '9c251361dbc9075ee86f1677e5116cedc8ff3601825dd88a612080bb1673c0ab'
 MACPORTS_PREFIX = Path('/opt/local')
+BOOST_PROVIDER_PATH = Path(__file__).parent / 'providers/boost-conancenter-macos-x64.json'
+CONAN_VERSION = '2.33.0'
 
 
 def macports_ports(scope, tests):
-    ports = ['boost', 'eigen3', 'rapidjson', 'lua54', 'glew', 'glm', 'freetype']
+    ports = ['eigen3', 'rapidjson', 'lua54', 'glew', 'glm', 'freetype']
     if scope in ('cli', 'cli-persistence', 'both'):
         ports.append('glfw')
     if tests:
@@ -29,12 +34,49 @@ def macports_ports(scope, tests):
 
 
 def macports_install_command(scope, tests):
-    ports = macports_ports(scope, tests)
-    # Boost's default Python variant pulls python313 and OpenSSL. LibreCAD
-    # uses pybind11, so keep the binary-only MacPorts graph lean and current.
-    ports = [ports[0], '-python313', *ports[1:]]
     return ['/usr/bin/sudo', '-n', str(MACPORTS_PREFIX / 'bin/port'),
-            '-N', '-b', 'install', *ports]
+            '-N', '-b', 'install', *macports_ports(scope, tests)]
+
+
+def _restore_conan_boost(output_dir):
+    provider = json.loads(BOOST_PROVIDER_PATH.read_text(encoding='utf-8'))
+    if host_platform.machine() != 'x86_64':
+        raise RuntimeError('Pinned Conan Boost binary requires an Intel Mac runner')
+    compiler = _run(['clang++', '--version'], capture_output=True, text=True).stdout
+    if not re.search(r'Apple clang version 17(?:\.|\s)', compiler):
+        raise RuntimeError('Pinned Conan Boost binary requires Apple Clang 17')
+
+    conan_home = Path(tempfile.mkdtemp(prefix='renderer-r1-conan-',
+                                       dir=os.environ.get('RUNNER_TEMP')))
+    env = dict(os.environ, CONAN_HOME=str(conan_home))
+    _run([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check',
+          '--only-binary=:all:', 'conan==' + CONAN_VERSION], timeout=300)
+    conan = Path(sys.executable).with_name('conan')
+    if not conan.is_file():
+        raise RuntimeError('Pinned Conan executable was not installed')
+    reference = '{reference}#{recipe_revision}:{package_id}#{package_revision}'.format(**provider)
+    _run([str(conan), 'download', reference, '--remote', provider['remote']], env=env, timeout=300)
+    package = Path(_run([str(conan), 'cache', 'path', reference], env=env,
+                        capture_output=True, text=True).stdout.strip())
+    if package.is_symlink() or not package.is_dir() or not (package / 'include/boost/version.hpp').is_file():
+        raise RuntimeError('Pinned Conan Boost package is incomplete')
+    config = (package / 'conaninfo.txt').read_text(encoding='utf-8')
+    for value in (*provider['settings'].values(), *provider['options'].values()):
+        if value not in config:
+            raise RuntimeError('Conan Boost package settings/options differ from the pin')
+    version = (package / 'include/boost/version.hpp').read_text(encoding='utf-8')
+    if not re.search(r'#define BOOST_VERSION\s+' + str(provider['boost_version']) + r'\b', version):
+        raise RuntimeError('Conan Boost header version differs from the pin')
+    libraries = [package / 'lib' / ('libboost_' + name + '.dylib')
+                 for name in provider['components']]
+    if any(not library.is_file() for library in libraries):
+        raise RuntimeError('Pinned Conan Boost component libraries are incomplete')
+    (output_dir / 'boost-provider.json').write_text(json.dumps({
+        'provider': provider,
+        'conan_version': CONAN_VERSION,
+        'package_path': str(package),
+    }, indent=2) + '\n', encoding='utf-8')
+    return package
 
 
 def _run(command, timeout=300, **kwargs):
@@ -97,6 +139,7 @@ def restore(platform, scope, tests, output_dir, github_env):
         _install_macports()
         ports = macports_ports(scope, tests)
         _run(macports_install_command(scope, tests))
+        boost = _restore_conan_boost(output_dir)
         contents = _run([str(MACPORTS_PREFIX / 'bin/port'), 'contents', 'lua54'],
                         capture_output=True, text=True).stdout
         lua_include, lua_library = _lua_paths(contents)
@@ -126,6 +169,7 @@ def restore(platform, scope, tests, output_dir, github_env):
     with github_env.open('a', encoding='utf-8') as env:
         env.write(f'R1_LUA_INCLUDE={lua_include}\nR1_LUA_LIBRARY={lua_library}\nR1_MAC_PREFIX={prefix}\n')
         if platform == 'MAC-X64':
+            env.write(f'R1_BOOST_ROOT={boost}\n')
             env.write('PKG_CONFIG_LIBDIR=/opt/local/lib/pkgconfig:/opt/local/share/pkgconfig\n')
     if platform == 'MAC-X64':
         with Path(os.environ['GITHUB_PATH']).open('a', encoding='utf-8') as path:
