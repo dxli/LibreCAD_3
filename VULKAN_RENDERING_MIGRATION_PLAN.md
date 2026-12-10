@@ -71,6 +71,13 @@ this candidate is pending. ARM64 virtual Metal remains source-CI evidence only.
 This does not enable AA gradient or hatch fills, expand stroke AA, prove
 widget/application behavior, or close a rendering phase gate.
 
+The initial hosted run `48467569067` exposed a missing entry for the new public
+header in the independent CPU-header manifest; the Linux x64 Cairo source check
+failed before compilation. The runner manifest and source regression now
+require `coverageboundary.h` and its implementation to be listed, and all five
+focused CPU-header/module tests pass. The superseded run was canceled. A fresh
+exact-head cohort remains pending; no build assertion or timeout was relaxed.
+
 Legacy remains the default; R0, D1–D6, hardware, widget, cache, later-stage,
 packaging and release acceptance gates remain open. Upstream reconciliation
 stays separate.

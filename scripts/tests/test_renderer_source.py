@@ -267,6 +267,7 @@ class SourceBuildTests(unittest.TestCase):
             'pathantialias.h':('PreparedAnalyticLine','prepareAnalyticLine'),
             'pathcoverage.h':('CoverageLimits','maxInputTriangles','maxOutputElements','maxWorkUnits',
                               'CoverageEdge','CoverageLoop','PreparedCoverageBoundary','prepareCoverageBoundary'),
+            'coverageboundary.h':('CoverageBoundary','CoverageBoundaryRange','validCoverageBoundary'),
             'pathfill.h':('FillRule','prepareFill'),
             'pathgradient.h':('GradientStop','LinearGradient','PreparedGradientFill','prepareLinearGradient','sampleGradient','prepareGradientFill','prepareGradientMesh'),
             'pathhatch.h':('HatchFamily','prepareHatch'),
@@ -281,7 +282,7 @@ class SourceBuildTests(unittest.TestCase):
             self.assertIn('painters/'+header,runner.CPU_PUBLIC_HEADERS)
             self.assertIn('painters/'+header,cmake)
             for name in api:self.assertIn(name,source)
-        for source in ('pathrecorder_curves.cpp','pathhatch.cpp','hatchtiler.cpp','cadentitypath.cpp',
+        for source in ('coverageboundary.cpp','pathrecorder_curves.cpp','pathhatch.cpp','hatchtiler.cpp','cadentitypath.cpp',
                        'hatchrecorder.cpp','regiongeometry.cpp','regiongradient.cpp'):
             self.assertIn('painters/'+source,cmake)
         unit_cmake=(root/'unittest/CMakeLists.txt').read_text()

@@ -733,7 +733,8 @@ def source_private_pch_graph(targets,tests=True):
     return private
 
 
-CPU_PUBLIC_HEADERS=('painters/lcpainter.h','painters/createpainter.h','painters/renderlimits.h','painters/renderframe.h',
+CPU_PUBLIC_HEADERS=('painters/lcpainter.h','painters/createpainter.h','painters/renderlimits.h',
+    'painters/coverageboundary.h','painters/renderframe.h',
     'painters/pathtransform.h','painters/pathcommand.h','painters/pathrecordinglimits.h','painters/pathrecorder.h','painters/pathgeometry.h',
     'painters/pathpoint.h','painters/pathgradient.h',
     'painters/pathcoverage.h',
