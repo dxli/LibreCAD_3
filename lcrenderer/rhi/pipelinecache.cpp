@@ -33,7 +33,7 @@ bool needsStencilClear(const Frame& frame) {
 }
 
 static_assert(sizeof(Vertex) == 6 * sizeof(float), "RHI vertex layout must be packed floats");
-static_assert(sizeof(CoverageBoundary) == 17 * sizeof(float), "RHI coverage-boundary layout must be packed");
+static_assert(sizeof(CoverageBoundary) == 25 * sizeof(float), "RHI coverage-boundary layout must be packed");
 
 PipelineCache::PipelineCache()
     : vertex_(resourceShader(":/librecad/rhi/triangles.vert.qsb", QShader::VertexStage)),
@@ -84,7 +84,9 @@ std::unique_ptr<QRhiGraphicsPipeline> PipelineCache::create(
             {0, 4, QRhiVertexInputAttribute::Float2, offsetof(CoverageBoundary, n1x)},
             {0, 5, QRhiVertexInputAttribute::Float2, offsetof(CoverageBoundary, t0x)},
             {0, 6, QRhiVertexInputAttribute::Float2, offsetof(CoverageBoundary, t1x)},
-            {0, 7, QRhiVertexInputAttribute::Float4, offsetof(CoverageBoundary, r)}});
+            {0, 7, QRhiVertexInputAttribute::Float4, offsetof(CoverageBoundary, r)},
+            {0, 8, QRhiVertexInputAttribute::Float4, offsetof(CoverageBoundary, drdx)},
+            {0, 9, QRhiVertexInputAttribute::Float4, offsetof(CoverageBoundary, drdy)}});
     else
         layout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, 0},
                               {0, 1, QRhiVertexInputAttribute::Float4, 2 * sizeof(float)}});

@@ -1774,6 +1774,26 @@ TEST(CpuPreparedFrameTest, AntialiasedFillOwnsOneTypedBoundaryRange) {
     EXPECT_EQ(CoverageBoundaryKind::Edge,frame.coverageBoundaries[range.first+4].kind);
     EXPECT_EQ(Coverage::Union,frame.draws[0].coverage);
     EXPECT_NO_THROW(validateFrame(frame));
+
+    LinearGradient gradient;gradient.start={0,0};gradient.end={16,0};
+    gradient.stops={{0,{{1,0,0,0}}},{1,{{0,0,1,1}}}};
+    const auto prepared=prepareGradientFill(recorder.commands()[0],gradient);
+    PreparedFrameBuilder gradientBuilder(16,16,{{0,0,0,0}});gradientBuilder.append(prepared);
+    const auto gradientFrame=std::move(gradientBuilder).finish();
+    ASSERT_EQ(1u,gradientFrame.draws.size());
+    EXPECT_EQ(Coverage::PartitionedUnion,gradientFrame.draws[0].coverage);
+    EXPECT_EQ(ColorEncoding::Straight,gradientFrame.draws[0].colorEncoding);
+    ASSERT_TRUE(gradientFrame.draws[0].hasBoundaryCoverage());
+    const auto& edge=gradientFrame.coverageBoundaries[gradientFrame.draws[0].boundary.first+4];
+    EXPECT_NEAR(.875f,edge.r,1e-6f);EXPECT_NEAR(.125f,edge.b,1e-6f);EXPECT_NEAR(.125f,edge.a,1e-6f);
+    EXPECT_NEAR(-1.f/16,edge.drdx,1e-6f);EXPECT_NEAR(1.f/16,edge.dbdx,1e-6f);
+    EXPECT_FLOAT_EQ(0,edge.drdy);EXPECT_NO_THROW(validateFrame(gradientFrame));
+
+    gradient.stops={{0,{{1,0,0,1}}},{.5,{{0,1,0,1}}},{1,{{0,0,1,1}}}};
+    const GradientSampler sampler(gradient);
+    const auto left=sampler.sample({8,4},{-1,0}),right=sampler.sample({8,4},{1,0});
+    EXPECT_DOUBLE_EQ(0,left.rgba[0]);EXPECT_DOUBLE_EQ(1,left.rgba[1]);
+    EXPECT_NEAR(-.125,left.dx[0],1e-14);EXPECT_DOUBLE_EQ(0,right.dx[0]);
 }
 
 TEST(CpuAntialiasTest, IsolatedAnalyticLinePathProducesOneBoundedFrameRange) {
@@ -1873,6 +1893,15 @@ TEST(CpuPreparedFrameTest, FailedPackingAndInvalidPaintLeaveEarlierCommandsIntac
     ASSERT_EQ(3u,frame.draws.size());EXPECT_EQ(9*good.triangles.size(),frame.vertices.size());
     EXPECT_EQ(frame.draws[0].count,frame.draws[1].first);EXPECT_EQ(Coverage::PartitionedUnion,frame.draws[2].coverage);
     EXPECT_EQ(ColorEncoding::Straight,frame.draws[2].colorEncoding);EXPECT_NO_THROW(validateFrame(frame));
+
+    PathRecorder stepped;stepped.rectangle({1,1},8,8);stepped.fill();
+    PreparedGradientFill badGradient;badGradient.fill=prepareFill(stepped.commands()[0]);
+    badGradient.gradient.start={0,0};badGradient.gradient.end={16,0};
+    badGradient.gradient.stops={{0,{{1,0,0,1}}},{.5,{{0,1,0,1}}},
+                                {.5,{{0,0,1,1}}},{1,{{1,1,1,1}}}};
+    PreparedFrameBuilder unchanged(16,16,{{0,0,0,0}});
+    EXPECT_EQ("unsupported-gradient-antialias",diagnostic([&]{unchanged.append(badGradient);}));
+    EXPECT_TRUE(std::move(unchanged).finish().draws.empty());
 }
 
 TEST(CpuPreparedFrameTest, SharedPositionBudgetAndSuspendedFramesFailClosed) {

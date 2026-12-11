@@ -7,6 +7,8 @@ layout(location = 4) in vec2 inN1;
 layout(location = 5) in vec2 inT0;
 layout(location = 6) in vec2 inT1;
 layout(location = 7) in vec4 inColor;
+layout(location = 8) in vec4 inColorDx;
+layout(location = 9) in vec4 inColorDy;
 layout(location = 0) out vec4 vColor;
 layout(location = 1) out vec2 vA;
 layout(location = 2) out vec2 vB;
@@ -15,6 +17,8 @@ layout(location = 4) out vec2 vN1;
 layout(location = 5) out vec2 vT0;
 layout(location = 6) out vec2 vT1;
 layout(location = 7) flat out uint vKind;
+layout(location = 8) out vec4 vColorDx;
+layout(location = 9) out vec4 vColorDy;
 layout(binding = 0) uniform buf { mat4 mvp; } ubuf;
 void main()
 {
@@ -34,4 +38,5 @@ void main()
     gl_Position = ubuf.mvp * vec4(p, 0.0, 1.0);
     vColor = inColor; vA = inA; vB = inB;
     vN0 = inN0; vN1 = inN1; vT0 = inT0; vT1 = inT1; vKind = inKind;
+    vColorDx = inColorDx; vColorDy = inColorDy;
 }

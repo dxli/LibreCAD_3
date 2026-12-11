@@ -42,6 +42,29 @@ all60 source tuples (12 per architecture). This is latest-per-tuple proof across
 attempts1/2:59 initial successes plus one unchanged-budget Intel CLI retry, not
 sixty fresh second-attempt executions or pristine first-attempt success.
 
+### PR #453 modular R2.4 gradient-boundary update — 2026-12-11
+
+The provisional fill-boundary path now supports antialiased linear gradients
+when a boundary edge stays within one gradient segment. `GradientSampler` owns
+validated ordered stops and returns straight RGBA plus physical-pixel
+derivatives; `sampleGradient` shares that interpolation without copying sorted
+stops. Frame packing consumes a color-field callback, keeping gradient math
+separate from boundary topology and RHI layout. The edge shader evaluates that
+field at the covered pixel location and premultiplies once; corner fringe uses
+the gradient at its nearest boundary vertex. Exact-stop sampling selects the
+inward segment. Stop-crossing edges and unequal duplicate-stop gradients fail
+before frame publication.
+
+Regression coverage checks inward selection at exact stops, derivative packing,
+atomic rejection, and edge/corner rendered pixels. On macOS ARM64, the RHI and
+unit targets build, all452 C++ tests pass, the focused CPU gradient/frame tests
+pass6/6, the isolated runner integrity test passes1/1, the full script suite
+passes922 tests with12 expected macOS skips, the inventory validates65 cases /
+256 variants, and `git diff --check` passes. This host has no usable Metal or
+Vulkan device, so it does not provide a GPU pixel result. Exact-head five-
+platform source CI is pending. Hard-stop AA, hatch AA, wider stroke AA and R2.4
+completion remain open; legacy stays default and no acceptance gate moves.
+
 ### PR #453 modular R2.4 fill-boundary update — 2026-12-09
 
 Provisional antialiasing now covers solid `PreparedFill` geometry. The

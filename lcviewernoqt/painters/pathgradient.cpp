@@ -38,17 +38,6 @@ void sortStops(LinearGradient& gradient) {
         for (std::size_t j = i; j > 0 && gradient.stops[j].offset < gradient.stops[j-1].offset; --j)
             std::swap(gradient.stops[j], gradient.stops[j-1]);
 }
-std::array<double,4> sampleStops(const LinearGradient& gradient, Point point) {
-    const auto axis = sub(gradient.end, gradient.start), p = sub(point, gradient.start);
-    const double t = dot(p, axis) / dot(axis, axis);check(std::isfinite(t), "precision-limit");
-    const auto right = std::upper_bound(gradient.stops.begin(), gradient.stops.end(), t,
-        [](double value, const GradientStop& stop) { return value < stop.offset; });
-    if (right == gradient.stops.begin()) return right->rgba;
-    if (right == gradient.stops.end()) return gradient.stops.back().rgba;
-    const auto& a = *(right-1);const auto& b = *right;const double f = (t-a.offset)/(b.offset-a.offset);
-    std::array<double,4> color;for (unsigned i = 0; i < 4; ++i) color[i] = a.rgba[i]*(1-f)+b.rgba[i]*f;
-    return color;
-}
 struct Segment {
     double low, high;
     std::array<double,4> start, end;
@@ -64,6 +53,45 @@ std::array<double,4> colorAt(const Segment& segment, double t) {
     }
     return color;
 }
+
+GradientFieldSample sampleField(const LinearGradient& gradient, Point axis, double denominator,
+                                Point point, Point interiorDirection) {
+    valid(point);
+    check(std::isfinite(interiorDirection.x) && std::isfinite(interiorDirection.y), "invalid-gradient-direction");
+    const auto offset = sub(point, gradient.start);
+    const double t = dot(offset, axis) / denominator;
+    check(std::isfinite(t), "precision-limit");
+
+    auto right = std::upper_bound(gradient.stops.begin(), gradient.stops.end(), t,
+        [](double value, const GradientStop& stop) { return value < stop.offset; });
+    if (right != gradient.stops.begin() && (right - 1)->offset == t && dot(axis, interiorDirection) < 0)
+        right = std::lower_bound(gradient.stops.begin(), gradient.stops.end(), t,
+            [](const GradientStop& stop, double value) { return stop.offset < value; });
+
+    GradientFieldSample result;
+    if (right == gradient.stops.begin()) {
+        result.rgba = right->rgba;
+        return result;
+    }
+    if (right == gradient.stops.end()) {
+        result.rgba = gradient.stops.back().rgba;
+        return result;
+    }
+
+    const auto& a = *(right - 1);
+    const auto& b = *right;
+    const double span = b.offset - a.offset;
+    check(span > 0 && std::isfinite(span), "invalid-gradient-stop");
+    const double fraction = std::clamp((t - a.offset) / span, 0., 1.);
+    for (std::size_t i = 0; i < result.rgba.size(); ++i) {
+        const double slope = (b.rgba[i] - a.rgba[i]) / span;
+        result.rgba[i] = a.rgba[i] * (1 - fraction) + b.rgba[i] * fraction;
+        result.dx[i] = slope * axis.x / denominator;
+        result.dy[i] = slope * axis.y / denominator;
+        check(std::isfinite(result.dx[i]) && std::isfinite(result.dy[i]), "precision-limit");
+    }
+    return result;
+}
 }
 
 LinearGradient prepareLinearGradient(const LinearGradient& gradient, std::size_t stopLimit) {
@@ -72,13 +100,28 @@ LinearGradient prepareLinearGradient(const LinearGradient& gradient, std::size_t
     return prepared;
 }
 
-std::array<double,4> sampleGradient(const LinearGradient& prepared, Point point) {
-    // Validate mutable snapshots; sorted input needs no copy, unsorted input one.
-    const bool ordered = validateGradient(prepared, 1024);valid(point);
-    if (ordered) return sampleStops(prepared, point);
-    auto sorted = prepared;
-    sortStops(sorted);
-    return sampleStops(sorted, point);
+GradientSampler::GradientSampler(const LinearGradient& gradient, std::size_t stopLimit)
+    : gradient_(prepareLinearGradient(gradient, stopLimit)),
+      axis_(sub(gradient_.end, gradient_.start)), denominator_(dot(axis_, axis_)) {
+    check(std::isfinite(denominator_) && denominator_ > 0, "degenerate-gradient");
+}
+
+GradientFieldSample GradientSampler::sample(Point point, Point interiorDirection) const {
+    return sampleField(gradient_, axis_, denominator_, point, interiorDirection);
+}
+
+std::array<double,4> sampleGradient(const LinearGradient& gradient, Point point) {
+    const bool ordered = validateGradient(gradient, 1024);
+    LinearGradient sorted;
+    const LinearGradient* prepared = &gradient;
+    if (!ordered) {
+        sorted = prepareLinearGradient(gradient);
+        prepared = &sorted;
+    }
+    const auto axis = sub(prepared->end, prepared->start);
+    const double denominator = dot(axis, axis);
+    check(std::isfinite(denominator) && denominator > 0, "degenerate-gradient");
+    return sampleField(*prepared, axis, denominator, point, {}).rgba;
 }
 
 PreparedGradientFill prepareGradientFill(const PathCommand& command, const LinearGradient& gradient,

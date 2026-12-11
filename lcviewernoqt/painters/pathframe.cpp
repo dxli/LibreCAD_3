@@ -89,8 +89,9 @@ void appendAnalyticLine(Frame& frame, const PreparedAnalyticLine& line) {
                            ColorEncoding::Premultiplied, {}});
 }
 
+template<class Sample>
 std::vector<CoverageBoundary> packBoundary(const Frame& frame, const PreparedCoverageBoundary& boundary,
-                                           const std::array<double,4>& rgba, double positionBound) {
+                                           Sample&& sample, double positionBound) {
     check(boundary.edges.size() <= MaxFrameElements, "coverage-output-limit");
     std::size_t cornerCount = 0;
     double scale = std::max({1., double(frame.width), double(frame.height)});
@@ -116,6 +117,35 @@ std::vector<CoverageBoundary> packBoundary(const Frame& frame, const PreparedCov
         check(std::isfinite(length) && length > 0, "invalid-coverage-tangent");
         return Point{p.x / length, p.y / length};
     };
+    const auto writeColor = [](CoverageBoundary& record, const auto& field,
+                               const Vertex& packed, Point source, bool edge) {
+        const double dx = double(packed.x) - source.x, dy = double(packed.y) - source.y;
+        std::array<float,4> rgba{};
+        for (std::size_t i = 0; i < rgba.size(); ++i) {
+            const double value = field.rgba[i] + field.dx[i] * dx + field.dy[i] * dy;
+            check(std::isfinite(value) && std::isfinite(field.dx[i]) && std::isfinite(field.dy[i]) &&
+                  std::abs(field.dx[i]) <= MaxCoverageColorSlope &&
+                  std::abs(field.dy[i]) <= MaxCoverageColorSlope, "coverage-color-limit");
+            rgba[i] = float(std::clamp(value, 0., 1.));
+        }
+        record.r = rgba[0]; record.g = rgba[1]; record.b = rgba[2]; record.a = rgba[3];
+        if (edge) {
+            record.drdx = float(field.dx[0]); record.dgdx = float(field.dx[1]);
+            record.dbdx = float(field.dx[2]); record.dadx = float(field.dx[3]);
+            record.drdy = float(field.dy[0]); record.dgdy = float(field.dy[1]);
+            record.dbdy = float(field.dy[2]); record.dady = float(field.dy[3]);
+        }
+    };
+    const auto continuous = [](const auto& a, const auto& b,
+                               Point from, Point to) {
+        for (std::size_t i = 0; i < a.rgba.size(); ++i) {
+            const double expected = a.rgba[i] + a.dx[i] * (to.x - from.x) + a.dy[i] * (to.y - from.y);
+            const double tolerance = 256 * std::numeric_limits<double>::epsilon() *
+                std::max({1., std::abs(expected), std::abs(b.rgba[i])});
+            check(std::isfinite(expected) && std::abs(expected - b.rgba[i]) <= tolerance,
+                  "gradient-boundary-crosses-stop");
+        }
+    };
 
     std::vector<CoverageBoundary> result;
     result.reserve(cornerCount + boundary.edges.size());
@@ -126,29 +156,36 @@ std::vector<CoverageBoundary> packBoundary(const Frame& frame, const PreparedCov
             const auto& edge = boundary.edges[loop.firstEdge + i];
             if (!edge.hasCorner) continue;
             const auto& next = boundary.edges[loop.firstEdge + (i + 1) % loop.edgeCount];
-            const auto point = pack(frame, edge.end, rgba, packedBound, ColorEncoding::Premultiplied);
             const auto n0 = packedNormal(edge.outward), n1 = packedNormal(edge.endCorner.nextOutward);
             const auto t0 = packedNormal(unit({edge.start.x - edge.end.x, edge.start.y - edge.end.y}));
             const auto t1 = packedNormal(unit({next.end.x - next.start.x, next.end.y - next.start.y}));
+            Point inward{-edge.outward.x - edge.endCorner.nextOutward.x,
+                         -edge.outward.y - edge.endCorner.nextOutward.y};
+            if (inward.x == 0 && inward.y == 0) inward = {-edge.outward.x, -edge.outward.y};
+            const auto field = sample(edge.end, inward);
+            const auto point = pack(frame, edge.end, field.rgba, packedBound, ColorEncoding::Straight);
             CoverageBoundary record;
             record.kind = CoverageBoundaryKind::Corner;
             record.ax = record.bx = point.x; record.ay = record.by = point.y;
             record.n0x = n0[0]; record.n0y = n0[1]; record.n1x = n1[0]; record.n1y = n1[1];
             record.t0x = t0[0]; record.t0y = t0[1]; record.t1x = t1[0]; record.t1y = t1[1];
-            record.r = point.r; record.g = point.g; record.b = point.b; record.a = point.a;
+            writeColor(record, field, point, edge.end, false);
             result.push_back(record);
         }
     }
     for (const auto& edge : boundary.edges) {
-        const auto a = pack(frame, edge.start, rgba, packedBound, ColorEncoding::Premultiplied);
-        const auto b = pack(frame, edge.end, rgba, packedBound, ColorEncoding::Premultiplied);
+        const Point inward{-edge.outward.x, -edge.outward.y};
+        const auto field = sample(edge.start, inward), endField = sample(edge.end, inward);
+        continuous(field, endField, edge.start, edge.end);
+        const auto a = pack(frame, edge.start, field.rgba, packedBound, ColorEncoding::Straight);
+        const auto b = pack(frame, edge.end, endField.rgba, packedBound, ColorEncoding::Straight);
         const auto n = packedNormal(edge.outward);
         check(a.x != b.x || a.y != b.y, "precision-limit");
         CoverageBoundary record;
         record.kind = CoverageBoundaryKind::Edge;
         record.ax = a.x; record.ay = a.y; record.bx = b.x; record.by = b.y;
         record.n0x = n[0]; record.n0y = n[1];
-        record.r = a.r; record.g = a.g; record.b = a.b; record.a = a.a;
+        writeColor(record, field, a, edge.start, true);
         result.push_back(record);
     }
     return result;
@@ -214,10 +251,13 @@ void appendGradient(Frame& frame, const PreparedGradientFill& prepared) {
     const auto& fill = prepared.fill;
     validatePaint(fill.state, fill.positionBound);
     if (fill.triangles.empty()) return;
-    check(!fill.state.antialias, "unsupported-frame-antialias");
     validateAppendTarget(frame);
 
-    const auto available = MaxFrameElements - frame.vertices.size() - frame.analyticLines.size();
+    check(frame.vertices.size() <= MaxFrameElements - frame.analyticLines.size() &&
+          frame.coverageBoundaries.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size(),
+          "vertex-limit");
+    const auto used = frame.vertices.size() + frame.analyticLines.size() + frame.coverageBoundaries.size();
+    const auto available = MaxFrameElements - used;
     const auto mesh = prepareGradientMesh(prepared, {available, MaxFrameElements});
     const double bound = std::nextafter(fill.positionBound + mesh.positionBound,
                                         std::numeric_limits<double>::infinity());
@@ -226,7 +266,26 @@ void appendGradient(Frame& frame, const PreparedGradientFill& prepared) {
     for (const auto& triangle : mesh.triangles)
         for (const auto& vertex : triangle)
             vertices.push_back(pack(frame, vertex.point, vertex.rgba, bound, ColorEncoding::Straight));
-    publish(frame, vertices, Coverage::PartitionedUnion, ColorEncoding::Straight);
+    std::vector<CoverageBoundary> boundary;
+    if (fill.state.antialias) {
+        const GradientSampler sampler(prepared.gradient);
+        const auto& stops = sampler.gradient().stops;
+        for (std::size_t i = 1; i < stops.size(); ++i)
+            check(stops[i - 1].offset != stops[i].offset || stops[i - 1].rgba == stops[i].rgba,
+                  "unsupported-gradient-antialias");
+        std::vector<Triangle> triangles;
+        triangles.reserve(mesh.triangles.size());
+        for (const auto& triangle : mesh.triangles)
+            triangles.push_back({{triangle[0].point, triangle[1].point, triangle[2].point}});
+        CoverageLimits limits;
+        limits.maxInputTriangles = std::min(limits.maxInputTriangles, triangles.size());
+        limits.maxOutputElements = std::min(limits.maxOutputElements, available - vertices.size());
+        const auto geometry = prepareCoverageBoundary(triangles, limits);
+        const auto sample = [&](Point point, Point inward) { return sampler.sample(point, inward); };
+        boundary = packBoundary(frame, geometry, sample, bound);
+    }
+    publish(frame, vertices, Coverage::PartitionedUnion, ColorEncoding::Straight, 0,
+            std::move(boundary));
 }
 
 void appendHatch(Frame& frame, const PreparedTiledHatch& hatch) {
@@ -282,8 +341,13 @@ void PreparedFrameBuilder::append(const PreparedFill& fill) {
     limits.maxInputTriangles = std::min(limits.maxInputTriangles, available / 3);
     limits.maxOutputElements = std::min(limits.maxOutputElements, available - fill.triangles.size() * 3);
     const auto geometry = prepareCoverageBoundary(fill.triangles, limits);
+    const auto sample = [&](Point, Point) {
+        GradientFieldSample field;
+        field.rgba = fill.state.rgba;
+        return field;
+    };
     appendSolid(frame_, fill.triangles, fill.state, fill.positionBound,
-                packBoundary(frame_, geometry, fill.state.rgba, fill.positionBound));
+                packBoundary(frame_, geometry, sample, fill.positionBound));
 }
 
 void PreparedFrameBuilder::append(const PreparedGradientFill& fill) {

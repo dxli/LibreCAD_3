@@ -1,5 +1,7 @@
 #include "renderframe.h"
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 namespace lc { namespace viewer { namespace render {
@@ -50,8 +52,7 @@ void validateFrame(const Frame& f) {
             boundaryCount > f.coverageBoundaries.size() ||
             (!draw.hasBoundaryCoverage() && draw.boundary.first != 0) ||
             (draw.hasBoundaryCoverage() &&
-             (draw.source != DrawSource::Vertices || draw.coverage != Coverage::Union ||
-              draw.colorEncoding != ColorEncoding::Premultiplied || draw.hasStencilMask() ||
+             (draw.source != DrawSource::Vertices || !resolvesCoverage(draw.coverage) || draw.hasStencilMask() ||
               boundaryCount < 3 ||
               draw.boundary.first > f.coverageBoundaries.size() ||
               boundaryCount > f.coverageBoundaries.size() - draw.boundary.first ||
@@ -98,8 +99,19 @@ void validateFrame(const Frame& f) {
             }
             for (std::size_t i = 0; draw.hasBoundaryCoverage() && i < boundaryCount; ++i) {
                 const auto& v = f.coverageBoundaries[draw.boundary.first + i];
-                if (v.r != first.r || v.g != first.g || v.b != first.b || v.a != first.a)
-                    throw std::invalid_argument("Fill boundary color differs from its interior");
+                if (draw.coverage == Coverage::Union) {
+                    const auto close = [](float a, float b) {
+                        return std::abs(a - b) <= 4 * std::numeric_limits<float>::epsilon() *
+                               std::max({1.f, std::abs(a), std::abs(b)});
+                    };
+                    const bool colorMatches = first.a == 0 ||
+                        (close(v.r, draw.colorEncoding == ColorEncoding::Straight ? first.r : first.r / first.a) &&
+                         close(v.g, draw.colorEncoding == ColorEncoding::Straight ? first.g : first.g / first.a) &&
+                         close(v.b, draw.colorEncoding == ColorEncoding::Straight ? first.b : first.b / first.a));
+                    if (!colorMatches || !close(v.a, first.a) || v.drdx || v.dgdx || v.dbdx || v.dadx ||
+                        v.drdy || v.dgdy || v.dbdy || v.dady)
+                        throw std::invalid_argument("Fill boundary color differs from its interior");
+                }
             }
         }
     }

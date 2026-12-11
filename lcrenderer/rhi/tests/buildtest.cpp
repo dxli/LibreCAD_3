@@ -490,6 +490,22 @@ TEST_F(RenderBuildTest, FillBoundaryCoverageFeathersEdgesAndHole) {
     pixel(image,5,5,{{32,0,0,32}});
     pixel(image,3,4,{{64,0,128,191}});
     pixel(image,1,6,{{0,0,0,0}});
+
+    PathRecorder gradient;gradient.rectangle({1.25,1},14,6);gradient.fill();
+    LinearGradient axis;axis.start={0,0};axis.end={16,0};
+    axis.stops={{0,{{1,0,0,0}}},{1,{{0,0,1,1}}}};
+    PreparedFrameBuilder gradientBuilder(16,8,{{0,0,0,0}});
+    gradientBuilder.append(prepareGradientFill(gradient.commands()[0],axis));
+    const auto gradientImage=renderer->render(std::move(gradientBuilder).finish());
+    pixel(gradientImage,1,4,{{16,0,2,18}}); // AA evaluates the gradient at the pixel centre.
+    pixel(gradientImage,2,4,{{34,0,6,40}});
+    pixel(gradientImage,15,4,{{3,0,58,61}});
+
+    PathRecorder corner;corner.rectangle({.75,.75},14,6);corner.fill();
+    PreparedFrameBuilder cornerBuilder(16,8,{{0,0,0,0}});
+    cornerBuilder.append(prepareGradientFill(corner.commands()[0],axis));
+    const auto cornerImage=renderer->render(std::move(cornerBuilder).finish());
+    pixel(cornerImage,0,0,{{2,0,0,2}}); // Corner fringe uses the gradient at its nearest shape point.
 }
 TEST_F(RenderBuildTest, RecordedFillAndStrokePreserveHoleAndOrder) {
     using namespace lc::viewer::render;

@@ -11,6 +11,23 @@ struct LinearGradient { Point start{}, end{}; std::vector<GradientStop> stops; }
 LinearGradient prepareLinearGradient(const LinearGradient& gradient, std::size_t stopLimit = 1024);
 std::array<double,4> sampleGradient(const LinearGradient& prepared, Point physicalPoint);
 
+struct GradientFieldSample {
+    std::array<double,4> rgba{};
+    std::array<double,4> dx{}, dy{}; // straight-channel derivative per physical pixel
+};
+// Owns the validated, ordered stop snapshot used by both mesh and edge sampling.
+class GradientSampler {
+public:
+    explicit GradientSampler(const LinearGradient& gradient, std::size_t stopLimit = 1024);
+    const LinearGradient& gradient() const noexcept { return gradient_; }
+    // At an exact stop, interiorDirection selects the adjacent segment inside the shape.
+    GradientFieldSample sample(Point physicalPoint, Point interiorDirection = {}) const;
+private:
+    LinearGradient gradient_;
+    Point axis_{};
+    double denominator_ = 0;
+};
+
 struct PreparedGradientFill {
     PreparedFill fill;
     LinearGradient gradient;
