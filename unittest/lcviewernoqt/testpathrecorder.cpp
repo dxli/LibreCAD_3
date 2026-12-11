@@ -1782,6 +1782,7 @@ TEST(CpuAntialiasTest, IsolatedAnalyticLinePathProducesOneBoundedFrameRange) {
     PreparedAnalyticLine line;
     ASSERT_TRUE(prepareAnalyticLine(recorder.commands()[0], {}, line));
     EXPECT_DOUBLE_EQ(.5,line.radius);
+    EXPECT_EQ(StrokeCap::Butt,line.cap);
     EXPECT_EQ(recorder.commands()[0].state.rgba,line.rgba);
 
     PreparedFrameBuilder builder(16,16,{{0,0,0,0}});builder.append(line);
@@ -1797,6 +1798,8 @@ TEST(CpuAntialiasTest, IsolatedAnalyticLinePathProducesOneBoundedFrameRange) {
     EXPECT_THROW(validateFrame(malformed),std::invalid_argument);
     malformed=frame;malformed.analyticLines[0].radius=1.1e8f;
     EXPECT_THROW(validateFrame(malformed),std::invalid_argument);
+    malformed=frame;malformed.analyticLines[0].cap=static_cast<StrokeCap>(99);
+    EXPECT_THROW(validateFrame(malformed),std::invalid_argument);
 }
 
 TEST(CpuAntialiasTest, UnsupportedLineStateLeavesOutputAndFrameUntouched) {
@@ -1806,8 +1809,11 @@ TEST(CpuAntialiasTest, UnsupportedLineStateLeavesOutputAndFrameUntouched) {
     EXPECT_FALSE(prepareAnalyticLine(command,{},output));EXPECT_DOUBLE_EQ(7,output.start.x);
     command=recorder.commands()[0];command.state.dash={2,2};
     EXPECT_FALSE(prepareAnalyticLine(command,{},output));
-    StrokeStyle round;round.cap=StrokeCap::Round;
-    EXPECT_FALSE(prepareAnalyticLine(recorder.commands()[0],round,output));
+    ASSERT_TRUE(prepareAnalyticLine(recorder.commands()[0],StrokeCap::Round,output));
+    EXPECT_EQ(StrokeCap::Round,output.cap);
+    ASSERT_TRUE(prepareAnalyticLine(recorder.commands()[0],StrokeCap::Square,output));
+    EXPECT_EQ(StrokeCap::Square,output.cap);
+    EXPECT_THROW(prepareAnalyticLine(recorder.commands()[0],static_cast<StrokeCap>(99),output),std::invalid_argument);
 
     recorder.moveTo({4,1});recorder.lineTo({7,1});recorder.stroke();
     PreparedFrameBuilder builder(16,16);

@@ -33,7 +33,6 @@ bool needsStencilClear(const Frame& frame) {
 }
 
 static_assert(sizeof(Vertex) == 6 * sizeof(float), "RHI vertex layout must be packed floats");
-static_assert(sizeof(AnalyticLine) == 9 * sizeof(float), "RHI analytic-line layout must be packed floats");
 static_assert(sizeof(CoverageBoundary) == 17 * sizeof(float), "RHI coverage-boundary layout must be packed");
 
 PipelineCache::PipelineCache()
@@ -75,7 +74,8 @@ std::unique_ptr<QRhiGraphicsPipeline> PipelineCache::create(
         layout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, offsetof(AnalyticLine, ax)},
             {0, 1, QRhiVertexInputAttribute::Float2, offsetof(AnalyticLine, bx)},
             {0, 2, QRhiVertexInputAttribute::Float, offsetof(AnalyticLine, radius)},
-            {0, 3, QRhiVertexInputAttribute::Float4, offsetof(AnalyticLine, r)}});
+            {0, 3, QRhiVertexInputAttribute::UInt, offsetof(AnalyticLine, cap)},
+            {0, 4, QRhiVertexInputAttribute::Float4, offsetof(AnalyticLine, r)}});
     else if (input == InputLayout::CoverageBoundary)
         layout.setAttributes({{0, 0, QRhiVertexInputAttribute::UInt, offsetof(CoverageBoundary, kind)},
             {0, 1, QRhiVertexInputAttribute::Float2, offsetof(CoverageBoundary, ax)},

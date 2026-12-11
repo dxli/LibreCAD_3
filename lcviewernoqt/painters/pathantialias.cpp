@@ -1,6 +1,5 @@
 #include "pathantialias.h"
-#include "pathstroke.h"
-#include <algorithm>
+#include "pathdash.h"
 #include <cmath>
 #include <stdexcept>
 
@@ -13,14 +12,11 @@ bool identity(const Transform& t) {
 }
 }
 
-bool prepareAnalyticLine(const PathCommand& command, const StrokeStyle& style, PreparedAnalyticLine& output) {
+bool prepareAnalyticLine(const PathCommand& command, StrokeCap cap, PreparedAnalyticLine& output) {
     if (!command.state.antialias || command.operation != PaintOperation::Stroke) return false;
 
     command.state.transform.validate();
-    check((style.cap == StrokeCap::Butt || style.cap == StrokeCap::Round || style.cap == StrokeCap::Square) &&
-          (style.join == StrokeJoin::Miter || style.join == StrokeJoin::Round || style.join == StrokeJoin::Bevel) &&
-          (style.widthUnits == WidthUnits::Physical || style.widthUnits == WidthUnits::Model) &&
-          std::isfinite(style.miterLimit) && style.miterLimit > 0, "invalid-stroke");
+    check(validStrokeCap(cap), "invalid-stroke");
     const auto dash = normalizeDash(command.state);
     const double width = command.state.lineWidth + command.state.lineWidthCompensation;
     check(std::isfinite(command.state.lineWidth) && command.state.lineWidth >= 0 &&
@@ -29,8 +25,7 @@ bool prepareAnalyticLine(const PathCommand& command, const StrokeStyle& style, P
     for (double channel : command.state.rgba)
         check(std::isfinite(channel) && channel >= 0 && channel <= 1, "invalid-color");
 
-    if (!identity(command.state.transform) || style.cap != StrokeCap::Butt ||
-        style.widthUnits != WidthUnits::Physical || !dash.values.empty() || command.path.size() != 2 ||
+    if (!identity(command.state.transform) || !dash.values.empty() || command.path.size() != 2 ||
         command.path[0].verb != PathVerb::Move || command.path[1].verb != PathVerb::Line)
         return false;
 
@@ -41,7 +36,7 @@ bool prepareAnalyticLine(const PathCommand& command, const StrokeStyle& style, P
     check(std::isfinite(length), "invalid-stroke");
     if (length == 0) return false;
 
-    output = {start, end, command.state.rgba, width == 0 ? .5 : width / 2};
+    output = {start, end, command.state.rgba, width == 0 ? .5 : width / 2, cap};
     return true;
 }
 }}}

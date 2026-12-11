@@ -1,11 +1,12 @@
 #pragma once
 #include "pathcommand.h"
+#include "pathcap.h"
+#include "pathdash.h"
 #include "renderlimits.h"
 #include <cstddef>
 #include <vector>
 
 namespace lc { namespace viewer { namespace render {
-enum class StrokeCap { Butt, Round, Square };
 enum class StrokeJoin { Miter, Round, Bevel };
 enum class WidthUnits { Physical, Model };
 struct StrokeStyle {
@@ -20,12 +21,6 @@ struct StrokeLimits {
     double pointDiameter = 64;
     std::size_t vertices = MaxFrameElements, work = 4*MaxFrameElements;
 };
-struct DashPattern {
-    // Normalized intervals and cycle phase; the recorded PaintState is unchanged.
-    std::vector<double> values;
-    double period = 0, phase = 0;
-};
-DashPattern normalizeDash(const PaintState& state);
 enum class StrokeCoverage { UnionBeforeOver };
 struct PreparedStroke {
     PaintState state;

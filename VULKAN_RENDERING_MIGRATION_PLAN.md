@@ -248,22 +248,34 @@ must verify it on supported source routes. Source pixels do not close a
 platform or rendering acceptance gate.
 
 R2.4 antialiasing is provisional and limited to one supported stroke case. The
-mesh-only `PreparedStroke` API remains separate from `pathantialias.h`, whose
-`prepareAnalyticLine()` try-prepares a typed butt-capped line. The frame
-stores one compact line record per range; a dedicated RHI instance buffer and
-SPIR-V/MSL shaders expand its quad and compute signed-distance pixel coverage.
-The general triangle ranges and stroke-union pipeline remain unchanged. CPU
-packing charges endpoint and radius rounding and reserves 0.125 physical pixel
-plus scale-aware shader arithmetic within the shared 0.25-pixel error budget.
-Unsupported AA commands still fail closed.
+mesh-only `PreparedStroke` API remains separate from `pathantialias.h`.
+`pathcap.h` owns the shared cap type; `pathdash.h` owns dash normalization;
+`prepareAnalyticLine()` accepts only the cap it uses, with no dependency on
+stroke tessellation or unrelated join/width settings. It prepares butt, round
+and square caps for straight lines. The frame stores one compact line record per
+range; a dedicated RHI instance buffer and SPIR-V/MSL shaders expand its quad
+and compute signed-distance pixel coverage. General triangle ranges and the
+stroke-union pipeline remain unchanged. CPU packing charges endpoint and radius
+rounding and reserves 0.125 physical pixel plus scale-aware shader arithmetic
+within the shared 0.25-pixel error budget. Unsupported AA commands still fail
+closed.
 
 The supported subset requires an identity transform, one nonzero straight
-segment, a physical width, butt cap and solid dash state. Curves, multiple
-segments, other caps/joins, dashed strokes, fills and hatches remain
+segment, a physical width, one of the three declared caps and a solid dash state.
+A single segment has no join, so join settings are outside the analytic-line
+API. Curves, multiple segments, dashed strokes, fills and hatches remain
 unsupported when antialiasing is enabled. No automatic mesh fallback or frame-
 wide MSAA is permitted; stroke triangles intentionally overlap and stencil-
 union before one OVER, so feathering individual triangles would expose seams.
 The executor remains single-sample, and this subset does not implement F6.
+
+The Dec 11 modular cap/API candidate builds `lcunittest`,
+`lcviewer_cpu_headercheck` and `lcrenderertest` on macOS ARM64 with Qt 6.12.0.
+All 452 C++ tests pass, including all 200 `Cpu*` tests and 10 device-independent
+RHI tests; renderer-source and inventory regressions pass 165/165 and 116/116,
+and the full script suite passes 922 tests with 12 expected macOS skips. This
+host has no usable Metal device, so the new GPU cap-pixel assertions await the
+exact-head hosted source run. Legacy stays default and no acceptance gate moves.
 
 R2.4 antialias implementation sequence:
 
@@ -4560,6 +4572,7 @@ the moving documentation is not a version-14 provider pin.
 
 | Date | State | Scope and next action |
 |---|---|---|
+| 2026-12-11 | Decouple analytic-line caps and dash normalization; hosted source CI pending | Add shared `pathcap`/`pathdash` modules and make `prepareAnalyticLine` accept only its cap, keeping it independent of stroke tessellation. The local native build passes; C++ tests pass452/452, CPU tests200/200, device-independent RHI tests10/10, renderer-source tests165/165, inventory tests116/116, and all922 script tests pass with12 expected macOS skips. The Mac has no usable Metal device, so cap pixel assertions await exact-head five-platform source CI. Legacy default, assertions/timeouts and all acceptance gates remain unchanged/open; upstream reconciliation stays separate. |
 | 2026-12-10 | Keep the Intel MacPorts binary graph current and minimal | Exact-head run [48480341559](https://github.com/dxli/LibreCAD_3/actions/runs/48480341559) exposed an unavailable archive for the newly patched `openssl3` revision while restoring Boost dependencies. The graph selected it through Boost's default Python 3.13 variant, which LibreCAD does not use because the Python API uses pybind11. Disable that variant while retaining the current Portfiles and binary-only `port -b` installation; do not select a stale OpenSSL revision or compile a dependency. The project uses pybind11 and does not request Boost.Python. Full local script suite passes 919/919 (12 expected platform skips); a fresh exact-head five-platform run is pending. No assertions, deadlines, source tuples or acceptance gates are relaxed; legacy remains default and upstream reconciliation stays separate. |
 | 2026-12-08 | Compact coverage-boundary API; exact-head source matrix passed | The deterministic boundary extractor now returns ordered loop ranges and indexed corner records, avoiding repeated point/normal storage while preserving bounded work and existing geometry behavior. Local validation passes 198 `Cpu*` tests, 160 renderer-source tests, 116 inventory tests, 917 scripts (12 expected macOS skips), and the 65-case/256-variant manifest check. Exact-head run [48145662286](https://github.com/dxli/LibreCAD_3/actions/runs/48145662286) on `e9bef4c7a70fdf47035b849f12bb6d2c9ea757ab` passed on attempt 3: 65/65 jobs, including all 60 required source tuples across the five supported platforms; nine runner-capacity retries passed without a source/test failure. No assertions or timeouts were relaxed. Legacy remains default, R0 and D1–D6 remain open, physical hardware acceptance remains open, and upstream reconciliation stays separate. |
 | 2026-12-07 | Leave one observed runner slot for serialized Mac ARM64 | Exact-head run [47883791707](https://github.com/dxli/LibreCAD_3/actions/runs/47883791707) on `bce5cbb0e0c10d1278b136e63c4a9331927f1565` passed 24 jobs with no failures; seven source profiles were assigned while the next Mac ARM64 profile remained queued, after its first profile was cancelled with no runner or steps. Reduce the main matrix bound from13 to6 to leave one of the seven observed slots for the serialized ARM lane; keep all 59 source tuples, targets, tests and 300/1,200-second limits unchanged. Fresh exact-head CI pending. Legacy remains default, all acceptance gates stay open and upstream reconciliation stays separate. |

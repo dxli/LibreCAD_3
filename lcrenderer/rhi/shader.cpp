@@ -55,12 +55,12 @@ QShader checkedShader(const QByteArray& bytes, QShader::Stage stage, ShaderLayou
     const std::initializer_list<D::VariableType> boundaryVaryings{
         D::Vec4,D::Vec2,D::Vec2,D::Vec2,D::Vec2,D::Vec2,D::Vec2,D::Uint};
     require(variables(description.outputVariables(), stage == QShader::VertexStage && line ?
-            std::initializer_list<D::VariableType>{D::Vec4,D::Vec2,D::Vec2,D::Float} :
+            std::initializer_list<D::VariableType>{D::Vec4,D::Vec2,D::Vec2,D::Float,D::Uint} :
             (stage == QShader::VertexStage && boundary ? boundaryVaryings :
              std::initializer_list<D::VariableType>{D::Vec4})), "RHI shader output layout mismatch");
     if (stage == QShader::VertexStage) {
         require(variables(description.inputVariables(), line ?
-                std::initializer_list<D::VariableType>{D::Vec2,D::Vec2,D::Float,D::Vec4} :
+                std::initializer_list<D::VariableType>{D::Vec2,D::Vec2,D::Float,D::Uint,D::Vec4} :
                 (boundary ? std::initializer_list<D::VariableType>{D::Uint,D::Vec2,D::Vec2,D::Vec2,D::Vec2,
                     D::Vec2,D::Vec2,D::Vec4} : std::initializer_list<D::VariableType>{D::Vec2,D::Vec4})) &&
                 description.uniformBlocks().size() == 1, "RHI vertex input/uniform layout mismatch");
@@ -73,7 +73,7 @@ QShader checkedShader(const QByteArray& bytes, QShader::Stage stage, ShaderLayou
                 "RHI uniform packing mismatch");
     } else {
         require(stage == QShader::FragmentStage && variables(description.inputVariables(), line ?
-                std::initializer_list<D::VariableType>{D::Vec4,D::Vec2,D::Vec2,D::Float} :
+                std::initializer_list<D::VariableType>{D::Vec4,D::Vec2,D::Vec2,D::Float,D::Uint} :
                 (boundary ? boundaryVaryings : std::initializer_list<D::VariableType>{D::Vec4})) &&
                 description.uniformBlocks().isEmpty(), "RHI fragment input layout mismatch");
     }

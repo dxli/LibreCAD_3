@@ -2,11 +2,13 @@
 layout(location = 0) in vec2 inStart;
 layout(location = 1) in vec2 inEnd;
 layout(location = 2) in float inRadius;
-layout(location = 3) in vec4 inColor;
+layout(location = 3) in uint inCap;
+layout(location = 4) in vec4 inColor;
 layout(location = 0) out vec4 vColor;
 layout(location = 1) out vec2 vStart;
 layout(location = 2) out vec2 vEnd;
 layout(location = 3) out float vRadius;
+layout(location = 4) flat out uint vCap;
 layout(binding = 0) uniform buf { mat4 mvp; } ubuf;
 void main()
 {
@@ -27,4 +29,5 @@ void main()
     vStart = inStart;
     vEnd = inEnd;
     vRadius = inRadius;
+    vCap = inCap;
 }

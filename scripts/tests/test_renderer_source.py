@@ -274,6 +274,8 @@ class SourceBuildTests(unittest.TestCase):
             'pathtransform.h':('Transform',),
             'rendersnapshot.h':('Snapshot',),
             'pathcommand.h':('PaintState','PathCommand'),
+            'pathcap.h':('StrokeCap','validStrokeCap'),
+            'pathdash.h':('DashPattern','normalizeDash'),
             'pathrecordinglimits.h':('RecordingLimits',),
             'pathgeometry_curve.h':('CurveLimits','flatten'),
             'pathstroke.h':('StrokeStyle','prepareStroke','prepareStrokes'),
@@ -296,7 +298,7 @@ class SourceBuildTests(unittest.TestCase):
             self.assertIn('painters/'+header,cmake)
             for name in api:self.assertIn(name,source)
         self.assertNotIn('struct Snapshot',(root/'lcviewernoqt/painters/renderframe.h').read_text())
-        for source in ('coverageboundary.cpp','pathrecorder_curves.cpp','pathhatch.cpp','hatchtiler.cpp','cadentitypath.cpp',
+        for source in ('coverageboundary.cpp','pathrecorder_curves.cpp','pathdash.cpp','pathhatch.cpp','hatchtiler.cpp','cadentitypath.cpp',
                        'hatchrecorder.cpp','regiongeometry.cpp','regiongradient.cpp'):
             self.assertIn('painters/'+source,cmake)
         unit_cmake=(root/'unittest/CMakeLists.txt').read_text()
@@ -312,6 +314,7 @@ class SourceBuildTests(unittest.TestCase):
         pathfill=(root/'lcviewernoqt/painters/pathfill.h').read_text()
         pathstroke=(root/'lcviewernoqt/painters/pathstroke.h').read_text()
         pathantialias=(root/'lcviewernoqt/painters/pathantialias.h').read_text()
+        pathantialias_source=(root/'lcviewernoqt/painters/pathantialias.cpp').read_text()
         region=(root/'lcviewernoqt/painters/regiongeometry.h').read_text()
         transform=(root/'lcviewernoqt/painters/pathtransform.h').read_text()
         command=(root/'lcviewernoqt/painters/pathcommand.h').read_text()
@@ -328,7 +331,15 @@ class SourceBuildTests(unittest.TestCase):
         self.assertNotIn('#include "pathcommand.h"',transform)
         self.assertIn('#include "pathcommand.h"',pathfill+pathstroke)
         self.assertIn('#include "pathcommand.h"',pathantialias)
+        self.assertIn('#include "pathcap.h"',pathantialias)
+        self.assertIn('#include "pathcap.h"',(root/'lcviewernoqt/painters/renderframe.h').read_text())
+        self.assertIn('StrokeCap cap',pathantialias)
+        self.assertNotIn('StrokeStyle',pathantialias+pathantialias_source)
         self.assertNotIn('pathstroke.h',pathantialias)
+        self.assertNotIn('#include "pathstroke.h"',pathantialias_source)
+        self.assertIn('#include "pathdash.h"',pathantialias_source)
+        self.assertIn('#include "pathdash.h"',pathstroke)
+        self.assertIn('validStrokeCap(style.cap)',(root/'lcviewernoqt/painters/pathstroke.cpp').read_text())
         coverage=(root/'lcviewernoqt/painters/pathcoverage.h').read_text()
         self.assertIn('#include "pathpoint.h"',coverage)
         self.assertIn('#include "renderlimits.h"',coverage)

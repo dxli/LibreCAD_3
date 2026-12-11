@@ -40,6 +40,7 @@ painters/pathrecorder.cpp
 painters/pathrecorder_curves.cpp
 painters/pathtransform.cpp
 painters/pathgeometry.cpp
+painters/pathdash.cpp
 painters/pathstroke.cpp
 painters/pathantialias.cpp
 painters/pathcoverage.cpp
@@ -129,6 +130,8 @@ painters/pathrecordinglimits.h
 painters/pathrecorder.h
 painters/pathgeometry.h
 painters/pathgeometry_curve.h
+painters/pathcap.h
+painters/pathdash.h
 painters/pathstroke.h
 painters/pathantialias.h
 painters/pathcoverage.h
@@ -245,7 +248,7 @@ if(WITH_UNITTESTS)
     set(_cpu_header_sources "")
     foreach(LC_CPU_HEADER painters/lcpainter.h painters/createpainter.h
             painters/renderlimits.h painters/coverageboundary.h painters/renderframe.h painters/rendersnapshot.h painters/pathtransform.h painters/pathcommand.h painters/pathrecordinglimits.h painters/pathrecorder.h painters/pathgeometry.h
-            painters/pathgeometry_curve.h painters/pathstroke.h painters/pathantialias.h painters/pathfill.h
+            painters/pathgeometry_curve.h painters/pathcap.h painters/pathdash.h painters/pathstroke.h painters/pathantialias.h painters/pathfill.h
             painters/pathcoverage.h
             painters/pathhatch.h painters/pathhatchtile.h painters/regiongeometry.h painters/regiongradient.h painters/regionhatch.h painters/pathpoint.h painters/pathgradient.h
             painters/pathframe.h documentcanvas.h lcdrawoptions.h)

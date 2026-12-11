@@ -452,6 +452,22 @@ TEST_F(RenderBuildTest, AnalyticLineAntialiasUsesBoundedSubpixelCoverage) {
     PreparedFrameBuilder batch(16,16,{{0,0,0,0}});batch.append(line);batch.append(greenLine);
     const auto twoLines=renderer->render(std::move(batch).finish());
     ASSERT_EQ(2u,twoLines.drawCount);pixel(twoLines,5,11,{{0,64,0,64}});pixel(twoLines,5,12,{{0,191,0,191}});
+
+    PathRecorder caps;caps.lineWidth(2);caps.source(1,0,0);
+    caps.moveTo({4.25,4.25});caps.lineTo({11.25,4.25});caps.stroke();
+    caps.moveTo({4.25,8.25});caps.lineTo({11.25,8.25});caps.stroke();
+    caps.moveTo({4.25,12.25});caps.lineTo({11.25,12.25});caps.stroke();
+    PreparedAnalyticLine buttLine,roundLine,squareLine;
+    ASSERT_TRUE(prepareAnalyticLine(caps.commands()[0],{},buttLine));
+    ASSERT_TRUE(prepareAnalyticLine(caps.commands()[1],StrokeCap::Round,roundLine));
+    ASSERT_TRUE(prepareAnalyticLine(caps.commands()[2],StrokeCap::Square,squareLine));
+    PreparedFrameBuilder capBuilder(16,16,{{0,0,0,0}});
+    capBuilder.append(buttLine);capBuilder.append(roundLine);capBuilder.append(squareLine);
+    const auto capPixels=renderer->render(std::move(capBuilder).finish());
+    ASSERT_EQ(3u,capPixels.drawCount);
+    pixel(capPixels,3,3,{{0,0,0,0}});       // Butt cap stops at the endpoint.
+    pixel(capPixels,3,7,{{112,0,0,112}});   // Round cap follows the endpoint circle.
+    pixel(capPixels,3,11,{{191,0,0,191}});  // Square cap extends by the radius.
 }
 TEST_F(RenderBuildTest, FillBoundaryCoverageFeathersEdgesAndHole) {
     using namespace lc::viewer::render;

@@ -82,7 +82,7 @@ void validateFrame(const Frame& f) {
                 if (!std::isfinite(v.ax) || !std::isfinite(v.ay) || !std::isfinite(v.bx) || !std::isfinite(v.by) ||
                     std::abs(v.ax) > 1e8f || std::abs(v.ay) > 1e8f || std::abs(v.bx) > 1e8f || std::abs(v.by) > 1e8f ||
                     (v.ax == v.bx && v.ay == v.by) || !std::isfinite(v.radius) ||
-                    v.radius <= 0 || v.radius > 1e8f ||
+                    v.radius <= 0 || v.radius > 1e8f || !validStrokeCap(v.cap) ||
                     !color(v.r, v.g, v.b, v.a, true))
                     throw std::invalid_argument("Analytic line is invalid");
             }

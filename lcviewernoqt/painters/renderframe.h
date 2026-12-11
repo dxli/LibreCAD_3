@@ -1,5 +1,6 @@
 #pragma once
 #include "coverageboundary.h"
+#include "pathcap.h"
 #include "renderlimits.h"
 #include <array>
 #include <cstddef>
@@ -20,8 +21,12 @@ constexpr bool resolvesCoverage(Coverage coverage) noexcept {
 enum class DrawSource { Vertices, Indices, AnalyticLines };
 // Straight channels are interpolated first, then premultiplied by the RHI shader.
 enum class ColorEncoding { Premultiplied, Straight };
-// One record carries one butt-capped line; the vertex shader expands its quad.
-struct AnalyticLine { float ax, ay, bx, by, radius, r, g, b, a; };
+// One record carries one capped line; the vertex shader expands its quad.
+struct AnalyticLine { float ax, ay, bx, by, radius; StrokeCap cap; float r, g, b, a; };
+static_assert(sizeof(AnalyticLine) == 10 * sizeof(float) &&
+              offsetof(AnalyticLine, cap) == 5 * sizeof(float) &&
+              offsetof(AnalyticLine, r) == 6 * sizeof(float),
+              "Analytic line layout must match its RHI vertex attributes");
 struct DrawRange {
     std::size_t first = 0, count = 0; // offsets in source elements, not bytes
     DrawSource source = DrawSource::Vertices;

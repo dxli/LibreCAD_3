@@ -78,7 +78,8 @@ void appendAnalyticLine(Frame& frame, const PreparedAnalyticLine& line) {
     const auto start = pack(frame, line.start, line.rgba, radiusError, ColorEncoding::Premultiplied);
     const auto end = pack(frame, line.end, line.rgba, radiusError, ColorEncoding::Premultiplied);
     check(start.x != end.x || start.y != end.y, "precision-limit");
-    const AnalyticLine packed{start.x, start.y, end.x, end.y, radius, start.r, start.g, start.b, start.a};
+    const AnalyticLine packed{start.x, start.y, end.x, end.y, radius, line.cap,
+                              start.r, start.g, start.b, start.a};
     if (frame.draws.size() == frame.draws.capacity())
         frame.draws.reserve(std::min(MaxFrameElements, std::max<std::size_t>(1, frame.draws.size() * 2)));
     const std::size_t first = frame.analyticLines.size();
