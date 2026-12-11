@@ -47,13 +47,15 @@ sixty fresh second-attempt executions or pristine first-attempt success.
 The provisional fill-boundary path now supports antialiased linear gradients
 when a boundary edge stays within one gradient segment. `GradientSampler` owns
 validated ordered stops and returns straight RGBA plus physical-pixel
-derivatives; `sampleGradient` shares that interpolation without copying sorted
-stops. Frame packing consumes a color-field callback, keeping gradient math
-separate from boundary topology and RHI layout. The edge shader evaluates that
-field at the covered pixel location and premultiplies once; corner fringe uses
-the gradient at its nearest boundary vertex. Exact-stop sampling selects the
-inward segment. Stop-crossing edges and unequal duplicate-stop gradients fail
-before frame publication.
+derivatives. The private `framepacking_p` module owns float-coordinate packing
+and coverage-boundary record assembly; its API accepts either constant straight
+RGBA or a `GradientSampler`, leaving generic field sampling private. The frame
+builder keeps ordered command composition, and the RHI layout remains in
+`coverageboundary`/`renderframe`. The edge shader evaluates the field at the
+covered pixel location and premultiplies once; corner fringe uses the gradient
+at its nearest boundary vertex. Exact-stop sampling selects the inward segment.
+Stop-crossing edges and unequal duplicate-stop gradients fail before frame
+publication.
 
 Regression coverage checks inward selection at exact stops, derivative packing,
 atomic rejection, and edge/corner rendered pixels. On macOS ARM64, the RHI and
@@ -62,8 +64,10 @@ pass6/6, the isolated runner integrity test passes1/1, the full script suite
 passes922 tests with12 expected macOS skips, the inventory validates65 cases /
 256 variants, and `git diff --check` passes. This host has no usable Metal or
 Vulkan device, so it does not provide a GPU pixel result. Exact-head five-
-platform source CI is pending. Hard-stop AA, hatch AA, wider stroke AA and R2.4
-completion remain open; legacy stays default and no acceptance gate moves.
+platform source CI for the previous candidate was in progress when this modular
+refactor began; the pushed refactor requires fresh exact-head validation.
+Hard-stop AA, hatch AA, wider stroke AA and R2.4 completion remain open; legacy
+stays default and no acceptance gate moves.
 
 ### PR #453 modular R2.4 fill-boundary update — 2026-12-09
 
@@ -4595,6 +4599,7 @@ the moving documentation is not a version-14 provider pin.
 
 | Date | State | Scope and next action |
 |---|---|---|
+| 2026-12-11 | Isolate packed frame conversion and narrow its internal API; five-platform validation pending | Move float-coordinate packing and boundary-record assembly out of `pathframe.cpp` into private `framepacking_p`; keep `PreparedFrameBuilder` focused on ordered command assembly. Offer explicit constant-RGBA and `GradientSampler` boundary inputs, keeping callback-based sampling internal. Preserve all bounds and rejection behavior. Local build succeeds and all 452 C++ tests pass; fresh exact-head source CI is required after push. The Mac has no usable local RHI device. Legacy remains default, all assertions/timeouts and acceptance gates stay unchanged/open, and upstream reconciliation stays separate. |
 | 2026-12-11 | Decouple analytic-line caps and dash normalization; exact-head source CI passed | Add shared `pathcap`/`pathdash` modules and make `prepareAnalyticLine` accept only its cap, keeping it independent of stroke tessellation. The local native build passes; C++ tests pass 452/452, CPU tests 200/200, device-independent RHI tests 10/10, renderer-source tests 165/165, inventory tests 116/116, and all 922 script tests pass with 12 expected macOS skips. Exact-head source CI for `ca5eae694b3be931f3db459a99877f2e9fce3e1b` passed all 67 jobs on [run 48725088088](https://github.com/dxli/LibreCAD_3/actions/runs/48725088088), covering Linux x64/ARM64, Windows x64, macOS ARM64, and Intel Mac source routes. The Mac has no usable local Metal device; hosted source pixels do not close hardware acceptance. Legacy default, assertions/timeouts and all acceptance gates remain unchanged/open; upstream reconciliation stays separate. |
 | 2026-12-10 | Keep the Intel MacPorts binary graph current and minimal | Exact-head run [48480341559](https://github.com/dxli/LibreCAD_3/actions/runs/48480341559) exposed an unavailable archive for the newly patched `openssl3` revision while restoring Boost dependencies. The graph selected it through Boost's default Python 3.13 variant, which LibreCAD does not use because the Python API uses pybind11. Disable that variant while retaining the current Portfiles and binary-only `port -b` installation; do not select a stale OpenSSL revision or compile a dependency. The project uses pybind11 and does not request Boost.Python. Full local script suite passes 919/919 (12 expected platform skips); a fresh exact-head five-platform run is pending. No assertions, deadlines, source tuples or acceptance gates are relaxed; legacy remains default and upstream reconciliation stays separate. |
 | 2026-12-08 | Compact coverage-boundary API; exact-head source matrix passed | The deterministic boundary extractor now returns ordered loop ranges and indexed corner records, avoiding repeated point/normal storage while preserving bounded work and existing geometry behavior. Local validation passes 198 `Cpu*` tests, 160 renderer-source tests, 116 inventory tests, 917 scripts (12 expected macOS skips), and the 65-case/256-variant manifest check. Exact-head run [48145662286](https://github.com/dxli/LibreCAD_3/actions/runs/48145662286) on `e9bef4c7a70fdf47035b849f12bb6d2c9ea757ab` passed on attempt 3: 65/65 jobs, including all 60 required source tuples across the five supported platforms; nine runner-capacity retries passed without a source/test failure. No assertions or timeouts were relaxed. Legacy remains default, R0 and D1–D6 remain open, physical hardware acceptance remains open, and upstream reconciliation stays separate. |

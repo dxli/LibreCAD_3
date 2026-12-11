@@ -36,6 +36,7 @@ drawables/lccursor.cpp
 painters/createpainter.cpp
 painters/renderframe.cpp
 painters/coverageboundary.cpp
+painters/framepacking.cpp
 painters/pathrecorder.cpp
 painters/pathrecorder_curves.cpp
 painters/pathtransform.cpp
