@@ -1215,8 +1215,9 @@ class HostSourceTests(unittest.TestCase):
                     self.assertEqual('20',test_command[test_command.index('--parallel')+1])
                     self.assertEqual([
                         ['lckernel','lcviewernoqt'],
-                        ['lcviewer_opengl','lcscripting','persistence','lcrenderer_rhi','lcviewer_cpu_headercheck']],
-                        [targets for targets in builds if targets[0] in ('lckernel','lcviewer_opengl')])
+                        ['lcviewer_opengl','lcscripting','lcrenderer_rhi','lcviewer_cpu_headercheck'],
+                        ['persistence']],
+                        [targets for targets in builds if targets[0] in ('lckernel','lcviewer_opengl','persistence')])
                     self.assertEqual([['lcluascript'],['lcpythonscript']],
                         [targets for targets in builds if targets[0] in ('lcluascript','lcpythonscript')])
                 else:
@@ -1227,7 +1228,7 @@ class HostSourceTests(unittest.TestCase):
                 for build in (c for c,e in self.commands if '--build' in c):
                     targets=build[build.index('--target')+1:build.index('--parallel')]
                     expected=('20' if platform=='MAC-X64' and targets[0] in
-                              ('lckernel','lcviewer_opengl','lcluascript','lcpythonscript',
+                              ('lckernel','lcviewer_opengl','persistence','lcluascript','lcpythonscript',
                                'lcui_objects','lcui_widgets_objects','lcunittest') else
                               '10' if platform=='MAC-X64' else
                               workers if 'lcui_widgets_objects' in targets else runner.source_parallelism())

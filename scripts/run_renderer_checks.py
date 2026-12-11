@@ -1340,13 +1340,16 @@ def build_host_source(args):
         # Let Ninja schedule independent cold libraries together; serial target
         # invocations can consume the full host-profile budget on Intel runners.
         batches=(('base',('lckernel','lcviewernoqt')),
-                 ('renderers',('lcviewer_opengl','lcscripting','persistence','lcrenderer_rhi')+
+                 ('renderers',('lcviewer_opengl','lcscripting','lcrenderer_rhi')+
                               (('lcviewer_cpu_headercheck',) if tests else ())))
         for label,batch in batches:
             targets=[name for name in batch if name in libraries or (tests and name=='lcviewer_cpu_headercheck')]
             if targets:
                 step([cmake,'--build',str(build),'--config','Release','--target',*targets,
                       '--parallel','20'],'library-'+label)
+        if 'persistence' in libraries:
+            step([cmake,'--build',str(build),'--config','Release','--target','persistence',
+                  '--parallel','20'],'library-persistence')
         for name in ('lcluascript','lcpythonscript'):
             if name in libraries:
                 step([cmake,'--build',str(build),'--config','Release','--target',name,
