@@ -491,13 +491,13 @@ TEST_F(RenderBuildTest, FillBoundaryCoverageFeathersEdgesAndHole) {
     pixel(image,3,4,{{64,0,128,191}});
     pixel(image,1,6,{{0,0,0,0}});
 
-    PathRecorder gradient;gradient.rectangle({1.25,1},14,6);gradient.fill();
+    PathRecorder gradient;gradient.rectangle({1.75,1},13.5,6);gradient.fill();
     LinearGradient axis;axis.start={0,0};axis.end={16,0};
     axis.stops={{0,{{1,0,0,0}}},{1,{{0,0,1,1}}}};
     PreparedFrameBuilder gradientBuilder(16,8,{{0,0,0,0}});
     gradientBuilder.append(prepareGradientFill(gradient.commands()[0],axis));
     const auto gradientImage=renderer->render(std::move(gradientBuilder).finish());
-    pixel(gradientImage,1,4,{{16,0,2,18}}); // AA evaluates the gradient at the pixel centre.
+    pixel(gradientImage,1,4,{{6,0,1,7}}); // Outside pixel samples the gradient at its nearest boundary.
     pixel(gradientImage,2,4,{{34,0,6,40}});
     pixel(gradientImage,15,4,{{3,0,58,61}});
 
