@@ -137,6 +137,18 @@ budget after compiling tests and before CLI checks. The updated worker setting
 awaits exact-head five-platform validation. Legacy stays default, acceptance
 gates remain open, and upstream reconciliation stays separate.
 
+### PR #453 serialized Mac ARM runner reservation — 2026-12-12
+
+Exact-head run `49033928777` passed 27 jobs with no source or test failures;
+two serialized Mac ARM64 profiles were canceled before runner assignment while
+the four-slot source matrix was saturated. Cap that matrix at three concurrent
+jobs so its sibling ARM64 lane retains runner capacity, and lock the policy with
+the workflow contract test. This changes scheduling only; all commands,
+assertions, and timeouts remain unchanged. The focused workflow suite passes
+166/166, `actionlint` passes on the workflow, and `git diff --check` is clean.
+A fresh exact-head five-platform run is pending. Legacy stays default,
+acceptance gates remain open, and upstream reconciliation stays separate.
+
 ### PR #453 gradient sampler API consolidation — 2026-12-12
 
 `sampleGradient` now delegates to the immutable `GradientSampler` snapshot, so
