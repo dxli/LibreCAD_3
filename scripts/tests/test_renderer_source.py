@@ -2831,6 +2831,12 @@ class SourceWorkflowTests(unittest.TestCase):
         self.assertIn('Suites: $VERSION_CODENAME-security',block)
         self.assertEqual(2,block.count('Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg'))
 
+    def test_linux_dependency_setup_disables_only_the_broken_microsoft_feed(self):
+        block=self.text.split('- name: Install Linux binary dependencies',1)[1].split('sudo apt-get update',1)[0]
+        self.assertIn('for source in /etc/apt/sources.list.d/*; do',block)
+        self.assertIn("sudo grep -q 'packages\\.microsoft\\.com' \"$source\"",block)
+        self.assertIn('sudo mv "$source" "$source.disabled"',block)
+
     def test_persistence_hosts_build_the_vendored_libdxfrw_without_an_sdk_step(self):
         # Persistence hosts compile third_party/libdxfrw in-tree: no SDK is built,
         # passed, or found, on any platform or persistence scope.

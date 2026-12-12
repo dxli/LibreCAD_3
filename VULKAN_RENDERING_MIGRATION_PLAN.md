@@ -92,7 +92,7 @@ frozen source also passes `git diff --check`. Exact-head five-platform source CI
 pending. R2.4 remains provisional; legacy stays default and all D1–D6,
 platform, hardware, application, release, and retirement gates stay open.
 
-### PR #453 shared frame-budget API — 2026-12-12
+### PR #453 frame-budget API and Linux source setup — 2026-12-12
 
 Frame assembly now uses one private `remainingFrameElements` helper for the
 vertex, analytic-line, and coverage-boundary streams. All append paths share
@@ -104,12 +104,20 @@ Qt-free renderer API and frame layout are unchanged.
 
 Local macOS ARM64 Qt 6.12.0 validation passes the full C++ suite (454/454), the
 qualified Metal RHI suite (40/40), focused renderer inventory/source regressions
-(281/281), and the repository script suite (922 tests, 12 expected macOS skips).
+(281/281), and the repository script suite (923 tests, 12 expected macOS skips).
 The 65-case/256-variant inventory, plan validator, 31 checker regressions,
 worktree and `origin/master` synchronization, renderer workflow `actionlint`,
 and `git diff --check` pass. A fresh exact-head five-platform source cohort is
 required after publication. Legacy stays default, all acceptance gates remain
 open, and upstream reconciliation stays separate.
+
+The exact-head source run `48950040157` on `7d5a3f402fe6958cd4d5a0923d637c9336b66234`
+found an Ubuntu runner setup failure before configure: the image's unrelated
+Microsoft feed returned HTTP 403 for Ubuntu 26.04. The setup now disables only
+source-list files containing that feed, preserving the signed Ubuntu sources
+and package pins. The focused apt setup regressions pass 3/3, and the updated
+full script suite passes 923 tests with 12 expected macOS skips. A fresh
+exact-head five-platform source run for the correction is pending.
 
 ### PR #453 modular R2.4 fill-boundary update — 2026-12-09
 

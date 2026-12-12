@@ -72,6 +72,13 @@ jobs:
           Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
           EOF
           fi
+          # Hosted images may ship a Microsoft feed that rejects Ubuntu 26.04;
+          # this source job installs only Ubuntu packages.
+          for source in /etc/apt/sources.list.d/*; do
+            if sudo test -f "$source" && sudo grep -q 'packages\.microsoft\.com' "$source"; then
+              sudo mv "$source" "$source.disabled"
+            fi
+          done
           sudo apt-get update
           test_dependencies=()
           if test "$R1_TESTS" = ON; then test_dependencies=(libgtest-dev libgmock-dev); fi
