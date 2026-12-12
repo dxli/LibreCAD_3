@@ -115,17 +115,7 @@ GradientFieldSample GradientSampler::sampleBoundary(Point point, Point inward, P
 }
 
 std::array<double,4> sampleGradient(const LinearGradient& gradient, Point point) {
-    const bool ordered = validateGradient(gradient, 1024);
-    LinearGradient sorted;
-    const LinearGradient* prepared = &gradient;
-    if (!ordered) {
-        sorted = prepareLinearGradient(gradient);
-        prepared = &sorted;
-    }
-    const auto axis = sub(prepared->end, prepared->start);
-    const double denominator = dot(axis, axis);
-    check(std::isfinite(denominator) && denominator > 0, "degenerate-gradient");
-    return sampleField(*prepared, axis, denominator, point, {}).rgba;
+    return GradientSampler(gradient).sample(point).rgba;
 }
 
 PreparedGradientFill prepareGradientFill(const PathCommand& command, const LinearGradient& gradient,

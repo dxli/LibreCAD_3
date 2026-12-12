@@ -1603,6 +1603,9 @@ TEST(CpuGradientTest, StableDuplicatesStraightAlphaPaddingAndOwnedSnapshot) {
 }
 TEST(CpuGradientTest, SamplingMutableUnsortedValuesKeepsStableDuplicatesAndValidatesEveryCall) {
     LinearGradient g;g.end={4,0};g.stops={{1,{{0,0,1,1}}},{.5,{{1,0,0,.5}}},{0,{{0,0,0,0}}},{.5,{{0,1,0,.25}}}};
+    const GradientSampler sampler(g);
+    for (Point p:std::array<Point,5>{{{-1,0},{1,0},{2,0},{3,0},{5,0}}})
+        EXPECT_EQ(sampler.sample(p).rgba,sampleGradient(g,p));
     EXPECT_EQ((std::array<double,4>{{0,1,0,.25}}),sampleGradient(g,{2,0}));
     EXPECT_EQ((std::array<double,4>{{.5,0,0,.25}}),sampleGradient(g,{1,0}));
     EXPECT_DOUBLE_EQ(1,g.stops.front().offset); // unsorted fallback never changes caller storage

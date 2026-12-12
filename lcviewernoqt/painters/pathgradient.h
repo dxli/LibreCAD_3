@@ -9,7 +9,8 @@ namespace lc { namespace viewer { namespace render {
 struct GradientStop { double offset = 0; std::array<double,4> rgba{{0,0,0,1}}; };
 struct LinearGradient { Point start{}, end{}; std::vector<GradientStop> stops; }; // physical axis, straight SDR channels
 LinearGradient prepareLinearGradient(const LinearGradient& gradient, std::size_t stopLimit = 1024);
-std::array<double,4> sampleGradient(const LinearGradient& prepared, Point physicalPoint);
+// One-shot sampling; accepts unsorted stops and matches GradientSampler output.
+std::array<double,4> sampleGradient(const LinearGradient& gradient, Point physicalPoint);
 
 struct GradientFieldSample {
     std::array<double,4> rgba{};

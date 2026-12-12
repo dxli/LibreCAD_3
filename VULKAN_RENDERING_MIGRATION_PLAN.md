@@ -137,18 +137,45 @@ budget after compiling tests and before CLI checks. The updated worker setting
 awaits exact-head five-platform validation. Legacy stays default, acceptance
 gates remain open, and upstream reconciliation stays separate.
 
+### PR #453 gradient sampler API consolidation — 2026-12-12
+
+`sampleGradient` now delegates to the immutable `GradientSampler` snapshot, so
+validation, stable sorting, axis setup and stop sampling have one implementation.
+The header documents the one-shot equivalent; callers needing repeated samples
+can hold the sampler and reuse its validated snapshot. Regression coverage
+compares both APIs for unsorted duplicate stops and points before, within, and
+after the gradient interval. This removes duplicated setup without changing
+sampling or boundary semantics.
+
+On native macOS ARM64 with Qt 6.12, the full `lcunittest` suite passes 454/454;
+the focused `CpuGradientTest` suite passes 4/4. The exact-head source run
+`49022190477` on `78d4b1b5` reports 36 successful profiles; its Intel Mac
+`both/tests ON` profile succeeds. The separate Intel Mac UI command reached
+128/130 tasks at the unchanged 300-second cap with 20 workers, and four Mac
+ARM64 jobs were canceled. The combined 24-worker candidate passes all 166
+focused runner fixtures. The full script suite passes 923 tests with 12 expected
+macOS skips; the first concurrent run was invalidated by a header edit during
+source-hash validation, so it is retained as a failure and the frozen rerun is
+the valid result. Plan `--full`, `--worktree`, and `--base-ref origin/master`,
+31 checker tests, the 65-case/256-variant inventory, renderer workflow
+`actionlint`, and `git diff --check` pass (`.gitignore` is the existing unmapped
+base-ref exception). A fresh exact-head five-platform cohort for the API and
+24-worker changes is pending. Legacy remains default, acceptance gates remain
+open, and upstream reconciliation stays separate.
+
 ### PR #453 Intel Mac source-stage scheduling — 2026-12-12
 
 The exact-head run `49000683329` on `3b25aac9` passed 49 source profiles. Ten
 Mac jobs were canceled before runner assignment, the UI profile hit a transient
 DNS failure restoring pinned dependencies, and the Intel `both/tests ON` host
 profile exhausted its 1,200-second budget after the separate UI-widget build
-and during `lcunittest` compilation. Schedule `lcui_widgets_objects`,
-`lcunittest`, and `lcviewer_cpu_headercheck` in one Ninja invocation so their
-independent work can share the existing 20-worker pool. The 300-second command
-cap, 1,200-second profile budget, assertions, and legacy default remain unchanged.
-The runner fixture suite passes 166/166; exact-head five-platform validation of
-this scheduling update is pending. Acceptance gates remain open, and upstream
+and during `lcunittest` compilation. On head `78d4b1b5`, the Intel Mac UI profile
+then ran `lcui_widgets_objects`, `lcunittest`, and `lcviewer_cpu_headercheck` in
+one Ninja invocation but reached 128/130 tasks before the unchanged 300-second
+command cap. Keep this compact combined stage and increase its Intel Mac worker
+pool from 20 to 24. The command/profile caps, assertions, and legacy default
+remain unchanged. The focused 24-worker fixture validation and a fresh exact-head
+five-platform cohort are pending. Acceptance gates remain open, and upstream
 reconciliation stays separate.
 
 ### PR #453 modular R2.4 fill-boundary update — 2026-12-09

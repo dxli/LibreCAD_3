@@ -1372,10 +1372,11 @@ def build_host_source(args):
             ('tests',test_names if not overlap_tests else [])):
         if names:
             # Let independent Intel Mac widget and test objects share one
-            # capped Ninja invocation and the same parallel worker pool.
-            if overlap_tests and (label in ('ui-widgets','tests') or
-                                    (args.platform=='MAC-X64' and label=='ui-objects')):
-                workers='20' if args.platform=='MAC-X64' else '6'
+            # capped Ninja invocation with enough workers for the test target.
+            if overlap_tests and label in ('ui-widgets','tests'):
+                workers='24' if args.platform=='MAC-X64' else '6'
+            elif overlap_tests and args.platform=='MAC-X64' and label=='ui-objects':
+                workers='20'
             else:workers=host_workers
             step([cmake,'--build',str(build),'--config','Release','--target',*names,'--parallel',workers],label)
     if install:
