@@ -27,7 +27,7 @@
 namespace {
 using namespace lc::viewer::render;
 namespace json = rapidjson;
-// Lvalue access remains a view; even a const temporary returns an owned value.
+// Lvalues are views; mutable rvalues transfer and const rvalues copy.
 #define CHECK_RECORDER_ACCESSOR(name, type) \
     static_assert(std::is_same<decltype(std::declval<PathRecorder&>().name()), const type&>::value, "mutable lvalue view"); \
     static_assert(std::is_same<decltype(std::declval<const PathRecorder&>().name()), const type&>::value, "const lvalue view"); \
@@ -128,7 +128,7 @@ bool sameStyle(const PaintState& a, const PaintState& b) {
 }
 void segment(PathRecorder& r) { r.moveTo({0, 0}); r.lineTo({3, 4}); }
 }
-TEST(CpuPainterContractTest, TemporaryRecorderAccessOwnsSnapshots) {
+TEST(CpuPainterContractTest, TemporaryRecorderAccessOwnsData) {
     const auto make = [] {
         PathRecorder r;r.source(.1,.2,.3,.4);r.dash({1,2});segment(r);r.stroke();r.moveTo({7,8});return r;
     };
@@ -139,8 +139,12 @@ TEST(CpuPainterContractTest, TemporaryRecorderAccessOwnsSnapshots) {
     ASSERT_EQ(1u,path.size());EXPECT_DOUBLE_EQ(7,path[0].point.x);EXPECT_DOUBLE_EQ(8,path[0].point.y);
     ASSERT_EQ(1u,commands.size());ASSERT_EQ(2u,commands[0].path.size());
     EXPECT_DOUBLE_EQ(3,commands[0].path[1].point.x);EXPECT_DOUBLE_EQ(.4,commands[0].state.rgba[3]);
-    auto named=make();const auto copy=std::move(named).commands();
-    EXPECT_EQ(1u,copy.size());EXPECT_EQ(1u,named.commands().size());
+    auto named=make();const auto movedCommands=std::move(named).commands();
+    EXPECT_EQ(1u,movedCommands.size());EXPECT_TRUE(named.commands().empty());
+    auto pathSource=make();const auto movedPath=std::move(pathSource).path();
+    EXPECT_EQ(1u,movedPath.size());EXPECT_TRUE(pathSource.path().empty());
+    auto stateSource=make();const auto movedState=std::move(stateSource).state();
+    EXPECT_EQ((std::vector<double>{1,2}),movedState.dash);EXPECT_TRUE(stateSource.state().dash.empty());
 }
 TEST(CpuPainterContractTest, CpuPathStateOrdinary) {
     Contract c("path-state", "ordinary"); PathRecorder r;

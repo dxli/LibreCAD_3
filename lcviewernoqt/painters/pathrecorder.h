@@ -2,6 +2,7 @@
 #include "pathcommand.h"
 #include "pathrecordinglimits.h"
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 namespace lc { namespace viewer { namespace render {
@@ -9,16 +10,20 @@ namespace lc { namespace viewer { namespace render {
 // caps/joins is passed separately to the CPU preparation API. Validation throws
 // a stable diagnostic and leaves state/path/commands intact on failure.
 // save/restore excludes the path. Stroke/fill consume it, including empty paths.
-// Lvalue access is a const view; temporary access returns an owned snapshot.
+// Lvalue access is a const view; rvalue access transfers owned data, while a
+// const rvalue returns a safe copy.
 // Later preparation reads snapshots, never live painter state.
 class PathRecorder {
 public:
     explicit PathRecorder(RecordingLimits limits = {});
     const PaintState& state() const & { return _state; }
+    PaintState state() && { return std::move(_state); }
     PaintState state() const && { return _state; }
     const std::vector<PathElement>& path() const & { return _path; }
+    std::vector<PathElement> path() && { return std::move(_path); }
     std::vector<PathElement> path() const && { return _path; }
     const std::vector<PathCommand>& commands() const & { return _commands; }
+    std::vector<PathCommand> commands() && { return std::move(_commands); }
     std::vector<PathCommand> commands() const && { return _commands; }
     void newPath();
     void newSubPath();

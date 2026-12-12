@@ -119,6 +119,21 @@ and package pins. The focused apt setup regressions pass 3/3, and the updated
 full script suite passes 923 tests with 12 expected macOS skips. A fresh
 exact-head five-platform source run for the correction is pending.
 
+### PR #453 recorder API transfer semantics — 2026-12-12
+
+Keep `PathRecorder`'s lvalue accessors as const views. Mutable rvalue accessors
+now move out the owned state, path or command batch; const rvalues still return
+copies, so temporary access remains lifetime-safe. This avoids deep copies when
+the caller explicitly consumes a recorder and does not alter recording or
+preparation behavior. Regression checks cover all three transfer paths and the
+existing const-temporary lifetime contract. The native macOS ARM64 C++ suite
+passes 454/454; all 923 script tests pass with 12 expected macOS skips. The
+Python plan's full/worktree/`origin/master` checks, 31 checker tests, 65-case/
+256-variant inventory, renderer workflow `actionlint`, and `git diff --check`
+pass. Exact-head five-platform source CI is pending after publication. Legacy
+stays default, acceptance gates remain open, and upstream reconciliation stays
+separate.
+
 ### PR #453 modular R2.4 fill-boundary update — 2026-12-09
 
 Provisional antialiasing now covers solid `PreparedFill` geometry. The
