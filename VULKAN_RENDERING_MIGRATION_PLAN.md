@@ -44,30 +44,28 @@ sixty fresh second-attempt executions or pristine first-attempt success.
 
 ### PR #453 modular R2.4 gradient-boundary update — 2026-12-11
 
-The provisional fill-boundary path now supports antialiased linear gradients
-when a boundary edge stays within one gradient segment. `GradientSampler` owns
-validated ordered stops and returns straight RGBA plus physical-pixel
-derivatives. The private `framepacking_p` module owns float-coordinate packing
-and coverage-boundary record assembly; its API accepts either constant straight
-RGBA or a `GradientSampler`, leaving generic field sampling private. The frame
-builder keeps ordered command composition, and the RHI layout remains in
-`coverageboundary`/`renderframe`. The edge shader evaluates the field at the
-covered pixel location and premultiplies once; corner fringe uses the gradient
-at its nearest boundary vertex. Exact-stop sampling selects the inward segment.
-Stop-crossing edges and unequal duplicate-stop gradients fail before frame
-publication.
+The modular frame-packing API now accepts antialiased gradients across stop-
+split boundary edges. At an exact stop, `GradientSampler::sampleBoundary` picks
+the one-sided field along the edge tangent; corners continue to use their
+inward direction. A color discontinuity that reaches a corner is rejected
+atomically when the adjacent one-sided colors disagree, because the current
+corner record cannot represent that split. Gradient mesh exterior intervals
+also retain their constant endpoint colors instead of interpolating through an
+infinite parameter range. Frame layout and shader inputs are unchanged.
 
-Regression coverage checks inward selection at exact stops, derivative packing,
-atomic rejection, and edge/corner rendered pixels. On macOS ARM64, the RHI and
-unit targets build, all452 C++ tests pass, the focused CPU gradient/frame tests
-pass6/6, the isolated runner integrity test passes1/1, the full script suite
-passes922 tests with12 expected macOS skips, the inventory validates65 cases /
-256 variants, and `git diff --check` passes. This host has no usable Metal or
-Vulkan device, so it does not provide a GPU pixel result. Exact-head five-
-platform source CI for the previous candidate was in progress when this modular
-refactor began; the pushed refactor requires fresh exact-head validation.
-Hard-stop AA, hatch AA, wider stroke AA and R2.4 completion remain open; legacy
-stays default and no acceptance gate moves.
+Regression checks cover both pixels at a hard stop, exactly-once feathering,
+one-sided sampling, accepted stop-crossing edges, and atomic fail-closed corner
+handling. On macOS ARM64, `lcunittest` passes452/452 and the full Metal RHI suite
+passes38/38 on the Apple M2 Max hardware route; renderer inventory validates65
+cases /256 variants. The first 922-test script run encountered a stale compiled
+RHI source digest because the source was edited during that run; preserve that
+failure. After freezing the source, the full suite passes922 tests with12
+expected macOS skips; the Python binding plan validator and `git diff --check`
+also pass. Prior modular head `76587586306e15cd3c7a58e10a27a6cd16a9ce14`
+passed67/67 jobs on the five source-platform routes; this candidate requires
+fresh exact-head validation. Corner discontinuities, hatch AA, wider stroke AA,
+full R2.4 integration and all acceptance gates remain open. Legacy stays
+default and upstream reconciliation stays separate.
 
 ### PR #453 modular R2.4 fill-boundary update — 2026-12-09
 

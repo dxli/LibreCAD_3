@@ -84,7 +84,13 @@ std::vector<CoverageBoundary> packCoverageBoundary(int width, int height,
             Point inward{-edge.outward.x - edge.endCorner.nextOutward.x,
                          -edge.outward.y - edge.endCorner.nextOutward.y};
             if (inward.x == 0 && inward.y == 0) inward = {-edge.outward.x, -edge.outward.y};
-            const auto field = sample(edge.end, inward);
+            const auto incoming = sample(edge.end, inward,
+                unit({edge.start.x - edge.end.x, edge.start.y - edge.end.y}));
+            const auto outgoing = sample(edge.end, inward,
+                unit({next.end.x - next.start.x, next.end.y - next.start.y}));
+            const auto field = sample(edge.end, inward, Point{});
+            check(incoming.rgba == outgoing.rgba && outgoing.rgba == field.rgba,
+                  "unsupported-gradient-corner-stop");
             const auto point = packVertex(width, height, edge.end, field.rgba, packedBound, ColorEncoding::Straight);
             CoverageBoundary record;
             record.kind = CoverageBoundaryKind::Corner;
@@ -97,11 +103,13 @@ std::vector<CoverageBoundary> packCoverageBoundary(int width, int height,
     }
     for (const auto& edge : boundary.edges) {
         const Point inward{-edge.outward.x, -edge.outward.y};
-        const auto field = sample(edge.start, inward), endField = sample(edge.end, inward);
+        const auto n = packedNormal(edge.outward);
+        const Point tangent = unit({edge.end.x - edge.start.x, edge.end.y - edge.start.y});
+        const auto field = sample(edge.start, inward, tangent);
+        const auto endField = sample(edge.end, inward, {-tangent.x, -tangent.y});
         continuous(field, endField, edge.start, edge.end);
         const auto a = packVertex(width, height, edge.start, field.rgba, packedBound, ColorEncoding::Straight);
         const auto b = packVertex(width, height, edge.end, endField.rgba, packedBound, ColorEncoding::Straight);
-        const auto n = packedNormal(edge.outward);
         check(a.x != b.x || a.y != b.y, "precision-limit");
         CoverageBoundary record;
         record.kind = CoverageBoundaryKind::Edge;
@@ -145,7 +153,7 @@ Vertex packVertex(int width, int height, Point point, const std::array<double,4>
 
 std::vector<CoverageBoundary> packCoverageBoundary(int width, int height,
     const PreparedCoverageBoundary& boundary, const std::array<double,4>& rgba, double positionBound) {
-    const auto sample = [&](Point, Point) {
+    const auto sample = [&](Point, Point, Point) {
         GradientFieldSample field;
         field.rgba = rgba;
         return field;
@@ -155,7 +163,9 @@ std::vector<CoverageBoundary> packCoverageBoundary(int width, int height,
 
 std::vector<CoverageBoundary> packCoverageBoundary(int width, int height,
     const PreparedCoverageBoundary& boundary, const GradientSampler& sampler, double positionBound) {
-    const auto sample = [&](Point point, Point inward) { return sampler.sample(point, inward); };
+    const auto sample = [&](Point point, Point inward, Point tangent) {
+        return sampler.sampleBoundary(point, inward, tangent);
+    };
     return packCoverageBoundary(width, height, boundary, sample, positionBound);
 }
 }}}

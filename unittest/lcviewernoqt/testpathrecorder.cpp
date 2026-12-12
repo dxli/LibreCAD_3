@@ -1897,11 +1897,25 @@ TEST(CpuPreparedFrameTest, FailedPackingAndInvalidPaintLeaveEarlierCommandsIntac
     PathRecorder stepped;stepped.rectangle({1,1},8,8);stepped.fill();
     PreparedGradientFill badGradient;badGradient.fill=prepareFill(stepped.commands()[0]);
     badGradient.gradient.start={0,0};badGradient.gradient.end={16,0};
-    badGradient.gradient.stops={{0,{{1,0,0,1}}},{.5,{{0,1,0,1}}},
-                                {.5,{{0,0,1,1}}},{1,{{1,1,1,1}}}};
+    badGradient.gradient.stops={{0,{{1,0,0,1}}},{.5,{{1,0,0,1}}},
+                                {.5,{{0,0,1,1}}},{1,{{0,0,1,1}}}};
+    const GradientSampler hardStopSampler(badGradient.gradient);
+    EXPECT_DOUBLE_EQ(0,hardStopSampler.sampleBoundary({8,4},{0,1},{-1,0}).rgba[2]);
+    EXPECT_DOUBLE_EQ(1,hardStopSampler.sampleBoundary({8,4},{0,1},{1,0}).rgba[2]);
     PreparedFrameBuilder unchanged(16,16,{{0,0,0,0}});
-    EXPECT_EQ("unsupported-gradient-antialias",diagnostic([&]{unchanged.append(badGradient);}));
-    EXPECT_TRUE(std::move(unchanged).finish().draws.empty());
+    EXPECT_NO_THROW(unchanged.append(badGradient));
+    const auto hardStopFrame=std::move(unchanged).finish();
+    ASSERT_EQ(1u,hardStopFrame.draws.size());
+    ASSERT_TRUE(hardStopFrame.draws[0].hasBoundaryCoverage());
+    EXPECT_NO_THROW(validateFrame(hardStopFrame));
+
+    PathRecorder cornerStop;cornerStop.rectangle({8,8},4,4);cornerStop.fill();
+    badGradient.fill=prepareFill(cornerStop.commands()[0]);
+    badGradient.gradient.start={0,0};badGradient.gradient.end={16,-16};
+    badGradient.gradient.stops={{0,{{1,0,0,1}}},{0,{{0,0,1,1}}},{1,{{0,0,1,1}}}};
+    PreparedFrameBuilder cornerUnchanged(16,16,{{0,0,0,0}});
+    EXPECT_EQ("unsupported-gradient-corner-stop",diagnostic([&]{cornerUnchanged.append(badGradient);}));
+    EXPECT_TRUE(std::move(cornerUnchanged).finish().draws.empty());
 }
 
 TEST(CpuPreparedFrameTest, SharedPositionBudgetAndSuspendedFramesFailClosed) {

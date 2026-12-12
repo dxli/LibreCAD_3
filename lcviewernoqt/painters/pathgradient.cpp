@@ -46,7 +46,7 @@ struct GradientPoint { Point point; double t; };
 
 std::array<double,4> colorAt(const Segment& segment, double t) {
     auto color = segment.start;
-    if (segment.high > segment.low) {
+    if (std::isfinite(segment.low) && std::isfinite(segment.high) && segment.high > segment.low) {
         const double fraction = std::clamp((t - segment.low) / (segment.high - segment.low), 0., 1.);
         for (unsigned channel = 0; channel < color.size(); ++channel)
             color[channel] = segment.start[channel] * (1 - fraction) + segment.end[channel] * fraction;
@@ -108,6 +108,10 @@ GradientSampler::GradientSampler(const LinearGradient& gradient, std::size_t sto
 
 GradientFieldSample GradientSampler::sample(Point point, Point interiorDirection) const {
     return sampleField(gradient_, axis_, denominator_, point, interiorDirection);
+}
+
+GradientFieldSample GradientSampler::sampleBoundary(Point point, Point inward, Point tangent) const {
+    return sample(point, dot(axis_, tangent) == 0 ? inward : tangent);
 }
 
 std::array<double,4> sampleGradient(const LinearGradient& gradient, Point point) {

@@ -22,6 +22,8 @@ public:
     const LinearGradient& gradient() const noexcept { return gradient_; }
     // At an exact stop, interiorDirection selects the adjacent segment inside the shape.
     GradientFieldSample sample(Point physicalPoint, Point interiorDirection = {}) const;
+    // Select the one-sided field along a stop-split boundary edge.
+    GradientFieldSample sampleBoundary(Point point, Point inward, Point tangent) const;
 private:
     LinearGradient gradient_;
     Point axis_{};

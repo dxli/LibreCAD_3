@@ -142,10 +142,6 @@ void appendGradient(Frame& frame, const PreparedGradientFill& prepared) {
     std::vector<CoverageBoundary> boundary;
     if (fill.state.antialias) {
         const GradientSampler sampler(prepared.gradient);
-        const auto& stops = sampler.gradient().stops;
-        for (std::size_t i = 1; i < stops.size(); ++i)
-            check(stops[i - 1].offset != stops[i].offset || stops[i - 1].rgba == stops[i].rgba,
-                  "unsupported-gradient-antialias");
         std::vector<Triangle> triangles;
         triangles.reserve(mesh.triangles.size());
         for (const auto& triangle : mesh.triangles)

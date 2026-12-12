@@ -506,6 +506,18 @@ TEST_F(RenderBuildTest, FillBoundaryCoverageFeathersEdgesAndHole) {
     cornerBuilder.append(prepareGradientFill(corner.commands()[0],axis));
     const auto cornerImage=renderer->render(std::move(cornerBuilder).finish());
     pixel(cornerImage,0,0,{{2,0,0,2}}); // Corner fringe uses the gradient at its nearest shape point.
+
+    PathRecorder hardStop;hardStop.source(1,0,0,.5);hardStop.rectangle({2.5,2.75},11,3);hardStop.fill();
+    LinearGradient discontinuous;discontinuous.start={0,0};discontinuous.end={16,0};
+    discontinuous.stops={{0,{{1,0,0,.5}}},{.53125,{{1,0,0,.5}}},
+                         {.53125,{{0,0,1,.5}}},{1,{{0,0,1,.5}}}};
+    PreparedFrameBuilder hardStopBuilder(16,8,{{0,0,0,0}});
+    hardStopBuilder.append(prepareGradientFill(hardStop.commands()[0],discontinuous));
+    const auto hardStopImage=renderer->render(std::move(hardStopBuilder).finish());
+    pixel(hardStopImage,7,3,{{128,0,0,128}}); // The lower side remains red.
+    pixel(hardStopImage,8,3,{{0,0,128,128}}); // The exact stop uses its increasing side.
+    pixel(hardStopImage,7,2,{{32,0,0,32}});   // Each side feathers once at the shared stop.
+    pixel(hardStopImage,8,2,{{0,0,32,32}});
 }
 TEST_F(RenderBuildTest, RecordedFillAndStrokePreserveHoleAndOrder) {
     using namespace lc::viewer::render;
