@@ -130,9 +130,11 @@ existing const-temporary lifetime contract. The native macOS ARM64 C++ suite
 passes 454/454; all 923 script tests pass with 12 expected macOS skips. The
 Python plan's full/worktree/`origin/master` checks, 31 checker tests, 65-case/
 256-variant inventory, renderer workflow `actionlint`, and `git diff --check`
-pass. Exact-head five-platform source CI is pending after publication. Legacy
-stays default, acceptance gates remain open, and upstream reconciliation stays
-separate.
+pass. Exact-head run [48956680205](https://github.com/dxli/LibreCAD_3/actions/runs/48956680205)
+for `2e0e45a6c88a1ff63e476767f8079d2daa37ace4` passes all 67 jobs, including
+Linux x64/ARM64, Windows x64, macOS ARM64/x64 and Intel RHI/Python profiles.
+Legacy stays default, acceptance gates remain open, and upstream reconciliation
+stays separate.
 
 ### PR #453 modular R2.4 fill-boundary update — 2026-12-09
 
