@@ -1338,7 +1338,6 @@ def build_host_source(args):
     host_names=(['librecad']+(['lcui'] if tests else []) if ui else [])+(['luacmdinterface'] if cli else [])
     test_names=['lcunittest','lcviewer_cpu_headercheck'] if tests else []
     overlap_tests=ui and tests and args.platform.startswith('MAC-')
-    split_intel_tests=overlap_tests and args.platform=='MAC-X64'
     # Each independent library retains the command cap; combined cold Python
     # and Lua compilation must not exhaust it before either target finishes.
     # All stages still share the original total profile deadline.
@@ -1363,19 +1362,18 @@ def build_host_source(args):
     else:
         for name in libraries:
             step([cmake,'--build',str(build),'--config','Release','--target',name,'--parallel',host_workers],'library-'+name)
-    # macOS test objects must build before UI completion to fit the same total
-    # profile budget; ARM overlaps widget work, while Intel keeps a capped step.
+    # macOS test objects build before UI completion; Ninja can overlap them
+    # with independent widget work within the existing per-command cap.
     for label,names in (('ui-bindings',['lcui_bindings_objects'] if ui else []),
             ('ui-objects',['lcui_objects'] if ui else []),
             ('ui-widgets',(['lcui_widgets_objects'] if ui else [])+
-                (test_names if overlap_tests and not split_intel_tests else [])),
-            ('tests',test_names if split_intel_tests else []),
+                (test_names if overlap_tests else [])),
             ('hosts',host_names),
-            ('tests',test_names if not overlap_tests and not split_intel_tests else [])):
+            ('tests',test_names if not overlap_tests else [])):
         if names:
-            # Intel Mac UI, widget and test objects need separate capped builds.
-            if args.platform=='MAC-X64' and label=='tests':workers='20'
-            elif overlap_tests and (label in ('ui-widgets','tests') or
+            # Let independent Intel Mac widget and test objects share one
+            # capped Ninja invocation and the same parallel worker pool.
+            if overlap_tests and (label in ('ui-widgets','tests') or
                                     (args.platform=='MAC-X64' and label=='ui-objects')):
                 workers='20' if args.platform=='MAC-X64' else '6'
             else:workers=host_workers

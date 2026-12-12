@@ -137,6 +137,20 @@ budget after compiling tests and before CLI checks. The updated worker setting
 awaits exact-head five-platform validation. Legacy stays default, acceptance
 gates remain open, and upstream reconciliation stays separate.
 
+### PR #453 Intel Mac source-stage scheduling — 2026-12-12
+
+The exact-head run `49000683329` on `3b25aac9` passed 49 source profiles. Ten
+Mac jobs were canceled before runner assignment, the UI profile hit a transient
+DNS failure restoring pinned dependencies, and the Intel `both/tests ON` host
+profile exhausted its 1,200-second budget after the separate UI-widget build
+and during `lcunittest` compilation. Schedule `lcui_widgets_objects`,
+`lcunittest`, and `lcviewer_cpu_headercheck` in one Ninja invocation so their
+independent work can share the existing 20-worker pool. The 300-second command
+cap, 1,200-second profile budget, assertions, and legacy default remain unchanged.
+The runner fixture suite passes 166/166; exact-head five-platform validation of
+this scheduling update is pending. Acceptance gates remain open, and upstream
+reconciliation stays separate.
+
 ### PR #453 modular R2.4 fill-boundary update — 2026-12-09
 
 Provisional antialiasing now covers solid `PreparedFill` geometry. The

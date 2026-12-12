@@ -1188,11 +1188,11 @@ class HostSourceTests(unittest.TestCase):
                     self.assertLess(stages.index('lcui_widgets_objects'),stages.index('librecad'))
                     widgets=next(c for c,e in self.commands if '--target' in c and c[c.index('--target')+1]=='lcui_widgets_objects')
                     widget_targets=widgets[widgets.index('--target')+1:widgets.index('--parallel')]
-                    overlap=tests=='ON' and self.args.platform=='MAC-ARM64'
+                    overlap=tests=='ON' and self.args.platform.startswith('MAC-')
                     self.assertEqual(overlap,'lcunittest' in widget_targets)
                     self.assertEqual(overlap,'lcviewer_cpu_headercheck' in widget_targets)
                     if tests=='ON' and self.args.platform=='MAC-X64':
-                        self.assertLess(stages.index('lcui_widgets_objects'),stages.index('lcunittest'))
+                        self.assertEqual(['lcui_widgets_objects','lcunittest','lcviewer_cpu_headercheck'],widget_targets)
                     configure=self.commands[0][0]
                     for flag in ('WITH_QT_UI','WITH_LUACMDINTERFACE','WITH_PERSISTENCE'):
                         self.assertIn('-D'+flag+':BOOL=ON',configure)
@@ -1218,11 +1218,8 @@ class HostSourceTests(unittest.TestCase):
                 builds=[c[c.index('--target')+1:c.index('--parallel')] for c,e in self.commands if '--target' in c]
                 widget_build=next(targets for targets in builds if targets[0]=='lcui_widgets_objects')
                 if platform=='MAC-X64':
-                    self.assertEqual(['lcui_widgets_objects'],widget_build)
-                    test_build=next(targets for targets in builds if targets[0]=='lcunittest')
-                    self.assertEqual(['lcunittest','lcviewer_cpu_headercheck'],test_build)
-                    self.assertLess(builds.index(widget_build),builds.index(test_build))
-                    test_command=next(c for c,e in self.commands if '--target' in c and c[c.index('--target')+1]=='lcunittest')
+                    self.assertEqual(['lcui_widgets_objects','lcunittest','lcviewer_cpu_headercheck'],widget_build)
+                    test_command=next(c for c,e in self.commands if '--target' in c and 'lcunittest' in c)
                     self.assertEqual('20',test_command[test_command.index('--parallel')+1])
                     self.assertEqual([
                         ['lckernel','lcviewernoqt'],
