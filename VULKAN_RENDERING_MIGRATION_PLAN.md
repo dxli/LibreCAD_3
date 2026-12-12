@@ -121,20 +121,21 @@ exact-head five-platform source run for the correction is pending.
 
 ### PR #453 recorder API transfer semantics — 2026-12-12
 
-Keep `PathRecorder`'s lvalue accessors as const views. Mutable rvalue accessors
-now move out the owned state, path or command batch; const rvalues still return
-copies, so temporary access remains lifetime-safe. This avoids deep copies when
-the caller explicitly consumes a recorder and does not alter recording or
-preparation behavior. Regression checks cover all three transfer paths and the
-existing const-temporary lifetime contract. The native macOS ARM64 C++ suite
-passes 454/454; all 923 script tests pass with 12 expected macOS skips. The
-Python plan's full/worktree/`origin/master` checks, 31 checker tests, 65-case/
-256-variant inventory, renderer workflow `actionlint`, and `git diff --check`
-pass. Exact-head run [48956680205](https://github.com/dxli/LibreCAD_3/actions/runs/48956680205)
-for `2e0e45a6c88a1ff63e476767f8079d2daa37ace4` passes all 67 jobs, including
-Linux x64/ARM64, Windows x64, macOS ARM64/x64 and Intel RHI/Python profiles.
-Legacy stays default, acceptance gates remain open, and upstream reconciliation
-stays separate.
+Keep `PathRecorder`'s lvalue accessors as const views. One rvalue `PathSnapshot`
+transfers the current state, path, and command batch together; const rvalues copy
+safely. This prevents partial moves and makes ownership explicit. Hatch recording
+uses the snapshot to move captured commands instead of copying. Regression checks
+cover complete ownership and temporary lifetime. Intel Mac host profiles now use
+16 workers for the cold kernel and final host stages, retaining the existing
+300-second command and 1,200-second total limits. Native macOS ARM64 `lcunittest`
+passes 454/454; all 923 script tests pass with 12 expected macOS skips; focused
+source/profile tests pass 3/3. Plan full/worktree/`origin/master`, 31 checker
+tests, the 65-case/256-variant inventory, renderer workflow `actionlint`, and
+`git diff --check` pass. The prior exact-head run `48978173209` passed the other
+platform profiles; its MAC-X64 both/tests-ON profile exhausted the existing total
+budget after compiling tests and before CLI checks. The updated worker setting
+awaits exact-head five-platform validation. Legacy stays default, acceptance
+gates remain open, and upstream reconciliation stays separate.
 
 ### PR #453 modular R2.4 fill-boundary update — 2026-12-09
 

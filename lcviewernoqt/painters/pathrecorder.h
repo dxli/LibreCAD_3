@@ -6,25 +6,30 @@
 #include <vector>
 
 namespace lc { namespace viewer { namespace render {
+struct PathSnapshot {
+    PaintState state;
+    std::vector<PathElement> path;
+    std::vector<PathCommand> commands;
+};
+
 // Owns the recorded path and painter state. Preparation policy such as stroke
 // caps/joins is passed separately to the CPU preparation API. Validation throws
 // a stable diagnostic and leaves state/path/commands intact on failure.
 // save/restore excludes the path. Stroke/fill consume it, including empty paths.
-// Lvalue access is a const view; rvalue access transfers owned data, while a
-// const rvalue returns a safe copy.
+// Lvalue access is a const view; snapshot() transfers all output together, while
+// a const rvalue returns a safe copy.
 // Later preparation reads snapshots, never live painter state.
 class PathRecorder {
 public:
     explicit PathRecorder(RecordingLimits limits = {});
     const PaintState& state() const & { return _state; }
-    PaintState state() && { return std::move(_state); }
-    PaintState state() const && { return _state; }
+    const PaintState& state() const && = delete;
     const std::vector<PathElement>& path() const & { return _path; }
-    std::vector<PathElement> path() && { return std::move(_path); }
-    std::vector<PathElement> path() const && { return _path; }
+    const std::vector<PathElement>& path() const && = delete;
     const std::vector<PathCommand>& commands() const & { return _commands; }
-    std::vector<PathCommand> commands() && { return std::move(_commands); }
-    std::vector<PathCommand> commands() const && { return _commands; }
+    const std::vector<PathCommand>& commands() const && = delete;
+    PathSnapshot snapshot() && { return {std::move(_state), std::move(_path), std::move(_commands)}; }
+    PathSnapshot snapshot() const && { return {_state, _path, _commands}; }
     void newPath();
     void newSubPath();
     void moveTo(Point p);

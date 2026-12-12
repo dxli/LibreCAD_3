@@ -241,7 +241,7 @@ class SourceBuildTests(unittest.TestCase):
         self.assertIn('bezierCount()',capture);self.assertIn('bezierAt(i)',capture)
         self.assertNotIn('->beziers()',capture)
         self.assertIn('captureCadEntity',production)
-        self.assertIn('recorder.commands()',production)
+        self.assertIn('std::move(recorder).snapshot().commands',production)
         for forbidden in ('#include <Q','#include <cairo','glDraw','QRhi'):
             self.assertNotIn(forbidden,production)
 
@@ -1206,7 +1206,7 @@ class HostSourceTests(unittest.TestCase):
                     self.assertEqual('offscreen',self.commands[-1][1]['QT_QPA_PLATFORM'])
                     libraries=[c for c,e in self.commands if '--target' in c and c[c.index('--target')+1]=='lcluascript']
                     self.assertEqual(1,len(libraries))
-                    workers='10' if self.args.platform=='MAC-X64' else runner.source_parallelism()
+                    workers='16' if self.args.platform=='MAC-X64' else runner.source_parallelism()
                     self.assertEqual(['lcluascript','--parallel',workers],libraries[0][libraries[0].index('--target')+1:])
 
     def test_macos_profiles_stage_qt_tests_under_individual_build_caps(self):
@@ -1241,7 +1241,7 @@ class HostSourceTests(unittest.TestCase):
                     expected=('20' if platform=='MAC-X64' and targets[0] in
                               ('lckernel','lcviewer_opengl','persistence','lcluascript','lcpythonscript',
                                'lcui_objects','lcui_widgets_objects','lcunittest') else
-                              '10' if platform=='MAC-X64' else
+                              '16' if platform=='MAC-X64' else
                               workers if 'lcui_widgets_objects' in targets else runner.source_parallelism())
                     self.assertEqual(expected,build[build.index('--parallel')+1])
 
