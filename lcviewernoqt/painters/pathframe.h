@@ -9,9 +9,10 @@ struct PreparedFill;
 struct PreparedGradientFill;
 struct PreparedTiledHatch;
 
-// Builds ordered fills/strokes as one coverage domain per command. Unsupported
-// antialiasing fails rather than being silently discarded.
-// Cross-device certification of the position-error reserve remains open.
+// Packs ordered CPU-prepared draws into a pixel-space frame. Antialiased solid
+// fills/strokes get shared-boundary coverage here; unsupported combinations
+// fail. A failed append leaves earlier draws intact. finish() validates and
+// transfers the frame. Cross-device position-error certification remains open.
 class PreparedFrameBuilder {
 public:
     PreparedFrameBuilder(int width, int height, std::array<float,4> clear = {{0,0,0,1}});

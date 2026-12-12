@@ -1822,7 +1822,7 @@ TEST(CpuAntialiasTest, IsolatedAnalyticLinePathProducesOneBoundedFrameRange) {
     EXPECT_THROW(validateFrame(malformed),std::invalid_argument);
 }
 
-TEST(CpuAntialiasTest, UnsupportedLineStateLeavesOutputAndFrameUntouched) {
+TEST(CpuAntialiasTest, UnsupportedAnalyticLineStateLeavesOutputAndFrameUntouched) {
     PathRecorder recorder;recorder.moveTo({1,1});recorder.lineTo({4,1});recorder.stroke();
     PreparedAnalyticLine output;output.start={7,9};
     auto command=recorder.commands()[0];command.state.transform.tx=1;
@@ -1835,15 +1835,46 @@ TEST(CpuAntialiasTest, UnsupportedLineStateLeavesOutputAndFrameUntouched) {
     EXPECT_EQ(StrokeCap::Square,output.cap);
     EXPECT_THROW(prepareAnalyticLine(recorder.commands()[0],static_cast<StrokeCap>(99),output),std::invalid_argument);
 
-    recorder.moveTo({4,1});recorder.lineTo({7,1});recorder.stroke();
     PreparedFrameBuilder builder(16,16);
     ASSERT_TRUE(prepareAnalyticLine(recorder.commands()[0],{},output));builder.append(output);
     auto invalid=output;invalid.rgba[0]=2;
     EXPECT_EQ("invalid-color",diagnostic([&]{builder.append(invalid);}));
     const auto beforeLines=1u,beforeDraws=1u;
-    EXPECT_EQ("unsupported-frame-antialias",diagnostic([&]{builder.append(prepareStroke(recorder.commands()[1]));}));
+    PathRecorder corner;corner.moveTo({1,1});corner.lineTo({5,1});corner.lineTo({5,5});corner.stroke();
+    EXPECT_EQ("nonmanifold-coverage-edge",diagnostic([&]{builder.append(prepareStroke(corner.commands()[0]));}));
     const auto frame=std::move(builder).finish();
     EXPECT_EQ(beforeLines,frame.analyticLines.size());EXPECT_EQ(beforeDraws,frame.draws.size());
+}
+
+TEST(CpuAntialiasTest, TessellatedStrokeUsesCertifiedBoundaryAndRejectsJoinedOverlap) {
+    const auto expectBoundary = [](const PreparedStroke& stroke) {
+        PreparedFrameBuilder builder(32, 32, {{0,0,0,0}});
+        builder.append(stroke);
+        const auto frame = std::move(builder).finish();
+        ASSERT_EQ(1u, frame.draws.size());
+        EXPECT_TRUE(frame.draws[0].hasBoundaryCoverage());
+        EXPECT_EQ(Coverage::Union, frame.draws[0].coverage);
+        EXPECT_NO_THROW(validateFrame(frame));
+    };
+    PathRecorder line; line.lineWidth(2); line.moveTo({2, 5}); line.lineTo({10, 5}); line.stroke();
+    expectBoundary(prepareStroke(line.commands()[0]));
+    StrokeStyle round; round.cap = StrokeCap::Round;
+    expectBoundary(prepareStroke(line.commands()[0], round));
+    auto dashed = line.commands()[0]; dashed.state.dash = {3, 2};
+    expectBoundary(prepareStroke(dashed));
+    PathRecorder curve; curve.lineWidth(2); curve.moveTo({2, 8});
+    curve.cubicTo({4, 1}, {8, 1}, {10, 8}); curve.stroke();
+    expectBoundary(prepareStroke(curve.commands()[0]));
+
+    PathRecorder corner; corner.lineWidth(2); corner.moveTo({2, 2});
+    corner.lineTo({10, 2}); corner.lineTo({10, 10}); corner.stroke();
+    auto joined = prepareStroke(corner.commands()[0]);
+    PreparedFrameBuilder builder(32, 32, {{0,0,0,0}});
+    builder.append(prepareStroke(line.commands()[0]));
+    EXPECT_EQ("nonmanifold-coverage-edge", diagnostic([&] { builder.append(joined); }));
+    const auto frame = std::move(builder).finish();
+    ASSERT_EQ(1u, frame.draws.size());
+    EXPECT_TRUE(frame.draws[0].hasBoundaryCoverage());
 }
 
 TEST(CpuPreparedFrameTest, PacksHatchMaskBeforePremultipliedInk) {
@@ -1881,8 +1912,9 @@ TEST(CpuPreparedFrameTest, FailedPackingAndInvalidPaintLeaveEarlierCommandsIntac
     EXPECT_EQ("invalid-position-bound",diagnostic([&]{builder.append(bad);}));
     bad=good;bad.state.rgba[0]=2;
     EXPECT_EQ("invalid-color",diagnostic([&]{builder.append(bad);}));
-    bad=good;bad.state.antialias=true;
-    EXPECT_EQ("unsupported-frame-antialias",diagnostic([&]{builder.append(bad);}));
+    PathRecorder corner;corner.antialias(false);corner.moveTo({1,1});corner.lineTo({5,1});corner.lineTo({5,5});corner.stroke();
+    bad=prepareStroke(corner.commands()[0]);bad.state.antialias=true;
+    EXPECT_EQ("nonmanifold-coverage-edge",diagnostic([&]{builder.append(bad);}));
     bad=good;bad.coverage=static_cast<StrokeCoverage>(99);
     EXPECT_EQ("invalid-stroke-coverage",diagnostic([&]{builder.append(bad);}));
     PreparedGradientFill gradient;gradient.fill.triangles=good.triangles;

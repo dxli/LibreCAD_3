@@ -99,9 +99,21 @@ void packTriangles(const Frame& frame, std::vector<Vertex>& vertices,
             vertices.push_back(packVertex(frame.width, frame.height, point, rgba, positionBound, encoding));
 }
 
+std::vector<CoverageBoundary> prepareSolidBoundary(const Frame& frame,
+        const std::vector<Triangle>& triangles, const PaintState& state, double positionBound) {
+    const auto used = frame.vertices.size() + frame.analyticLines.size() + frame.coverageBoundaries.size();
+    check(used <= MaxFrameElements, "vertex-limit");
+    const auto available = MaxFrameElements - used;
+    check(triangles.size() <= available / 3, "vertex-limit");
+    CoverageLimits limits;
+    limits.maxInputTriangles = std::min(limits.maxInputTriangles, triangles.size());
+    limits.maxOutputElements = std::min(limits.maxOutputElements, available - triangles.size() * 3);
+    const auto geometry = prepareCoverageBoundary(triangles, limits);
+    return packCoverageBoundary(frame.width, frame.height, geometry, state.rgba, positionBound);
+}
+
 void appendSolid(Frame& frame, const std::vector<Triangle>& triangles,
-                 const PaintState& state, double positionBound,
-                 std::vector<CoverageBoundary> boundary = {}) {
+                 const PaintState& state, double positionBound) {
     validatePaint(state, positionBound);
     check(frame.analyticLines.size() <= MaxFrameElements - frame.vertices.size() &&
           frame.coverageBoundaries.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size() &&
@@ -109,10 +121,11 @@ void appendSolid(Frame& frame, const std::vector<Triangle>& triangles,
                                frame.coverageBoundaries.size()) / 3,
           "vertex-limit");
     if (triangles.empty()) return;
-    check(!state.antialias || !boundary.empty(), "unsupported-frame-antialias");
-    check(state.antialias || boundary.empty(), "unexpected-frame-boundary");
     validateAppendTarget(frame);
 
+    auto boundary = state.antialias
+        ? prepareSolidBoundary(frame, triangles, state, positionBound)
+        : std::vector<CoverageBoundary>{};
     std::vector<Vertex> vertices;
     vertices.reserve(triangles.size() * 3);
     packTriangles(frame, vertices, triangles, state.rgba, positionBound, ColorEncoding::Premultiplied);
@@ -198,19 +211,7 @@ void PreparedFrameBuilder::append(const PreparedAnalyticLine& line) {
 }
 
 void PreparedFrameBuilder::append(const PreparedFill& fill) {
-    if (!fill.state.antialias) {
-        appendSolid(frame_, fill.triangles, fill.state, fill.positionBound);
-        return;
-    }
-    CoverageLimits limits;
-    const auto available = MaxFrameElements - frame_.vertices.size() - frame_.analyticLines.size() -
-                           frame_.coverageBoundaries.size();
-    check(fill.triangles.size() <= available / 3, "vertex-limit");
-    limits.maxInputTriangles = std::min(limits.maxInputTriangles, available / 3);
-    limits.maxOutputElements = std::min(limits.maxOutputElements, available - fill.triangles.size() * 3);
-    const auto geometry = prepareCoverageBoundary(fill.triangles, limits);
-    appendSolid(frame_, fill.triangles, fill.state, fill.positionBound,
-                packCoverageBoundary(frame_.width, frame_.height, geometry, fill.state.rgba, fill.positionBound));
+    appendSolid(frame_, fill.triangles, fill.state, fill.positionBound);
 }
 
 void PreparedFrameBuilder::append(const PreparedGradientFill& fill) {

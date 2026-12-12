@@ -67,6 +67,31 @@ fresh exact-head validation. Corner discontinuities, hatch AA, wider stroke AA,
 full R2.4 integration and all acceptance gates remain open. Legacy stays
 default and upstream reconciliation stays separate.
 
+### Provisional R2.4 tessellated-stroke boundaries — 2026-12-12
+
+A single solid-geometry packer now owns validation, antialias boundary
+extraction, vertex packing, and ordered publication for both prepared fills
+and strokes. Existing stroke meshes reuse the typed `CoverageBoundary` range
+and union resolve; frame layout, shader inputs, and the analytic straight-line
+path remain compact and unchanged. The coverage fringe spans half a physical
+pixel inward and outward, with stencil ownership preventing the interior
+triangles from blending a second time.
+
+CPU and Metal regressions certify partitionable butt/round-cap lines, dashed
+runs, and a flattened cubic stroke. Pixel checks cover both sides of a stroke
+edge, duplicate-command exactly-once blending, transparent and opaque targets,
+round caps, dash gaps, and curve interiors. Joined stroke meshes with overlap
+fail with `nonmanifold-coverage-edge` before the frame changes. This does not
+yet certify joins or antialiased hatch clipping; the hatch's clipped ink union
+still needs boundary extraction that preserves the mask intersection.
+
+On the native Mac ARM64 Metal route, `lcunittest` passes 453/453, the complete
+RHI suite passes 40/40, and the renderer-runner regressions pass 39/39. The full
+repository script suite passes 922 tests with 12 expected macOS skips; the
+frozen source also passes `git diff --check`. Exact-head five-platform source CI is
+pending. R2.4 remains provisional; legacy stays default and all D1–D6,
+platform, hardware, application, release, and retirement gates stay open.
+
 ### PR #453 modular R2.4 fill-boundary update — 2026-12-09
 
 Provisional antialiasing now covers solid `PreparedFill` geometry. The

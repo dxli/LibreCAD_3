@@ -469,6 +469,64 @@ TEST_F(RenderBuildTest, AnalyticLineAntialiasUsesBoundedSubpixelCoverage) {
     pixel(capPixels,3,7,{{112,0,0,112}});   // Round cap follows the endpoint circle.
     pixel(capPixels,3,11,{{191,0,0,191}});  // Square cap extends by the radius.
 }
+TEST_F(RenderBuildTest, TessellatedStrokeBoundaryFeathersAndResolvesOnce) {
+    using namespace lc::viewer::render;
+    PathRecorder recorder; recorder.source(1,0,0,.5); recorder.lineWidth(2);
+    recorder.moveTo({2,6.25}); recorder.lineTo({14,6.25}); recorder.stroke();
+    recorder.moveTo({2,6.25}); recorder.lineTo({14,6.25}); recorder.stroke();
+    PreparedFrameBuilder builder(16,16,{{0,0,0,0}});
+    builder.append(prepareStroke(recorder.commands()[0]));
+    builder.append(prepareStroke(recorder.commands()[1]));
+    const auto frame = std::move(builder).finish();
+    ASSERT_EQ(2u, frame.draws.size());
+    EXPECT_TRUE(frame.draws[0].hasBoundaryCoverage());
+    EXPECT_TRUE(frame.draws[1].hasBoundaryCoverage());
+    const auto image = renderer->render(frame);
+    EXPECT_EQ(2u, image.drawCount);
+    pixel(image,8,6,{{192,0,0,192}}); // One OVER for each duplicated stroke.
+    pixel(image,8,5,{{156,0,0,156}}); // The inner side of the upper edge is feathered.
+    pixel(image,8,7,{{60,0,0,60}});    // The outer side of the lower edge is feathered.
+    pixel(image,8,4,{{0,0,0,0}});
+    PreparedFrameBuilder opaque(16,16,{{0,0,0,1}});
+    opaque.append(prepareStroke(recorder.commands()[0]));
+    opaque.append(prepareStroke(recorder.commands()[1]));
+    const auto opaqueImage = renderer->render(std::move(opaque).finish());
+    pixel(opaqueImage,8,6,{{191,0,0,255}});
+    pixel(opaqueImage,8,5,{{156,0,0,255}});
+}
+TEST_F(RenderBuildTest, TessellatedStrokeCapsDashesAndCurvesKeepBoundaryCoverage) {
+    using namespace lc::viewer::render;
+    PathRecorder capped; capped.source(1,0,0,.5); capped.lineWidth(2);
+    capped.moveTo({4,4.25}); capped.lineTo({12,4.25}); capped.stroke();
+    StrokeStyle round; round.cap = StrokeCap::Round;
+    const auto roundStroke = prepareStroke(capped.commands()[0], round);
+    PreparedFrameBuilder capBuilder(16,16,{{0,0,0,0}}); capBuilder.append(roundStroke);
+    const auto capFrame = std::move(capBuilder).finish();
+    ASSERT_TRUE(capFrame.draws[0].hasBoundaryCoverage());
+    const auto capImage = renderer->render(capFrame);
+    EXPECT_EQ(1u,capImage.drawCount);
+    pixel(capImage,3,4,{{117,0,0,117}});
+
+    auto dashed = capped.commands()[0]; dashed.path[0].point = {2,6.25};
+    dashed.path[1].point = {14,6.25}; dashed.state.dash = {3,2};
+    PreparedFrameBuilder dashBuilder(16,16,{{0,0,0,0}}); dashBuilder.append(prepareStroke(dashed));
+    const auto dashFrame = std::move(dashBuilder).finish();
+    ASSERT_TRUE(dashFrame.draws[0].hasBoundaryCoverage());
+    const auto dashImage = renderer->render(dashFrame);
+    EXPECT_EQ(1u,dashImage.drawCount);
+    pixel(dashImage,3,6,{{128,0,0,128}});
+    pixel(dashImage,6,6,{{0,0,0,0}});
+
+    PathRecorder curve; curve.source(1,0,0,.5); curve.lineWidth(2);
+    curve.moveTo({2,8}); curve.cubicTo({4,1},{8,1},{10,8}); curve.stroke();
+    PreparedFrameBuilder curveBuilder(16,16,{{0,0,0,0}});
+    curveBuilder.append(prepareStroke(curve.commands()[0]));
+    const auto curveFrame = std::move(curveBuilder).finish();
+    ASSERT_TRUE(curveFrame.draws[0].hasBoundaryCoverage());
+    const auto curveImage = renderer->render(curveFrame);
+    EXPECT_EQ(1u,curveImage.drawCount);
+    pixel(curveImage,6,3,{{128,0,0,128}});
+}
 TEST_F(RenderBuildTest, FillBoundaryCoverageFeathersEdgesAndHole) {
     using namespace lc::viewer::render;
     PathRecorder recorder; recorder.source(1,0,0,.5);

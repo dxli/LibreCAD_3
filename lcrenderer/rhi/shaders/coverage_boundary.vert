@@ -27,8 +27,10 @@ void main()
     if (inKind == 0u) {
         vec2 outerA = inA + inN0 * 0.5;
         vec2 outerB = inB + inN0 * 0.5;
-        p = corner == 0 || corner == 3 ? inA :
-            corner == 1 ? inB : corner == 2 || corner == 4 ? outerB : outerA;
+        vec2 innerA = inA - inN0 * 0.5;
+        vec2 innerB = inB - inN0 * 0.5;
+        p = corner == 0 || corner == 3 ? innerA :
+            corner == 1 ? innerB : corner == 2 || corner == 4 ? outerB : outerA;
     } else {
         vec2 offset = corner == 0 ? vec2(-0.5, -0.5) :
                       corner == 1 ? vec2( 0.5, -0.5) :

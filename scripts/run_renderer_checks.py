@@ -210,6 +210,8 @@ def native_platform():
 # Metal is permitted here only through the existing R1 source configuration.
 RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderBuildTest.AnalyticLineAntialiasUsesBoundedSubpixelCoverage',
+    'RenderBuildTest.TessellatedStrokeBoundaryFeathersAndResolvesOnce',
+    'RenderBuildTest.TessellatedStrokeCapsDashesAndCurvesKeepBoundaryCoverage',
     'RenderBuildTest.FillBoundaryCoverageFeathersEdgesAndHole',
     'RenderBuildTest.GradientFillUsesStraightAlphaInterpolation',
     'RenderBuildTest.UnionCoverageBlendsOnceAndPreservesDrawOrder',
