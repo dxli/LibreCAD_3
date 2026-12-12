@@ -40,8 +40,7 @@ void appendAnalyticLine(Frame& frame, const PreparedAnalyticLine& line) {
     check(std::isfinite(length) && length > 0 && std::isfinite(line.radius) &&
           line.radius > 0 && line.radius <= 1e8,
           "invalid-analytic-line");
-    check(frame.analyticLines.size() < MaxFrameElements &&
-          frame.vertices.size() <= MaxFrameElements - frame.analyticLines.size() - 1, "vertex-limit");
+    check(remainingFrameElements(frame) > 0, "vertex-limit");
     validateAppendTarget(frame);
 
     const float radius = float(line.radius);
@@ -66,12 +65,8 @@ void appendAnalyticLine(Frame& frame, const PreparedAnalyticLine& line) {
 void publish(Frame& frame, const std::vector<Vertex>& vertices,
              Coverage coverage, ColorEncoding encoding, std::size_t maskCount = 0,
              std::vector<CoverageBoundary> boundary = {}) {
-    check(frame.analyticLines.size() <= MaxFrameElements - frame.vertices.size() &&
-          frame.coverageBoundaries.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size() &&
-          vertices.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size() -
-                             frame.coverageBoundaries.size() &&
-          boundary.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size() -
-                                     frame.coverageBoundaries.size() - vertices.size(), "vertex-limit");
+    const auto available = remainingFrameElements(frame);
+    check(vertices.size() <= available && boundary.size() <= available - vertices.size(), "vertex-limit");
     check(maskCount <= vertices.size() && maskCount % 3 == 0 &&
           (vertices.size() - maskCount) % 3 == 0, "invalid-hatch-mask");
     if (vertices.empty() || maskCount == vertices.size()) return;
@@ -101,9 +96,7 @@ void packTriangles(const Frame& frame, std::vector<Vertex>& vertices,
 
 std::vector<CoverageBoundary> prepareSolidBoundary(const Frame& frame,
         const std::vector<Triangle>& triangles, const PaintState& state, double positionBound) {
-    const auto used = frame.vertices.size() + frame.analyticLines.size() + frame.coverageBoundaries.size();
-    check(used <= MaxFrameElements, "vertex-limit");
-    const auto available = MaxFrameElements - used;
+    const auto available = remainingFrameElements(frame);
     check(triangles.size() <= available / 3, "vertex-limit");
     CoverageLimits limits;
     limits.maxInputTriangles = std::min(limits.maxInputTriangles, triangles.size());
@@ -115,11 +108,7 @@ std::vector<CoverageBoundary> prepareSolidBoundary(const Frame& frame,
 void appendSolid(Frame& frame, const std::vector<Triangle>& triangles,
                  const PaintState& state, double positionBound) {
     validatePaint(state, positionBound);
-    check(frame.analyticLines.size() <= MaxFrameElements - frame.vertices.size() &&
-          frame.coverageBoundaries.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size() &&
-          triangles.size() <= (MaxFrameElements - frame.vertices.size() - frame.analyticLines.size() -
-                               frame.coverageBoundaries.size()) / 3,
-          "vertex-limit");
+    check(triangles.size() <= remainingFrameElements(frame) / 3, "vertex-limit");
     if (triangles.empty()) return;
     validateAppendTarget(frame);
 
@@ -138,11 +127,7 @@ void appendGradient(Frame& frame, const PreparedGradientFill& prepared) {
     if (fill.triangles.empty()) return;
     validateAppendTarget(frame);
 
-    check(frame.vertices.size() <= MaxFrameElements - frame.analyticLines.size() &&
-          frame.coverageBoundaries.size() <= MaxFrameElements - frame.vertices.size() - frame.analyticLines.size(),
-          "vertex-limit");
-    const auto used = frame.vertices.size() + frame.analyticLines.size() + frame.coverageBoundaries.size();
-    const auto available = MaxFrameElements - used;
+    const auto available = remainingFrameElements(frame);
     const auto mesh = prepareGradientMesh(prepared, {available, MaxFrameElements});
     const double bound = std::nextafter(fill.positionBound + mesh.positionBound,
                                         std::numeric_limits<double>::infinity());
@@ -177,7 +162,7 @@ void appendHatch(Frame& frame, const PreparedTiledHatch& hatch) {
     validatePaint(mask.state, bound);
     validatePaint(ink.state, bound);
     check(ink.coverage == StrokeCoverage::UnionBeforeOver, "invalid-stroke-coverage");
-    const auto available = MaxFrameElements - frame.vertices.size() - frame.analyticLines.size();
+    const auto available = remainingFrameElements(frame);
     check(mask.triangles.size() <= available / 3 &&
           ink.triangles.size() <= available / 3 - mask.triangles.size(), "vertex-limit");
     const std::size_t maskCount = mask.triangles.size() * 3, inkCount = ink.triangles.size() * 3;

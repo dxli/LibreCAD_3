@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include "painters/framepacking_p.h"
 #include "painters/renderframe.h"
 #include <limits>
 #include <stdexcept>
@@ -29,6 +30,15 @@ TEST(RenderFrameTest, InvalidFrames) {
     EXPECT_THROW(validateFrame(f), std::invalid_argument);
     f = triangle(); f.vertices[0].a = 0;
     EXPECT_THROW(validateFrame(f), std::invalid_argument);
+}
+
+TEST(RenderFrameTest, PackedStreamsShareOneElementBudget) {
+    using lc::viewer::render::MaxFrameElements;
+    using lc::viewer::render::remainingFrameElements;
+    EXPECT_EQ(MaxFrameElements, remainingFrameElements(0, 0, 0));
+    EXPECT_EQ(0u, remainingFrameElements(MaxFrameElements - 2, 1, 1));
+    EXPECT_THROW(remainingFrameElements(MaxFrameElements - 1, 1, 1), std::invalid_argument);
+    EXPECT_THROW(remainingFrameElements(MaxFrameElements, 1, 0), std::invalid_argument);
 }
 
 TEST(RenderFrameTest, TypedCoverageBoundariesUseOneOwnedRange) {

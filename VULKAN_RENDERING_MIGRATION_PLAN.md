@@ -1,6 +1,6 @@
 # Vulkan rendering migration plan
 
-Status: full-plan implementation active 2026-12-07; R0/D1–D6 and every platform
+Status: full-plan implementation active 2026-12-12; R0/D1–D6 and every platform
 acceptance gate remain open. The current goal authorizes provisional implementation
 throughout the plan; acceptance, default cutover, releases and legacy retirement
 still require their stated evidence.
@@ -91,6 +91,25 @@ repository script suite passes 922 tests with 12 expected macOS skips; the
 frozen source also passes `git diff --check`. Exact-head five-platform source CI is
 pending. R2.4 remains provisional; legacy stays default and all D1–D6,
 platform, hardware, application, release, and retirement gates stay open.
+
+### PR #453 shared frame-budget API — 2026-12-12
+
+Frame assembly now uses one private `remainingFrameElements` helper for the
+vertex, analytic-line, and coverage-boundary streams. All append paths share
+the same overflow-safe capacity calculation; this fixes analytic-line appends
+that previously failed to count already packed coverage boundaries, and
+removes repeated budget arithmetic from the fill, gradient, hatch, and publish
+paths. A focused regression covers the exact-cap and over-cap cases. The public
+Qt-free renderer API and frame layout are unchanged.
+
+Local macOS ARM64 Qt 6.12.0 validation passes the full C++ suite (454/454), the
+qualified Metal RHI suite (40/40), focused renderer inventory/source regressions
+(281/281), and the repository script suite (922 tests, 12 expected macOS skips).
+The 65-case/256-variant inventory, plan validator, 31 checker regressions,
+worktree and `origin/master` synchronization, renderer workflow `actionlint`,
+and `git diff --check` pass. A fresh exact-head five-platform source cohort is
+required after publication. Legacy stays default, all acceptance gates remain
+open, and upstream reconciliation stays separate.
 
 ### PR #453 modular R2.4 fill-boundary update — 2026-12-09
 
