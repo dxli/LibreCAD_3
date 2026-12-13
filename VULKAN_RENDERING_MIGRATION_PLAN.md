@@ -153,15 +153,14 @@ gates remain open; upstream reconciliation stays separate.
 
 ### PR #453 Mac ARM64 source runner capacity — 2026-12-13
 
-Exact-head run 49132004783 passed four jobs without source/test failures, but
-the serialized Mac ARM64 core job was canceled before any steps after waiting
-15 minutes while three standard source jobs occupied the available slots. Cap
-the standard source matrix at two concurrent jobs; keep ARM64 serialized at one.
-This preserves all 59 source tuples, targets, assertions, command/profile limits,
-and legacy default. The renderer source workflow suite passes 166/166,
-actionlint passes, and git diff --check is clean. A fresh exact-head cohort
-is required for the scheduling correction. Acceptance gates remain open and
-upstream reconciliation stays separate.
+Exact-head run 49134817116 passed two jobs, but the serialized Mac ARM64 core
+job was canceled before any steps after waiting 15 minutes while two standard
+Linux builds remained active. Cap the standard source matrix at one concurrent
+job; keep ARM64 serialized at one. This preserves all 59 source tuples, targets,
+assertions, command/profile limits, and legacy default. The renderer source
+workflow suite passes 166/166, actionlint passes, and git diff --check is clean.
+A fresh exact-head cohort is required for this scheduling correction.
+Acceptance gates remain open and upstream reconciliation stays separate.
 
 ### PR #453 Intel Mac `both` profile budget — 2026-12-13
 
