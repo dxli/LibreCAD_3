@@ -155,10 +155,15 @@ TEST(CpuPainterContractTest, LvalueSnapshotCopiesWithoutConsumingRecorder) {
     EXPECT_EQ(1u,source.commands().size());
 }
 TEST(CpuPainterContractTest, RecorderTransfersCommandsWithoutAFullSnapshot) {
-    PathRecorder recorder;recorder.source(.1,.2,.3,.4);segment(recorder);recorder.stroke();
+    RecordingLimits limits;limits.elements=2;limits.commands=1;
+    PathRecorder recorder(limits);recorder.source(.1,.2,.3,.4);recorder.dash({1,2});recorder.save();
+    segment(recorder);recorder.stroke();
     auto commands=std::move(recorder).takeCommands();
     ASSERT_EQ(1u,commands.size());ASSERT_EQ(2u,commands[0].path.size());
     EXPECT_DOUBLE_EQ(.1,commands[0].state.rgba[0]);EXPECT_DOUBLE_EQ(.4,commands[0].state.rgba[3]);
+    EXPECT_TRUE(recorder.commands().empty());EXPECT_TRUE(recorder.path().empty());
+    EXPECT_TRUE(recorder.state().dash.empty());EXPECT_DOUBLE_EQ(1,recorder.state().rgba[3]);
+    EXPECT_THROW(recorder.restore(),std::invalid_argument);
     recorder.moveTo({5,6});recorder.lineTo({7,8});recorder.stroke();
     ASSERT_EQ(1u,recorder.commands().size());EXPECT_EQ(2u,recorder.commands()[0].path.size());
 }

@@ -16,6 +16,13 @@ using viewer::render::resolvesCoverage;
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
+
+void ensureBuffer(std::unique_ptr<QRhiBuffer>& buffer, QRhi* rhi,
+                  QRhiBuffer::UsageFlags usage, int size, const char* error) {
+    if (buffer && buffer->size() >= quint32(size)) return;
+    buffer.reset(rhi->newBuffer(QRhiBuffer::Dynamic, usage, size));
+    require(buffer && buffer->create(), error);
+}
 }
 
 Executor::Executor() : pipelines(new PipelineCache) {}
@@ -35,28 +42,18 @@ void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame) {
             frame.indices.size() <= std::size_t(std::numeric_limits<int>::max()) / sizeof(std::uint32_t),
             "RHI buffer size exceeds supported range");
     const int required = std::max(int(sizeof(Vertex)), int((frame.vertices.size() + extra) * sizeof(Vertex)));
-    if (!vertices || vertices->size() < quint32(required)) {
-        vertices.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer, required));
-        require(vertices && vertices->create(), "RHI vertex allocation failed");
-    }
+    ensureBuffer(vertices, rhi, QRhiBuffer::VertexBuffer, required, "RHI vertex allocation failed");
     const int lineBytes = int(frame.analyticLines.size() * sizeof(AnalyticLine));
-    if (lineBytes && (!analyticLines || analyticLines->size() < quint32(lineBytes))) {
-        analyticLines.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer, lineBytes));
-        require(analyticLines && analyticLines->create(), "RHI analytic-line allocation failed");
-    }
+    if (lineBytes) ensureBuffer(analyticLines, rhi, QRhiBuffer::VertexBuffer,
+                                lineBytes, "RHI analytic-line allocation failed");
     const int boundaryBytes = int(frame.coverageBoundaries.size() * sizeof(CoverageBoundary));
-    if (boundaryBytes && (!coverageBoundaries || coverageBoundaries->size() < quint32(boundaryBytes))) {
-        coverageBoundaries.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer, boundaryBytes));
-        require(coverageBoundaries && coverageBoundaries->create(), "RHI coverage-boundary allocation failed");
-    }
+    if (boundaryBytes) ensureBuffer(coverageBoundaries, rhi, QRhiBuffer::VertexBuffer,
+                                   boundaryBytes, "RHI coverage-boundary allocation failed");
     const int indexBytes = int(frame.indices.size() * sizeof(std::uint32_t));
-    if (indexBytes && (!indices || indices->size() < quint32(indexBytes))) {
-        indices.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::IndexBuffer, indexBytes));
-        require(indices && indices->create(), "RHI index allocation failed");
-    }
+    if (indexBytes) ensureBuffer(indices, rhi, QRhiBuffer::IndexBuffer,
+                                 indexBytes, "RHI index allocation failed");
     if (!uniforms) {
-        uniforms.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, 64));
-        require(uniforms->create(), "RHI uniform allocation failed");
+        ensureBuffer(uniforms, rhi, QRhiBuffer::UniformBuffer, 64, "RHI uniform allocation failed");
         bindings.reset(rhi->newShaderResourceBindings());
         bindings->setBindings({QRhiShaderResourceBinding::uniformBuffer(0,
             QRhiShaderResourceBinding::VertexStage, uniforms.get())});

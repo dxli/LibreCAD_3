@@ -27,9 +27,11 @@ public:
     const std::vector<PathElement>& path() const && = delete;
     const std::vector<PathCommand>& commands() const & { return _commands; }
     const std::vector<PathCommand>& commands() const && = delete;
-    PathSnapshot snapshot() const { return {_state, _path, _commands}; }
-    PathSnapshot takeSnapshot() &&;
-    std::vector<PathCommand> takeCommands() &&;
+    [[nodiscard]] PathSnapshot snapshot() const { return {_state, _path, _commands}; }
+    // Both consuming operations transfer their result and reset the whole
+    // recorder (style, stack, current path and command budgets) for reuse.
+    [[nodiscard]] PathSnapshot takeSnapshot() &&;
+    [[nodiscard]] std::vector<PathCommand> takeCommands() &&;
     void newPath();
     void newSubPath();
     void moveTo(Point p);
