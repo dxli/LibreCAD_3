@@ -27,9 +27,10 @@
 namespace {
 using namespace lc::viewer::render;
 namespace json = rapidjson;
-// Lvalues expose views; rvalues produce one complete owned recording snapshot.
+// Lvalue accessors expose const views; snapshot copies lvalues and transfers rvalues.
 static_assert(std::is_same<decltype(std::declval<PathRecorder&>().state()), const PaintState&>::value, "mutable lvalue view");
 static_assert(std::is_same<decltype(std::declval<const PathRecorder&>().path()), const std::vector<PathElement>&>::value, "const lvalue view");
+static_assert(std::is_same<decltype(std::declval<PathRecorder&>().snapshot()), PathSnapshot>::value, "lvalue snapshot copy");
 static_assert(std::is_same<decltype(std::declval<PathRecorder&&>().snapshot()), PathSnapshot>::value, "mutable rvalue snapshot");
 static_assert(std::is_same<decltype(std::declval<const PathRecorder&&>().snapshot()), PathSnapshot>::value, "const rvalue snapshot");
 // Shared manifest IDs execute the real recorder using the existing typed
@@ -139,6 +140,16 @@ TEST(CpuPainterContractTest, RecorderSnapshotTransfersAsAUnit) {
     EXPECT_EQ((std::vector<double>{1,2}),moved.state.dash);EXPECT_EQ(1u,moved.path.size());EXPECT_EQ(1u,moved.commands.size());
     const auto constSource=make();const auto copied=std::move(constSource).snapshot();
     EXPECT_EQ((std::vector<double>{1,2}),copied.state.dash);EXPECT_EQ(1u,copied.path.size());EXPECT_EQ(1u,copied.commands.size());
+}
+TEST(CpuPainterContractTest, LvalueSnapshotCopiesWithoutConsumingRecorder) {
+    PathRecorder source;source.source(.1,.2,.3,.4);source.dash({1,2});segment(source);source.stroke();
+    const auto copied=source.snapshot();
+    source.newPath();source.source(1,0,0);source.moveTo({9,8});
+    ASSERT_EQ(1u,copied.commands.size());ASSERT_EQ(2u,copied.commands[0].path.size());
+    EXPECT_DOUBLE_EQ(.1,copied.state.rgba[0]);EXPECT_DOUBLE_EQ(.4,copied.commands[0].state.rgba[3]);
+    EXPECT_EQ((std::vector<double>{1,2}),copied.state.dash);
+    ASSERT_EQ(1u,source.path().size());EXPECT_DOUBLE_EQ(9,source.path()[0].point.x);
+    EXPECT_EQ(1u,source.commands().size());
 }
 TEST(CpuPainterContractTest, CpuPathStateOrdinary) {
     Contract c("path-state", "ordinary"); PathRecorder r;

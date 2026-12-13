@@ -121,11 +121,12 @@ exact-head five-platform source run for the correction is pending.
 
 ### PR #453 recorder API transfer semantics — 2026-12-12
 
-Keep `PathRecorder`'s lvalue accessors as const views. One rvalue `PathSnapshot`
-transfers the current state, path, and command batch together; const rvalues copy
-safely. This prevents partial moves and makes ownership explicit. Hatch recording
-uses the snapshot to move captured commands instead of copying. Regression checks
-cover complete ownership and temporary lifetime. Intel Mac host profiles now use
+Keep `PathRecorder`'s lvalue accessors as const views. `snapshot() const &` returns
+an owned copy; `snapshot() &&` transfers the current state, path, and command batch
+together, while const rvalues bind the copy overload. This prevents partial moves
+and makes ownership explicit. Hatch recording uses an rvalue snapshot to move
+captured commands instead of copying. Regression checks cover complete ownership
+and temporary lifetime. Intel Mac host profiles now use
 16 workers for the cold kernel and final host stages, retaining the existing
 300-second command and 1,200-second total limits. Native macOS ARM64 `lcunittest`
 passes 454/454; all 923 script tests pass with 12 expected macOS skips; focused
@@ -136,6 +137,21 @@ platform profiles; its MAC-X64 both/tests-ON profile exhausted the existing tota
 budget after compiling tests and before CLI checks. The updated worker setting
 awaits exact-head five-platform validation. Legacy stays default, acceptance
 gates remain open, and upstream reconciliation stays separate.
+
+### PR #453 PathRecorder snapshot API — 2026-12-13
+
+Keep recorder inspection as const lvalue views and allow `snapshot() const &` to
+copy a complete owned snapshot. Mutable rvalues retain the single transfer path
+through `snapshot() &&`; const rvalues safely select the copy overload. Remove the
+redundant const-rvalue overload. This gives ordinary callers an explicit, safe
+copy path without changing hatch capture or the owned snapshot contract. Add a
+regression proving the copied state, path, and commands remain independent after
+the recorder continues recording. Local `lcunittest` passes 455/455, the focused
+recorder contract passes 12/12, renderer source tests pass 166/166, and the
+candidate builds `lcunittest`. Exact-head five-platform CI is required after
+publication. Legacy remains default; R0, D1–D6, hardware, application, package,
+release, and retirement gates remain open; upstream reconciliation stays
+separate.
 
 ### PR #453 Intel Mac UI and test command split — 2026-12-13
 

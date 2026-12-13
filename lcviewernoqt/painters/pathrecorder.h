@@ -16,8 +16,7 @@ struct PathSnapshot {
 // caps/joins is passed separately to the CPU preparation API. Validation throws
 // a stable diagnostic and leaves state/path/commands intact on failure.
 // save/restore excludes the path. Stroke/fill consume it, including empty paths.
-// Lvalue access is a const view; snapshot() transfers all output together, while
-// a const rvalue returns a safe copy.
+// Lvalue access is a const view; snapshot() copies lvalues and transfers rvalues.
 // Later preparation reads snapshots, never live painter state.
 class PathRecorder {
 public:
@@ -28,8 +27,8 @@ public:
     const std::vector<PathElement>& path() const && = delete;
     const std::vector<PathCommand>& commands() const & { return _commands; }
     const std::vector<PathCommand>& commands() const && = delete;
+    PathSnapshot snapshot() const & { return {_state, _path, _commands}; }
     PathSnapshot snapshot() && { return {std::move(_state), std::move(_path), std::move(_commands)}; }
-    PathSnapshot snapshot() const && { return {_state, _path, _commands}; }
     void newPath();
     void newSubPath();
     void moveTo(Point p);
