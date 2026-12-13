@@ -27,12 +27,12 @@
 namespace {
 using namespace lc::viewer::render;
 namespace json = rapidjson;
-// Lvalue accessors expose const views; snapshot copies lvalues and transfers rvalues.
+// Lvalue accessors expose const views; snapshot copies, takeSnapshot transfers.
 static_assert(std::is_same<decltype(std::declval<PathRecorder&>().state()), const PaintState&>::value, "mutable lvalue view");
 static_assert(std::is_same<decltype(std::declval<const PathRecorder&>().path()), const std::vector<PathElement>&>::value, "const lvalue view");
-static_assert(std::is_same<decltype(std::declval<PathRecorder&>().snapshot()), PathSnapshot>::value, "lvalue snapshot copy");
-static_assert(std::is_same<decltype(std::declval<PathRecorder&&>().snapshot()), PathSnapshot>::value, "mutable rvalue snapshot");
-static_assert(std::is_same<decltype(std::declval<const PathRecorder&&>().snapshot()), PathSnapshot>::value, "const rvalue snapshot");
+static_assert(std::is_same<decltype(std::declval<PathRecorder&>().snapshot()), PathSnapshot>::value, "snapshot copy");
+static_assert(std::is_same<decltype(std::declval<PathRecorder&&>().snapshot()), PathSnapshot>::value, "rvalue snapshot copy");
+static_assert(std::is_same<decltype(std::declval<PathRecorder&&>().takeSnapshot()), PathSnapshot>::value, "snapshot transfer");
 // Shared manifest IDs execute the real recorder using the existing typed
 // corpus, not a second copy of its expected values. Unknown/unused assertions
 // fail closed. Extra regression IDs below test the provisional semantic edges.
@@ -124,11 +124,11 @@ bool sameStyle(const PaintState& a, const PaintState& b) {
 }
 void segment(PathRecorder& r) { r.moveTo({0, 0}); r.lineTo({3, 4}); }
 }
-TEST(CpuPainterContractTest, RecorderSnapshotTransfersAsAUnit) {
+TEST(CpuPainterContractTest, RecorderSnapshotCopiesAndTransfersAsAUnit) {
     const auto make = [] {
         PathRecorder r;r.source(.1,.2,.3,.4);r.dash({1,2});segment(r);r.stroke();r.moveTo({7,8});return r;
     };
-    const auto temporary=make().snapshot();
+    const auto temporary=make().takeSnapshot();
     const auto& state=temporary.state;
     const auto& path=temporary.path;
     const auto& commands=temporary.commands;
@@ -136,9 +136,9 @@ TEST(CpuPainterContractTest, RecorderSnapshotTransfersAsAUnit) {
     ASSERT_EQ(1u,path.size());EXPECT_DOUBLE_EQ(7,path[0].point.x);EXPECT_DOUBLE_EQ(8,path[0].point.y);
     ASSERT_EQ(1u,commands.size());ASSERT_EQ(2u,commands[0].path.size());
     EXPECT_DOUBLE_EQ(3,commands[0].path[1].point.x);EXPECT_DOUBLE_EQ(.4,commands[0].state.rgba[3]);
-    auto source=make();const auto moved=std::move(source).snapshot();
+    auto source=make();const auto moved=std::move(source).takeSnapshot();
     EXPECT_EQ((std::vector<double>{1,2}),moved.state.dash);EXPECT_EQ(1u,moved.path.size());EXPECT_EQ(1u,moved.commands.size());
-    const auto constSource=make();const auto copied=std::move(constSource).snapshot();
+    const auto constSource=make();const auto copied=constSource.snapshot();
     EXPECT_EQ((std::vector<double>{1,2}),copied.state.dash);EXPECT_EQ(1u,copied.path.size());EXPECT_EQ(1u,copied.commands.size());
 }
 TEST(CpuPainterContractTest, LvalueSnapshotCopiesWithoutConsumingRecorder) {

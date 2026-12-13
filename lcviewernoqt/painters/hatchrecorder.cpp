@@ -25,6 +25,6 @@ HatchTile recordHatchTile(const lc::objects::Pattern& pattern,const PaintState& 
               out.period.x>0 && out.period.y>0,"invalid-hatch-tile");
     }
     for (const auto& entity:pattern.entities) detail::captureCadEntity(recorder,entity,limits);
-    out.commands=std::move(recorder).snapshot().commands;return out;
+    out.commands=std::move(recorder).takeSnapshot().commands;return out;
 }
 }}}

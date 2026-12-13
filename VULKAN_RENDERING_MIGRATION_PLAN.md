@@ -140,18 +140,16 @@ gates remain open, and upstream reconciliation stays separate.
 
 ### PR #453 PathRecorder snapshot API — 2026-12-13
 
-Keep recorder inspection as const lvalue views and allow `snapshot() const &` to
-copy a complete owned snapshot. Mutable rvalues retain the single transfer path
-through `snapshot() &&`; const rvalues safely select the copy overload. Remove the
-redundant const-rvalue overload. This gives ordinary callers an explicit, safe
-copy path without changing hatch capture or the owned snapshot contract. Add a
-regression proving the copied state, path, and commands remain independent after
-the recorder continues recording. Local `lcunittest` passes 455/455, the focused
-recorder contract passes 12/12, renderer source tests pass 166/166, and the
-candidate builds `lcunittest`. Exact-head five-platform CI is required after
-publication. Legacy remains default; R0, D1–D6, hardware, application, package,
-release, and retirement gates remain open; upstream reconciliation stays
-separate.
+Keep recorder inspection as const views, expose `snapshot() const` as an
+independent copy, and name the consuming rvalue operation `takeSnapshot() &&`.
+Hatch capture uses the consuming API. Regression checks prove copied state, path,
+and commands remain independent as well as verify the transfer result. Local
+macOS ARM64 validation passes: `lcunittest` 455/455, the two recorder regressions
+2/2, renderer source tests 166/166, plan `--full`, `--worktree`, and
+`--base-ref origin/master`, 31 plan-checker tests, and `git diff --check`.
+Exact-head five-platform CI is required after publication. Legacy remains
+default; R0, D1–D6, hardware, application, package, release, and retirement
+gates remain open; upstream reconciliation stays separate.
 
 ### PR #453 Intel Mac UI and test command split — 2026-12-13
 
