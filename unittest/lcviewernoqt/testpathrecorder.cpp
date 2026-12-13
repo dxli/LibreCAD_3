@@ -33,6 +33,7 @@ static_assert(std::is_same<decltype(std::declval<const PathRecorder&>().path()),
 static_assert(std::is_same<decltype(std::declval<PathRecorder&>().snapshot()), PathSnapshot>::value, "snapshot copy");
 static_assert(std::is_same<decltype(std::declval<PathRecorder&&>().snapshot()), PathSnapshot>::value, "rvalue snapshot copy");
 static_assert(std::is_same<decltype(std::declval<PathRecorder&&>().takeSnapshot()), PathSnapshot>::value, "snapshot transfer");
+static_assert(std::is_same<decltype(std::declval<PathRecorder&&>().takeCommands()), std::vector<PathCommand>>::value, "command transfer");
 // Shared manifest IDs execute the real recorder using the existing typed
 // corpus, not a second copy of its expected values. Unknown/unused assertions
 // fail closed. Extra regression IDs below test the provisional semantic edges.
@@ -150,6 +151,12 @@ TEST(CpuPainterContractTest, LvalueSnapshotCopiesWithoutConsumingRecorder) {
     EXPECT_EQ((std::vector<double>{1,2}),copied.state.dash);
     ASSERT_EQ(1u,source.path().size());EXPECT_DOUBLE_EQ(9,source.path()[0].point.x);
     EXPECT_EQ(1u,source.commands().size());
+}
+TEST(CpuPainterContractTest, RecorderTransfersCommandsWithoutAFullSnapshot) {
+    PathRecorder recorder;recorder.source(.1,.2,.3,.4);segment(recorder);recorder.stroke();
+    auto commands=std::move(recorder).takeCommands();
+    ASSERT_EQ(1u,commands.size());ASSERT_EQ(2u,commands[0].path.size());
+    EXPECT_DOUBLE_EQ(.1,commands[0].state.rgba[0]);EXPECT_DOUBLE_EQ(.4,commands[0].state.rgba[3]);
 }
 TEST(CpuPainterContractTest, CpuPathStateOrdinary) {
     Contract c("path-state", "ordinary"); PathRecorder r;

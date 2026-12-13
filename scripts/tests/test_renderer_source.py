@@ -241,7 +241,7 @@ class SourceBuildTests(unittest.TestCase):
         self.assertIn('bezierCount()',capture);self.assertIn('bezierAt(i)',capture)
         self.assertNotIn('->beziers()',capture)
         self.assertIn('captureCadEntity',production)
-        self.assertIn('std::move(recorder).takeSnapshot().commands',production)
+        self.assertIn('std::move(recorder).takeCommands()',production)
         for forbidden in ('#include <Q','#include <cairo','glDraw','QRhi'):
             self.assertNotIn(forbidden,production)
 
