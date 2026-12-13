@@ -16,7 +16,8 @@ struct PathSnapshot {
 // caps/joins is passed separately to the CPU preparation API. Validation throws
 // a stable diagnostic and leaves state/path/commands intact on failure.
 // save/restore excludes the path. Stroke/fill consume it, including empty paths.
-// Lvalue access is a const view; snapshot() copies, while consuming APIs transfer.
+// Lvalue access is a const view; snapshot() copies, while consuming APIs transfer
+// and reset the recorder for reuse.
 // Later preparation reads snapshots, never live painter state.
 class PathRecorder {
 public:
@@ -28,8 +29,16 @@ public:
     const std::vector<PathCommand>& commands() const & { return _commands; }
     const std::vector<PathCommand>& commands() const && = delete;
     PathSnapshot snapshot() const { return {_state, _path, _commands}; }
-    PathSnapshot takeSnapshot() && { return {std::move(_state), std::move(_path), std::move(_commands)}; }
-    std::vector<PathCommand> takeCommands() && { return std::move(_commands); }
+    PathSnapshot takeSnapshot() && {
+        PathSnapshot result{std::move(_state), std::move(_path), std::move(_commands)};
+        resetAfterTransfer();
+        return result;
+    }
+    std::vector<PathCommand> takeCommands() && {
+        auto result = std::move(_commands);
+        resetAfterTransfer();
+        return result;
+    }
     void newPath();
     void newSubPath();
     void moveTo(Point p);
@@ -66,6 +75,11 @@ public:
     void dash(const std::vector<double>& values, double offset = 0, bool scaled = false);
     void antialias(bool enabled) { _state.antialias = enabled; }
 private:
+    void resetAfterTransfer() {
+        _state = PaintState{};_stack.clear();_path.clear();_commands.clear();
+        _recordedElements = _recordedDashElements = 0;_start = {};
+        _current = _closed = _hasLine = false;
+    }
     void reserveElements(std::size_t additional) const;
     void recordCommand(PathCommand command);
     void paint(PaintOperation operation);

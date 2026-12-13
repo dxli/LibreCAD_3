@@ -139,6 +139,8 @@ TEST(CpuPainterContractTest, RecorderSnapshotCopiesAndTransfersAsAUnit) {
     EXPECT_DOUBLE_EQ(3,commands[0].path[1].point.x);EXPECT_DOUBLE_EQ(.4,commands[0].state.rgba[3]);
     auto source=make();const auto moved=std::move(source).takeSnapshot();
     EXPECT_EQ((std::vector<double>{1,2}),moved.state.dash);EXPECT_EQ(1u,moved.path.size());EXPECT_EQ(1u,moved.commands.size());
+    source.moveTo({10,11});source.lineTo({12,13});source.stroke();
+    ASSERT_EQ(1u,source.commands().size());EXPECT_EQ(2u,source.commands()[0].path.size());
     const auto constSource=make();const auto copied=constSource.snapshot();
     EXPECT_EQ((std::vector<double>{1,2}),copied.state.dash);EXPECT_EQ(1u,copied.path.size());EXPECT_EQ(1u,copied.commands.size());
 }
@@ -157,6 +159,8 @@ TEST(CpuPainterContractTest, RecorderTransfersCommandsWithoutAFullSnapshot) {
     auto commands=std::move(recorder).takeCommands();
     ASSERT_EQ(1u,commands.size());ASSERT_EQ(2u,commands[0].path.size());
     EXPECT_DOUBLE_EQ(.1,commands[0].state.rgba[0]);EXPECT_DOUBLE_EQ(.4,commands[0].state.rgba[3]);
+    recorder.moveTo({5,6});recorder.lineTo({7,8});recorder.stroke();
+    ASSERT_EQ(1u,recorder.commands().size());EXPECT_EQ(2u,recorder.commands()[0].path.size());
 }
 TEST(CpuPainterContractTest, CpuPathStateOrdinary) {
     Contract c("path-state", "ordinary"); PathRecorder r;
