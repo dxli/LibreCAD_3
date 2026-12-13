@@ -151,6 +151,17 @@ Exact-head five-platform CI is required after publication. Legacy remains
 default; R0, D1–D6, hardware, application, package, release, and retirement
 gates remain open; upstream reconciliation stays separate.
 
+### PR #453 Intel Mac `both` profile budget — 2026-12-13
+
+Exact-head run `49098261513` confirmed the Intel Mac UI/tests profile passes, but
+the `both` profile exhausted its unchanged 1,200-second budget during its final
+host/test build; the retained process record shows no compiler or test failure.
+Build `luacmdinterface` alongside the final required script library (Python
+when enabled) in one Ninja invocation before UI objects/tests. Preserve the
+300-second command cap, profile budget, and test assertions. Focused source tests
+pass locally; exact-head five-platform CI is required. Legacy remains default,
+all acceptance gates remain open, and upstream reconciliation stays separate.
+
 ### PR #453 Intel Mac UI and test command split — 2026-12-13
 
 Exact-head run `49041187411` passed 41 profiles before Intel Mac UI/tests-ON

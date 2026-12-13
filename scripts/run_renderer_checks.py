@@ -1339,7 +1339,8 @@ def build_host_source(args):
     test_names=['lcunittest','lcviewer_cpu_headercheck'] if tests else []
     overlap_tests=ui and tests and args.platform=='MAC-ARM64'
     combined_intel_host_tests=ui and tests and args.platform=='MAC-X64'
-    host_targets=host_names+(test_names if combined_intel_host_tests else [])
+    early_cli=ui and cli and args.platform=='MAC-X64'
+    host_targets=[name for name in host_names if not (early_cli and name=='luacmdinterface')]+(test_names if combined_intel_host_tests else [])
     test_targets=test_names if not (overlap_tests or combined_intel_host_tests) else []
     # Each independent library retains the command cap; combined cold Python
     # and Lua compilation must not exhaust it before either target finishes.
@@ -1360,7 +1361,8 @@ def build_host_source(args):
                   '--parallel','20'],'library-persistence')
         for name in ('lcluascript','lcpythonscript'):
             if name in libraries:
-                step([cmake,'--build',str(build),'--config','Release','--target',name,
+                targets=[name]+(['luacmdinterface'] if name==('lcpythonscript' if python else 'lcluascript') and early_cli else [])
+                step([cmake,'--build',str(build),'--config','Release','--target',*targets,
                       '--parallel','20'],'library-'+name)
     else:
         for name in libraries:

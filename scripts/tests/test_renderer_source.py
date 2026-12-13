@@ -1223,8 +1223,12 @@ class HostSourceTests(unittest.TestCase):
                 if platform=='MAC-X64':
                     self.assertEqual(['lcui_widgets_objects'],widget_build)
                     host_test_targets=next(targets for targets in builds if 'lcunittest' in targets)
-                    self.assertEqual(['librecad','lcui']+(['luacmdinterface'] if kind=='both' else [])+
-                                     ['lcunittest','lcviewer_cpu_headercheck'],host_test_targets)
+                    self.assertEqual(['librecad','lcui','lcunittest','lcviewer_cpu_headercheck'],host_test_targets)
+                    lua_targets=next(targets for targets in builds if targets[0]=='lcluascript')
+                    self.assertEqual(['lcluascript'],lua_targets)
+                    python_targets=next(targets for targets in builds if targets[0]=='lcpythonscript')
+                    self.assertEqual(['lcpythonscript']+(['luacmdinterface'] if kind=='both' else []),python_targets)
+                    if kind=='both':self.assertLess(builds.index(python_targets),builds.index(['lcui_bindings_objects']))
                     host_test_command=next(c for c,e in self.commands if '--target' in c and
                                            'lcunittest' in c[c.index('--target')+1:c.index('--parallel')])
                     self.assertEqual('20',host_test_command[host_test_command.index('--parallel')+1])
@@ -1233,7 +1237,7 @@ class HostSourceTests(unittest.TestCase):
                         ['lcviewer_opengl','lcscripting','lcrenderer_rhi','lcviewer_cpu_headercheck'],
                         ['persistence']],
                         [targets for targets in builds if targets[0] in ('lckernel','lcviewer_opengl','persistence')])
-                    self.assertEqual([['lcluascript'],['lcpythonscript']],
+                    self.assertEqual([['lcluascript'],['lcpythonscript']+(['luacmdinterface'] if kind=='both' else [])],
                         [targets for targets in builds if targets[0] in ('lcluascript','lcpythonscript')])
                 else:
                     self.assertTrue({'lcunittest','lcviewer_cpu_headercheck'}.issubset(widget_build))
@@ -1245,7 +1249,7 @@ class HostSourceTests(unittest.TestCase):
                     expected=('24' if platform=='MAC-X64' and targets[0]=='lcui_widgets_objects' else
                               '20' if platform=='MAC-X64' and (targets[0] in
                               ('lckernel','lcviewer_opengl','persistence','lcluascript','lcpythonscript') or
-                              'lcunittest' in targets) else
+                              'luacmdinterface' in targets or 'lcunittest' in targets) else
                               '16' if platform=='MAC-X64' else
                               workers if 'lcui_widgets_objects' in targets else runner.source_parallelism())
                     self.assertEqual(expected,build[build.index('--parallel')+1])
