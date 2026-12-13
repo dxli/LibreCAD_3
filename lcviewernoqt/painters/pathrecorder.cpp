@@ -11,6 +11,22 @@ PathRecorder::PathRecorder(RecordingLimits limits) : _limits(limits) {
     require(limits.elements <= MaxFrameElements && limits.commands <= MaxFrameElements &&
             limits.stackDepth <= 1024 && limits.dashElements <= 1024, "invalid-limits");
 }
+PathSnapshot PathRecorder::takeSnapshot() && {
+    PathSnapshot result{std::move(_state), std::move(_path), std::move(_commands)};
+    resetAfterTransfer();
+    return result;
+}
+std::vector<PathCommand> PathRecorder::takeCommands() && {
+    auto result = std::move(_commands);
+    resetAfterTransfer();
+    return result;
+}
+void PathRecorder::resetAfterTransfer() {
+    _state = PaintState{};
+    _stack.clear(); _path.clear(); _commands.clear();
+    _recordedElements = _recordedDashElements = 0;
+    _start = {}; _current = _closed = _hasLine = false;
+}
 void PathRecorder::reserveElements(std::size_t n) const {
     require(n <= _limits.elements - _recordedElements - _path.size(), "vertex-limit");
 }

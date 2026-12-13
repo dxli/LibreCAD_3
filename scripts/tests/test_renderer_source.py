@@ -238,10 +238,16 @@ class SourceBuildTests(unittest.TestCase):
         self.assertIn('painters/regiongeometry.cpp',(root/'lcviewernoqt/CMakeLists.txt').read_text())
         capture=(root/'lcviewernoqt/painters/cadentitypath.cpp').read_text()
         production=(root/'lcviewernoqt/painters/hatchrecorder.cpp').read_text()
+        api=(root/'lcviewernoqt/painters/pathrecorder.h').read_text()
+        implementation=(root/'lcviewernoqt/painters/pathrecorder.cpp').read_text()
         self.assertIn('bezierCount()',capture);self.assertIn('bezierAt(i)',capture)
         self.assertNotIn('->beziers()',capture)
         self.assertIn('captureCadEntity',production)
         self.assertIn('std::move(recorder).takeCommands()',production)
+        for method in ('takeSnapshot','takeCommands'):
+            self.assertIn(f'{method}() &&;',api)
+            self.assertIn(f'PathRecorder::{method}() &&',implementation)
+        self.assertIn('void PathRecorder::resetAfterTransfer()',implementation)
         for forbidden in ('#include <Q','#include <cairo','glDraw','QRhi'):
             self.assertNotIn(forbidden,production)
 
