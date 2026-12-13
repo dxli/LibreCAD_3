@@ -1337,7 +1337,7 @@ def build_host_source(args):
     # the entire profile shares the same 1,200-second deadline, including tests.
     host_names=(['librecad']+(['lcui'] if tests else []) if ui else [])+(['luacmdinterface'] if cli else [])
     test_names=['lcunittest','lcviewer_cpu_headercheck'] if tests else []
-    overlap_tests=ui and tests and args.platform.startswith('MAC-')
+    overlap_tests=ui and tests and args.platform=='MAC-ARM64'
     # Each independent library retains the command cap; combined cold Python
     # and Lua compilation must not exhaust it before either target finishes.
     # All stages still share the original total profile deadline.
@@ -1362,8 +1362,7 @@ def build_host_source(args):
     else:
         for name in libraries:
             step([cmake,'--build',str(build),'--config','Release','--target',name,'--parallel',host_workers],'library-'+name)
-    # macOS test objects build before UI completion; Ninja can overlap them
-    # with independent widget work within the existing per-command cap.
+    # ARM64 test objects overlap widget work; Intel Mac builds them separately.
     for label,names in (('ui-bindings',['lcui_bindings_objects'] if ui else []),
             ('ui-objects',['lcui_objects'] if ui else []),
             ('ui-widgets',(['lcui_widgets_objects'] if ui else [])+
@@ -1371,11 +1370,12 @@ def build_host_source(args):
             ('hosts',host_names),
             ('tests',test_names if not overlap_tests else [])):
         if names:
-            # Let independent Intel Mac widget and test objects share one
-            # capped Ninja invocation with enough workers for the test target.
+            # Keep the expensive Intel Mac widget and test builds separately capped.
             if overlap_tests and label in ('ui-widgets','tests'):
-                workers='24' if args.platform=='MAC-X64' else '6'
-            elif overlap_tests and args.platform=='MAC-X64' and label=='ui-objects':
+                workers='6'
+            elif args.platform=='MAC-X64' and label=='ui-widgets':
+                workers='24'
+            elif args.platform=='MAC-X64' and label=='tests':
                 workers='20'
             else:workers=host_workers
             step([cmake,'--build',str(build),'--config','Release','--target',*names,'--parallel',workers],label)

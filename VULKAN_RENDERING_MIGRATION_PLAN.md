@@ -137,6 +137,19 @@ budget after compiling tests and before CLI checks. The updated worker setting
 awaits exact-head five-platform validation. Legacy stays default, acceptance
 gates remain open, and upstream reconciliation stays separate.
 
+### PR #453 Intel Mac UI and test command split — 2026-12-13
+
+Exact-head run `49041187411` passed 41 profiles before Intel Mac UI/tests-ON
+timed out at its unchanged 300-second command cap. Its artifact shows the
+combined widget/test command at 108/130 build actions with no compiler or test
+diagnostic. Build `lcui_widgets_objects` and `lcunittest`/CPU-header-check in
+separate Intel Mac commands with 24/20 workers, respectively,
+300-second command cap, 1,200-second profile cap, target coverage, and tests.
+ARM64 keeps its existing widget/test overlap. The focused workflow suite passes
+166/166, `actionlint` passes on both source workflows, and `git diff --check` is
+clean. A fresh exact-head five-platform run is pending. Legacy stays default,
+gates remain open, and upstream reconciliation stays separate.
+
 ### PR #453 serialized Mac ARM runner reservation — 2026-12-12
 
 Exact-head run `49033928777` passed 27 jobs with no source or test failures;
