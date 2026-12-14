@@ -1338,10 +1338,9 @@ def build_host_source(args):
     host_names=(['librecad']+(['lcui'] if tests else []) if ui else [])+(['luacmdinterface'] if cli else [])
     test_names=['lcunittest','lcviewer_cpu_headercheck'] if tests else []
     overlap_tests=ui and tests and args.platform=='MAC-ARM64'
-    combined_intel_host_tests=ui and tests and args.platform=='MAC-X64'
     early_cli=ui and cli and args.platform=='MAC-X64'
-    host_targets=[name for name in host_names if not (early_cli and name=='luacmdinterface')]+(test_names if combined_intel_host_tests else [])
-    test_targets=test_names if not (overlap_tests or combined_intel_host_tests) else []
+    host_targets=[name for name in host_names if not (early_cli and name=='luacmdinterface')]
+    test_targets=test_names if not overlap_tests else []
     # Each independent library retains the command cap; combined cold Python
     # and Lua compilation must not exhaust it before either target finishes.
     # All stages still share the original total profile deadline.
@@ -1375,12 +1374,12 @@ def build_host_source(args):
             ('hosts',host_targets),
             ('tests',test_targets)):
         if names:
-            # Keep the expensive Intel Mac widget and test work within the command cap.
+            # Keep expensive Intel Mac UI objects, widgets, and tests within the command cap.
             if overlap_tests and label in ('ui-widgets','tests'):
                 workers='6'
-            elif args.platform=='MAC-X64' and label=='ui-widgets':
+            elif args.platform=='MAC-X64' and label in ('ui-objects','ui-widgets'):
                 workers='24'
-            elif args.platform=='MAC-X64' and (label=='tests' or (combined_intel_host_tests and label=='hosts')):
+            elif args.platform=='MAC-X64' and label=='tests':
                 workers='20'
             else:workers=host_workers
             step([cmake,'--build',str(build),'--config','Release','--target',*names,'--parallel',workers],label)
