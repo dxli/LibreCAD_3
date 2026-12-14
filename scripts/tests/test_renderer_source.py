@@ -1037,7 +1037,7 @@ class HostSourceTests(unittest.TestCase):
             flags={v[2:].split(':BOOL=')[0]:v.endswith('=ON') for v in command if ':BOOL=' in v}
             self.host_flags=flags
             host_graph(Path(command[command.index('-B')+1]),flags)
-        if where.name.startswith('library-') or where.name in ('ui-bindings','ui-objects','ui-widgets','hosts','tests','install-prerequisites'):
+        if where.name.startswith(('library-','ui-objects-')) or where.name in ('ui-bindings','ui-objects','ui-widgets','hosts','tests','install-prerequisites'):
             build=Path(command[2])
             for target in runner.source_targets(build).values():
                 for a in target.get('artifacts',[]):
@@ -1223,7 +1223,7 @@ class HostSourceTests(unittest.TestCase):
             with self.subTest(platform=platform,kind=kind),patch.object(runner,'native_platform',return_value=platform):
                 self.args.platform=platform;self.args.host_kind=kind
                 self.args.host_profile='dual-python';self.args.host_tests='ON';self.commands=[]
-                self.execute()
+                directory=self.execute()
                 builds=[c[c.index('--target')+1:c.index('--parallel')] for c,e in self.commands if '--target' in c]
                 widget_build=next(targets for targets in builds if targets[0]=='lcui_widgets_objects')
                 if platform=='MAC-X64':
@@ -1252,12 +1252,21 @@ class HostSourceTests(unittest.TestCase):
                 self.assertEqual(1,sum('lcunittest' in targets for targets in builds))
                 command=next(c for c,e in self.commands if '--target' in c and c[c.index('--target')+1]=='lcui_widgets_objects')
                 self.assertEqual(workers,command[command.index('--parallel')+1])
-                object_command=next(c for c,e in self.commands if '--target' in c and c[c.index('--target')+1]=='lcui_objects')
+                object_commands=[c for c,e in self.commands if '--target' in c and
+                    any('/lcui_objects.dir/' in target for target in c[c.index('--target')+1:c.index('--parallel')])]
+                if platform=='MAC-X64':
+                    object_batches=[c[c.index('--target')+1:c.index('--parallel')] for c in object_commands]
+                    self.assertEqual(runner.host_object_batches(directory/'build','lcui_objects'),object_batches)
+                    self.assertTrue(all(len(batch)<=14 for batch in object_batches))
+                    object_command=object_commands[0]
+                else:
+                    object_command=next(c for c,e in self.commands if '--target' in c and c[c.index('--target')+1]=='lcui_objects')
                 object_workers='24' if platform=='MAC-X64' else runner.source_parallelism()
                 self.assertEqual(object_workers,object_command[object_command.index('--parallel')+1])
                 for build in (c for c,e in self.commands if '--build' in c):
                     targets=build[build.index('--target')+1:build.index('--parallel')]
-                    expected=('24' if platform=='MAC-X64' and targets[0] in ('lcui_objects','lcui_widgets_objects') else
+                    intel_objects=platform=='MAC-X64' and any('/lcui_objects.dir/' in target for target in targets)
+                    expected=('24' if intel_objects or platform=='MAC-X64' and targets[0]=='lcui_widgets_objects' else
                               '20' if platform=='MAC-X64' and (targets[0] in
                               ('lckernel','lcviewer_opengl','persistence','lcluascript','lcpythonscript') or
                               'luacmdinterface' in targets or 'lcunittest' in targets) else
@@ -1313,6 +1322,20 @@ class HostSourceTests(unittest.TestCase):
             original=path.read_text();data=json.loads(original);change(data);path.write_text(json.dumps(data))
             with self.subTest(path=path),self.assertRaises(ValueError):runner.host_object_graph(build,flags)
             path.write_text(original)
+
+    def test_intel_ui_object_batches_cover_only_owned_outputs(self):
+        directory=self.execute();build=directory/'build';path=build/'.cmake/api/v1/reply/lcui_objects.json'
+        original=path.read_text();data=json.loads(original)
+        data['artifacts'] += [dict(path='lcUI/CMakeFiles/lcui_objects.dir/synthetic-{}.cpp.o'.format(i))
+                              for i in range(3,28)]
+        path.write_text(json.dumps(data))
+        batches=runner.host_object_batches(build,'lcui_objects')
+        self.assertEqual([14,14],[len(batch) for batch in batches])
+        self.assertEqual(sorted(a['path'] for a in data['artifacts']),[target for batch in batches for target in batch])
+        data['artifacts'][0]['path']='../../outside.o';path.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError,'Foreign UI object build output'):
+            runner.host_object_batches(build,'lcui_objects')
+        path.write_text(original)
 
     def test_bindings_group_cannot_be_missing_duplicated_or_regenerated(self):
         directory=self.execute();build=directory/'build';reply=build/'.cmake/api/v1/reply'

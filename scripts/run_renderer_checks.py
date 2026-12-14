@@ -622,6 +622,27 @@ def source_targets(build):
     return targets
 
 
+def host_object_batches(build,name):
+    """Partition this UI object target's owned outputs into bounded Ninja builds."""
+    if name not in ('lcui_objects','lcui_bindings_objects','lcui_widgets_objects'):
+        raise ValueError('Unknown UI object target')
+    target=source_targets(build).get(name,{})
+    owner=Path('lcUI/CMakeFiles')/(name+'.dir')
+    artifacts=target.get('artifacts',[])
+    paths=[]
+    for artifact in artifacts:
+        path=Path(artifact.get('path',''))
+        if (target.get('type')!='OBJECT_LIBRARY' or path.is_absolute() or '..' in path.parts or
+                not path.is_relative_to(owner) or path.suffix not in ('.o','.obj') or
+                not (build/path).resolve().is_relative_to(build.resolve())):
+            raise ValueError('Foreign UI object build output: '+name)
+        paths.append(path.as_posix())
+    if not paths or len(paths)!=len(set(paths)):
+        raise ValueError('Missing/duplicate UI object build outputs: '+name)
+    paths=sorted(paths)
+    return [paths[index:index+14] for index in range(0,len(paths),14)]
+
+
 def project_cxx_standard():
     """The one C++ standard the top-level CMakeLists.txt builds the libraries at."""
     # This checkout's root, not inventory.REPO_ROOT, which fixtures may redirect.
@@ -1382,7 +1403,14 @@ def build_host_source(args):
             elif args.platform=='MAC-X64' and label=='tests':
                 workers='20'
             else:workers=host_workers
-            step([cmake,'--build',str(build),'--config','Release','--target',*names,'--parallel',workers],label)
+            if args.platform=='MAC-X64' and label=='ui-objects':
+                # Bound each C++ batch separately; one cold object target can
+                # exceed 300 s on the Intel runner even when all objects finish.
+                for index,targets in enumerate(host_object_batches(build,'lcui_objects'),1):
+                    step([cmake,'--build',str(build),'--config','Release','--target',*targets,
+                          '--parallel',workers],'ui-objects-'+str(index))
+            else:
+                step([cmake,'--build',str(build),'--config','Release','--target',*names,'--parallel',workers],label)
     if install:
         # This C archive is installed by TinySpline but is not a CLI link
         # dependency. Build it before freezing binaries/testing; a later ALL
