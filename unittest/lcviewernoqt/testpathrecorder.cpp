@@ -539,6 +539,19 @@ TEST(CpuCurveTest, ClockwiseArcsBulgesAndClosedPolylineLength) {
     EXPECT_TRUE(f.subpaths[0].closed); EXPECT_LE(f.lengthLower,12); EXPECT_GE(f.lengthUpper,12);
     EXPECT_LE(f.lengthUpper-f.lengthLower,CurveLimits{}.lengthError);
 }
+TEST(CpuCurveTest, TemporaryPolylineAppendPreservesExistingSubpath) {
+    PathRecorder r; r.moveTo({-2,0}); r.lineTo({-1,0});
+    r.polyline({{1,0},{2,0}},{0},false); r.closePath();
+    const auto command=recorded(r); ASSERT_EQ(5u,command.path.size());
+    const auto expectPoint=[&](std::size_t i,Point p) {
+        EXPECT_DOUBLE_EQ(p.x,command.path[i].point.x); EXPECT_DOUBLE_EQ(p.y,command.path[i].point.y);
+    };
+    EXPECT_EQ(PathVerb::Move,command.path[0].verb); expectPoint(0,{-2,0});
+    EXPECT_EQ(PathVerb::Line,command.path[1].verb); expectPoint(1,{-1,0});
+    EXPECT_EQ(PathVerb::Move,command.path[2].verb); expectPoint(2,{1,0});
+    EXPECT_EQ(PathVerb::Line,command.path[3].verb); expectPoint(3,{2,0});
+    EXPECT_EQ(PathVerb::Close,command.path[4].verb); expectPoint(4,{1,0});
+}
 TEST(CpuCurveTest, TinyBulgesRetainTheSegmentInsteadOfDroppingThePath) {
     for (double bulge : {1e-20,-1e-20,1e-12,-1e-12}) {
         PathRecorder r; r.polyline({{-1,0},{1,0}},{bulge},false); r.stroke();

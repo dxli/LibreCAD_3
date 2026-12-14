@@ -151,6 +151,18 @@ Exact-head five-platform CI is required after publication. Legacy remains
 default; R0, D1–D6, hardware, application, package, release, and retirement
 gates remain open; upstream reconciliation stays separate.
 
+### PR #453 temporary path transfer — 2026-12-14
+
+Curve helpers build into temporary recorders so validation remains atomic.
+Their private append boundary now consumes the temporary and transfers its
+path buffer directly when the destination is empty; appending to an existing
+path retains the same ordered value semantics. A focused regression covers an
+existing subpath followed by a temporary polyline and close. Local
+`lcunittest` passes 457/457; exact-head five-platform source CI is pending.
+This internal ownership change leaves public APIs, geometry, assertions,
+budgets, legacy default and open acceptance gates unchanged. Upstream
+reconciliation stays separate.
+
 ### PR #453 Mac ARM64 source runner capacity — 2026-12-13
 
 Exact-head run 49136975705 passed four jobs, including Mac ARM64 core, but its

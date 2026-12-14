@@ -61,9 +61,11 @@ void PathRecorder::rectangle(Point p, double width, double height) {
     _path.insert(_path.end(), elements, elements + 5); _start = elements[0].point;
     _current = _closed = _hasLine = true;
 }
-void PathRecorder::append(const PathRecorder& other) {
+void PathRecorder::append(PathRecorder&& other) {
     if (other._path.empty()) return;
-    reserveElements(other._path.size()); _path.insert(_path.end(), other._path.begin(), other._path.end());
+    reserveElements(other._path.size());
+    if (_path.empty()) _path = std::move(other._path);
+    else _path.insert(_path.end(), other._path.begin(), other._path.end());
     _start = other._start; _current = other._current; _closed = other._closed; _hasLine |= other._hasLine;
 }
 void PathRecorder::recordCommand(PathCommand command) {

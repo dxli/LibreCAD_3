@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace lc { namespace viewer { namespace render {
 using recorder_detail::finitePoint;
@@ -44,7 +45,7 @@ void PathRecorder::bezierSpan(const std::vector<Point>& points, const std::vecto
     if (points.size() == 2) part.lineTo(points[1]);
     else if (points.size() == 3) part.quadraticTo(points[1], points[2]);
     else part.cubicTo(points[1], points[2], points[3]);
-    append(part);
+    append(std::move(part));
 }
 
 void PathRecorder::arc(Point center, double radius, double start, double end, bool clockwise) {
@@ -120,7 +121,7 @@ void PathRecorder::circle(Point center, double radius) {
         part._path.back().point = part._start;
         part.closePath();
     }
-    append(part);
+    append(std::move(part));
 }
 
 void PathRecorder::polyline(const std::vector<Point>& points, const std::vector<double>& bulges, bool closed) {
@@ -144,7 +145,7 @@ void PathRecorder::polyline(const std::vector<Point>& points, const std::vector<
         part.bulgeTo(_state.transform.point(b), _state.transform.distance({dy, -dx}), bulge);
     }
     if (closed && !points.empty()) part.closePath();
-    append(part);
+    append(std::move(part));
 }
 
 void PathRecorder::bulgeTo(Point end, Point right, double bulge) {

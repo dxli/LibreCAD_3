@@ -73,7 +73,7 @@ private:
     void recordCommand(PathCommand command);
     void paint(PaintOperation operation);
     void curve(PathElement element);
-    void append(const PathRecorder& other);
+    void append(PathRecorder&& other);
     void bulgeTo(Point end, Point right, double bulge);
     RecordingLimits _limits;
     PaintState _state;
