@@ -14,13 +14,13 @@ namespace {
 void check(bool ok,const char* code) { if (!ok) throw std::invalid_argument(code); }
 }
 Point captureCadPoint(const lc::geo::Coordinate& point) {
-    check(std::isfinite(point.x()) && std::isfinite(point.y()) && point.z()==0,"invalid-hatch-coordinate");
+    check(std::isfinite(point.x()) && std::isfinite(point.y()) && point.z()==0,"invalid-cad-coordinate");
     return {point.x(),point.y()};
 }
 void captureCadEntity(PathRecorder& recorder,const lc::entity::CADEntity_CSPtr& entity,
                       RecordingLimits limits,CadEntityPurpose purpose) {
     const bool regionBoundary = purpose == CadEntityPurpose::RegionBoundary;
-    check(bool(entity),"invalid-hatch-entity");recorder.newPath();
+    check(bool(entity),"invalid-cad-entity");recorder.newPath();
     if (auto p=std::dynamic_pointer_cast<const lc::entity::Line>(entity)) {
         recorder.moveTo(captureCadPoint(p->start()));recorder.lineTo(captureCadPoint(p->end()));
     } else if (auto p=std::dynamic_pointer_cast<const lc::entity::Arc>(entity)) {
@@ -38,7 +38,7 @@ void captureCadEntity(PathRecorder& recorder,const lc::entity::CADEntity_CSPtr& 
     } else if (auto p=std::dynamic_pointer_cast<const lc::entity::LWPolyline>(entity)) {
         const auto& vertices=p->vertex();check(vertices.size()<=limits.elements,"vertex-limit");
         check(p->elevation()==0 && p->extrusionDirection().x()==0 && p->extrusionDirection().y()==0 &&
-              p->extrusionDirection().z()==1,"unsupported-hatch-plane");
+              p->extrusionDirection().z()==1,"unsupported-cad-plane");
         check(regionBoundary || p->width()==0,"unsupported-hatch-width");
         std::vector<Point> points;std::vector<double> bulges;
         for (std::size_t i=0;i<vertices.size();++i) {
@@ -53,28 +53,28 @@ void captureCadEntity(PathRecorder& recorder,const lc::entity::CADEntity_CSPtr& 
     } else if (auto p=std::dynamic_pointer_cast<const lc::entity::Spline>(entity)) {
         check(p->controlPoints().size()<=limits.elements && p->knotPoints().size()<=limits.elements &&
               p->fitPoints().size()<=limits.elements && p->bezierCount()<=limits.elements,"vertex-limit");
-        check(p->bezierCount()>0,"unsupported-hatch-spline");
+        check(p->bezierCount()>0,"unsupported-cad-spline");
         check((unsigned(p->flags())&unsigned(lc::geo::Spline::RATIONAL))==0,"unsupported-rational-provider");
-        check(!p->closed() && (unsigned(p->flags())&unsigned(lc::geo::Spline::PERIODIC))==0,"unsupported-hatch-spline");
+        check(!p->closed() && (unsigned(p->flags())&unsigned(lc::geo::Spline::PERIODIC))==0,"unsupported-cad-spline");
         Point previous{};
         for (std::size_t i=0;i<p->bezierCount();++i) {
-            const auto& span=p->bezierAt(i);check(bool(span),"invalid-hatch-entity");
+            const auto& span=p->bezierAt(i);check(bool(span),"invalid-cad-entity");
             // The current provider creates only polynomial quadratic/cubic
             // spans. Do not copy an unknown provider's unbounded control array.
             check(bool(std::dynamic_pointer_cast<const lc::geo::Bezier>(span)) ||
-                  bool(std::dynamic_pointer_cast<const lc::geo::CubicBezier>(span)),"unsupported-hatch-spline");
-            const auto controls=span->getCP();check(controls.size()==3 || controls.size()==4,"unsupported-hatch-spline");
+                  bool(std::dynamic_pointer_cast<const lc::geo::CubicBezier>(span)),"unsupported-cad-spline");
+            const auto controls=span->getCP();check(controls.size()==3 || controls.size()==4,"unsupported-cad-spline");
             std::vector<Point> points;for (const auto& c:controls) points.push_back(captureCadPoint(c));
             // One CAD spline is one traversal: keep dash phase and endpoint
             // caps across its provider spans. No snapping error is certified by
             // HatchTile, so a nonidentical provider seam must fail, not bridge.
             if (!i) recorder.moveTo(points.front());
-            else check(previous.x==points.front().x && previous.y==points.front().y,"disconnected-hatch-spline");
+            else check(previous.x==points.front().x && previous.y==points.front().y,"disconnected-cad-spline");
             if (points.size()==3) recorder.quadraticTo(points[1],points[2]);
             else recorder.cubicTo(points[1],points[2],points[3]);
             previous=points.back();
         }
-    } else throw std::invalid_argument("unsupported-hatch-entity");
+    } else throw std::invalid_argument("unsupported-cad-entity");
     recorder.stroke();
 }
 void inheritPaintState(PathRecorder& recorder,const PaintState& state) {

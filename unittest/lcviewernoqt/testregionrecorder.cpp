@@ -120,10 +120,10 @@ TEST(CpuRegionRecorderTest, EllipseAxesValidateBeforeAnyRegionBoundaryOrPrepared
             // constructor responsible for validating it before the adapter runs.
             auto& entities=const_cast<std::vector<Entity>&>(malformed.loopList()[1].entities());
             entities[0]=ellipse(axis,partial,reverse);auto saved=good;
-            EXPECT_EQ("invalid-hatch-coordinate",error([&]{saved=recordRegion(malformed);}));
+            EXPECT_EQ("invalid-cad-coordinate",error([&]{saved=recordRegion(malformed);}));
             EXPECT_EQ(good.boundary.path.size(),saved.boundary.path.size());
-            EXPECT_EQ("invalid-hatch-coordinate",error([&]{prepareRegionFill(malformed);}));
-            EXPECT_EQ("invalid-hatch-coordinate",error([&]{prepareRegionHatch(malformed,ink);}));
+            EXPECT_EQ("invalid-cad-coordinate",error([&]{prepareRegionFill(malformed);}));
+            EXPECT_EQ("invalid-cad-coordinate",error([&]{prepareRegionHatch(malformed,ink);}));
         }
     }
     PaintState state;state.transform={-1,.25,0,2,7,11,{}};
@@ -260,9 +260,9 @@ TEST(CpuRegionRecorderTest, GlobalRecordingAndPreparationWorkCapsFailAtomicallyA
 }
 TEST(CpuRegionRecorderTest, InvalidNullUnsupportedNonplanarAndDegenerateInputsDoNotDisappear) {
     auto r=region();auto& entities=const_cast<std::vector<Entity>&>(r.loopList()[0].entities());entities[0]=nullptr;
-    EXPECT_EQ("invalid-hatch-entity",error([&]{recordRegion(r);}));
+    EXPECT_EQ("invalid-cad-entity",error([&]{recordRegion(r);}));
     EXPECT_EQ("unsupported-region-entity",error([&]{recordRegion(region({std::make_shared<lc::entity::Point>(Coordinate{},nullptr)}));}));
-    EXPECT_EQ("invalid-hatch-coordinate",error([&]{recordRegion(region({line({0,0,1},{1,1,1})}));}));
+    EXPECT_EQ("invalid-cad-coordinate",error([&]{recordRegion(region({line({0,0,1},{1,1,1})}));}));
     EXPECT_EQ("invalid-region-loop",error([&]{recordRegion(region({line({0,0},{0,0})}));}));
     RegionLimits l;l.joinError=.02;EXPECT_EQ("invalid-limits",error([&]{recordRegion(region(),{},l);}));
 }

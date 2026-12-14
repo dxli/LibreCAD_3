@@ -111,7 +111,7 @@ TEST(CpuHatchRecorderTest, EllipseAxesArePlanarFiniteAndFailAtomicallyBeforeProj
         for (bool partial:{false,true}) for (bool reverse:{false,true}) {
             SCOPED_TRACE(::testing::Message()<<axis.x()<<","<<axis.y()<<","<<axis.z()<<" "<<partial<<" "<<reverse);
             auto saved=good;
-            EXPECT_EQ("invalid-hatch-coordinate",error([&]{saved=recordHatchTile(tile({line(),ellipse(axis,partial,reverse)}));}));
+            EXPECT_EQ("invalid-cad-coordinate",error([&]{saved=recordHatchTile(tile({line(),ellipse(axis,partial,reverse)}));}));
             ASSERT_EQ(good.commands.size(),saved.commands.size());
             EXPECT_DOUBLE_EQ(good.commands[0].path.back().point.x,saved.commands[0].path.back().point.x);
         }
@@ -152,7 +152,7 @@ TEST(CpuHatchRecorderTest, DisconnectedSplineProviderSpansFailWithoutInventedBri
     auto& slot=const_cast<lc::geo::BB_CSPtr&>(s->bezierAt(1));
     for (double x:{std::nextafter(controls[0].x(),std::numeric_limits<double>::infinity()),controls[0].x()+1}) {
         slot=std::make_shared<lc::geo::CubicBezier>(lc::geo::Coordinate{x,controls[0].y()},controls[1],controls[2],controls[3]);
-        HatchTile saved;EXPECT_EQ("disconnected-hatch-spline",error([&]{saved=recordHatchTile(tile({line(),s}));}));
+        HatchTile saved;EXPECT_EQ("disconnected-cad-spline",error([&]{saved=recordHatchTile(tile({line(),s}));}));
         EXPECT_TRUE(saved.commands.empty());
     }
     slot=original;EXPECT_EQ(2u,recordHatchTile(tile({line(),s})).commands.size());
@@ -168,16 +168,16 @@ TEST(CpuHatchRecorderTest, AggregateRecorderCapsFailAtomicallyAndRecover) {
 }
 TEST(CpuHatchRecorderTest, InvalidNullUnknownAndNonplanarEntitiesCannotDisappearSilently) {
     HatchTile out;
-    EXPECT_EQ("invalid-hatch-entity",error([&]{out=recordHatchTile(tile({nullptr}));}));
-    EXPECT_EQ("unsupported-hatch-entity",error([&]{out=recordHatchTile(tile({std::make_shared<lc::entity::Hatch>(lc::meta::Layer_CSPtr{})}));}));
-    EXPECT_EQ("invalid-hatch-coordinate",error([&]{out=recordHatchTile(tile({line({0,0,1},{1,1,1})}));}));
+    EXPECT_EQ("invalid-cad-entity",error([&]{out=recordHatchTile(tile({nullptr}));}));
+    EXPECT_EQ("unsupported-cad-entity",error([&]{out=recordHatchTile(tile({std::make_shared<lc::entity::Hatch>(lc::meta::Layer_CSPtr{})}));}));
+    EXPECT_EQ("invalid-cad-coordinate",error([&]{out=recordHatchTile(tile({line({0,0,1},{1,1,1})}));}));
     EXPECT_TRUE(out.commands.empty());EXPECT_EQ(1u,recordHatchTile(tile({line()})).commands.size());
 }
 TEST(CpuHatchRecorderTest, UnsupportedWidthsPlanesAndRationalProvidersAreExplicitDiagnostics) {
     auto poly=[](double width,lc::geo::Coordinate normal){return std::make_shared<lc::entity::LWPolyline>(
         std::vector<lc::entity::LWVertex2D>{{{0,0}},{{2,2}}},width,0,0,false,normal,nullptr);};
     EXPECT_EQ("unsupported-hatch-width",error([&]{recordHatchTile(tile({poly(2,{0,0,1})}));}));
-    EXPECT_EQ("unsupported-hatch-plane",error([&]{recordHatchTile(tile({poly(0,{0,1,0})}));}));
+    EXPECT_EQ("unsupported-cad-plane",error([&]{recordHatchTile(tile({poly(0,{0,1,0})}));}));
     EXPECT_EQ("unsupported-rational-provider",error([&]{recordHatchTile(tile({spline(lc::geo::Spline::RATIONAL)}));}));
 }
 TEST(CpuHatchRecorderTest, EmptyTileAndDegeneratePeriodsValidateWithoutExpanding) {
