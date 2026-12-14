@@ -54,7 +54,8 @@ struct RegionBuilder {
             // Join before adding the camera translation. A pan must not turn
             // source-generation roundoff into either a real gap or a snap.
             auto local=state.transform;local.tx=local.ty=0;
-            PathRecorder part(budget);part.setTransform(local);detail::captureCadEntity(part,entity,budget,true);
+            PathRecorder part(budget);part.setTransform(local);
+            detail::captureCadEntity(part,entity,budget,detail::CadEntityPurpose::RegionBoundary);
             check(part.commands().size()==1,"invalid-region-loop");const auto& path=part.commands()[0].path;
             check(path.size()<=limits.recording.elements-stored,"vertex-limit");stored+=path.size();
             const double generated=generationRound(entity,local);

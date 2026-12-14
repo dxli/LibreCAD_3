@@ -17,7 +17,9 @@ Point captureCadPoint(const lc::geo::Coordinate& point) {
     check(std::isfinite(point.x()) && std::isfinite(point.y()) && point.z()==0,"invalid-hatch-coordinate");
     return {point.x(),point.y()};
 }
-void captureCadEntity(PathRecorder& recorder,const lc::entity::CADEntity_CSPtr& entity,RecordingLimits limits,bool regionBoundary) {
+void captureCadEntity(PathRecorder& recorder,const lc::entity::CADEntity_CSPtr& entity,
+                      RecordingLimits limits,CadEntityPurpose purpose) {
+    const bool regionBoundary = purpose == CadEntityPurpose::RegionBoundary;
     check(bool(entity),"invalid-hatch-entity");recorder.newPath();
     if (auto p=std::dynamic_pointer_cast<const lc::entity::Line>(entity)) {
         recorder.moveTo(captureCadPoint(p->start()));recorder.lineTo(captureCadPoint(p->end()));

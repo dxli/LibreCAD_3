@@ -4,8 +4,9 @@
 #include "cad/geometry/geocoordinate.h"
 
 namespace lc { namespace viewer { namespace render { namespace detail {
+enum class CadEntityPurpose { HatchPattern, RegionBoundary };
 Point captureCadPoint(const lc::geo::Coordinate& point);
 void captureCadEntity(PathRecorder& recorder, const lc::entity::CADEntity_CSPtr& entity,
-                      RecordingLimits limits, bool regionBoundary = false);
+                      RecordingLimits limits, CadEntityPurpose purpose);
 void inheritPaintState(PathRecorder& recorder, const PaintState& state);
 }}}}
