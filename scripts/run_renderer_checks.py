@@ -737,7 +737,7 @@ def source_private_pch_graph(targets,tests=True):
 CPU_PUBLIC_HEADERS=('painters/lcpainter.h','painters/createpainter.h','painters/renderlimits.h',
     'painters/coverageboundary.h','painters/renderframe.h','painters/imagepixels.h','painters/rendersnapshot.h',
     'painters/pathtransform.h','painters/pathcommand.h','painters/pathrecordinglimits.h','painters/pathrecorder.h','painters/pathgeometry.h',
-    'painters/pathpoint.h','painters/pathgradient.h','painters/textunicode.h','painters/glyphatlas.h',
+    'painters/pathpoint.h','painters/pathgradient.h','painters/readback.h','painters/textunicode.h','painters/glyphatlas.h',
     'painters/pathcoverage.h','painters/pathoutline.h',
     'painters/pathgeometry_curve.h','painters/pathcap.h','painters/pathdash.h','painters/pathstroke.h','painters/pathantialias.h','painters/pathfill.h','painters/pathhatch.h','painters/pathhatchtile.h',
     'painters/regiongeometry.h','painters/regiongradient.h','painters/regionhatch.h','painters/pathframe.h','painters/recordingadapter.h','painters/rendererchoice.h','documentcanvas.h','lcdrawoptions.h')

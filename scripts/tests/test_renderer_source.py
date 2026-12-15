@@ -2469,6 +2469,12 @@ class SourceCheckGraphTests(unittest.TestCase):
 class CpuHeaderContractTests(unittest.TestCase):
     def setUp(self):LibraryMatrixTests.setUp(self)
 
+    def test_cmake_and_runner_header_inventories_match(self):
+        cmake=(inventory.REPO_ROOT/'lcviewernoqt/CMakeLists.txt').read_text()
+        block=cmake.split('foreach(LC_CPU_HEADER ',1)[1].split(')',1)[0]
+        self.assertEqual(set(runner.CPU_PUBLIC_HEADERS),set(block.split()))
+        self.assertEqual(len(runner.CPU_PUBLIC_HEADERS),len(block.split()))
+
     def test_independent_configured_consumers_require_real_nonempty_outputs(self):
         result=runner.cpu_header_contract(self.build)
         self.assertEqual('14',result['standard']);self.assertEqual(len(runner.CPU_PUBLIC_HEADERS),len(result['configured_sources_sha256']))

@@ -19,7 +19,8 @@ checks execute the three R4 compatibility cases against the real CPU painter
 and compare their recorded observations with the manifest. A checked Cairo
 factory overload bounds borrowed buffer access. RHI readback normalization now
 uses a shared, bounded RGBA row adapter. Source checks execute the six CPU
-readback cases and compare their observations with the manifest.
+readback cases and compare their observations with the manifest. The runner and
+CMake header inventories are checked for exact agreement.
 
 The remaining application and CLI case bindings, hardware runs, package
 qualification and acceptance gates remain open. Legacy stays default.
