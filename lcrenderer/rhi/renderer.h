@@ -21,6 +21,16 @@ struct DeviceInfo {
     TextureSizeLimits textureSize;
     NativeDeviceAttestation native;
 };
+// Immutable frame snapshot; copies at construction so callers cannot mutate an
+// uploaded frame through another alias. GPU resources belong to each host.
+class CachedFrame {
+public:
+    explicit CachedFrame(const viewer::render::Frame& frame);
+    const viewer::render::Frame& frame() const noexcept { return frame_; }
+private:
+    const viewer::render::Frame frame_;
+};
+struct FrameCacheStats { std::size_t uploads = 0, hits = 0; };
 class TextureSizeLimitError : public std::invalid_argument {
 public:
     static constexpr const char* code() noexcept { return "texture-size-limit"; }
@@ -42,6 +52,9 @@ public:
     OffscreenRenderer(const OffscreenRenderer&) = delete;
     OffscreenRenderer& operator=(const OffscreenRenderer&) = delete;
     viewer::render::Snapshot render(const viewer::render::Frame& frame);
+    viewer::render::Snapshot render(const std::shared_ptr<const CachedFrame>& frame);
+    void clearFrameCache();
+    FrameCacheStats frameCacheStats() const;
     DeviceInfo deviceInfo() const;
 private:
     struct Impl;

@@ -2,6 +2,7 @@
 #include "pipelinecache_p.h"
 #include <algorithm>
 #include <limits>
+#include <list>
 #include <stdexcept>
 
 namespace lc { namespace rhi { namespace detail {
@@ -23,14 +24,61 @@ void ensureBuffer(std::unique_ptr<QRhiBuffer>& buffer, QRhi* rhi,
     buffer.reset(rhi->newBuffer(QRhiBuffer::Dynamic, usage, size));
     require(buffer && buffer->create(), error);
 }
+
+std::unique_ptr<QRhiBuffer> immutableBuffer(QRhi* rhi, QRhiBuffer::UsageFlags usage, std::size_t bytes) {
+    if (!bytes) return {};
+    require(bytes <= std::size_t(std::numeric_limits<int>::max()), "RHI buffer size exceeds supported range");
+    std::unique_ptr<QRhiBuffer> buffer(rhi->newBuffer(QRhiBuffer::Immutable, usage, int(bytes)));
+    require(buffer && buffer->create(), "RHI cached buffer allocation failed");
+    return buffer;
+}
 }
 
-Executor::Executor() : pipelines(new PipelineCache) {}
+// A cache belongs to exactly one executor/device. Qt keeps native resources
+// alive for submitted frames; deleteLater also protects the frame being recorded.
+struct CachedBuffers {
+    std::shared_ptr<const Frame> owner;
+    std::unique_ptr<QRhiBuffer> vertices, lines, boundaries, indices;
+    std::size_t bytes = 0;
+    ~CachedBuffers() {
+        for (auto* buffer : {vertices.release(), lines.release(), boundaries.release(), indices.release()})
+            if (buffer) buffer->deleteLater();
+    }
+};
+class UploadCache {
+public:
+    std::list<std::unique_ptr<CachedBuffers>> entries;
+    std::size_t bytes = 0;
+    FrameCacheStats stats;
+    void clear() { entries.clear(); bytes = 0; }
+    CachedBuffers* find(const std::shared_ptr<const Frame>& owner) {
+        auto it = std::find_if(entries.begin(), entries.end(), [&](const auto& e) { return e->owner == owner; });
+        if (it == entries.end()) return nullptr;
+        ++stats.hits;
+        entries.splice(entries.begin(), entries, it);
+        return entries.front().get();
+    }
+    void insert(std::unique_ptr<CachedBuffers> entry) {
+        constexpr std::size_t limit = 64u * 1024u * 1024u, count = 64;
+        if (entry->bytes > limit) throw std::invalid_argument("cache-budget-limit");
+        const auto size = entry->bytes;
+        entries.push_front(std::move(entry));
+        while (entries.size() > count || size > limit - bytes) {
+            bytes -= entries.back()->bytes; entries.pop_back();
+        }
+        bytes += size;
+        ++stats.uploads;
+    }
+};
+
+Executor::Executor() : pipelines(new PipelineCache), uploads(new UploadCache) {}
 Executor::~Executor() { releasePassPipelines(); }
+void Executor::clearFrameCache() { uploads->clear(); }
+FrameCacheStats Executor::frameCacheStats() const { return uploads->stats; }
 void Executor::releasePassPipelines() { pipelines->release(); }
 bool Executor::needsCoverageStencil(const Frame& frame) const { return coverageResolveCount(frame) != 0; }
 
-void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame) {
+void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame, bool transient) {
     require(target && target->rhi(), "RHI render target is required");
     QRhi* rhi = target->rhi();
     require(!device || device == rhi, "Executor cannot cross device owners");
@@ -42,15 +90,15 @@ void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame) {
             frame.indices.size() <= std::size_t(std::numeric_limits<int>::max()) / sizeof(std::uint32_t),
             "RHI buffer size exceeds supported range");
     const int required = std::max(int(sizeof(Vertex)), int((frame.vertices.size() + extra) * sizeof(Vertex)));
-    ensureBuffer(vertices, rhi, QRhiBuffer::VertexBuffer, required, "RHI vertex allocation failed");
+    if (transient) ensureBuffer(vertices, rhi, QRhiBuffer::VertexBuffer, required, "RHI vertex allocation failed");
     const int lineBytes = int(frame.analyticLines.size() * sizeof(AnalyticLine));
-    if (lineBytes) ensureBuffer(analyticLines, rhi, QRhiBuffer::VertexBuffer,
+    if (transient && lineBytes) ensureBuffer(analyticLines, rhi, QRhiBuffer::VertexBuffer,
                                 lineBytes, "RHI analytic-line allocation failed");
     const int boundaryBytes = int(frame.coverageBoundaries.size() * sizeof(CoverageBoundary));
-    if (boundaryBytes) ensureBuffer(coverageBoundaries, rhi, QRhiBuffer::VertexBuffer,
+    if (transient && boundaryBytes) ensureBuffer(coverageBoundaries, rhi, QRhiBuffer::VertexBuffer,
                                    boundaryBytes, "RHI coverage-boundary allocation failed");
     const int indexBytes = int(frame.indices.size() * sizeof(std::uint32_t));
-    if (indexBytes) ensureBuffer(indices, rhi, QRhiBuffer::IndexBuffer,
+    if (transient && indexBytes) ensureBuffer(indices, rhi, QRhiBuffer::IndexBuffer,
                                  indexBytes, "RHI index allocation failed");
     if (!uniforms) {
         ensureBuffer(uniforms, rhi, QRhiBuffer::UniformBuffer, 64, "RHI uniform allocation failed");
@@ -62,37 +110,70 @@ void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame) {
     pipelines->prepare(target, bindings.get(), frame);
 }
 
-Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, QRhiCommandBuffer* cb) {
+Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, QRhiCommandBuffer* cb,
+                                  std::shared_ptr<const Frame> owner) {
     require(target && target->rhi() && cb && target->rhi() == cb->rhi(),
             "RHI target and command buffer must share a device");
-    prepareResources(target, frame);
+    prepareResources(target, frame, !owner);
     Counts counts;
+    auto* cached = owner ? uploads->find(owner) : nullptr;
+    const bool upload = owner && !cached;
+    std::vector<Vertex> packed;
+    if (upload) {
+        auto entry = std::make_unique<CachedBuffers>();
+        entry->owner = std::move(owner);
+        const bool clear = needsStencilClear(frame);
+        packed = frame.vertices;
+        if (clear) packed.insert(packed.end(), {{0, 0, 0, 0, 0, 0}, {2.f * frame.width, 0, 0, 0, 0, 0},
+                                               {0, 2.f * frame.height, 0, 0, 0, 0}});
+        if (packed.empty()) packed.resize(1); // The command buffer always binds slot zero.
+        const auto vb = packed.size() * sizeof(Vertex), lb = frame.analyticLines.size() * sizeof(AnalyticLine),
+            bb = frame.coverageBoundaries.size() * sizeof(CoverageBoundary), ib = frame.indices.size() * sizeof(std::uint32_t);
+        entry->bytes = vb + lb + bb + ib;
+        require(entry->bytes <= 64u * 1024u * 1024u, "cache-budget-limit");
+        entry->vertices = immutableBuffer(device, QRhiBuffer::VertexBuffer, vb);
+        entry->lines = immutableBuffer(device, QRhiBuffer::VertexBuffer, lb);
+        entry->boundaries = immutableBuffer(device, QRhiBuffer::VertexBuffer, bb);
+        entry->indices = immutableBuffer(device, QRhiBuffer::IndexBuffer, ib);
+        uploads->insert(std::move(entry));
+        cached = uploads->entries.front().get();
+    }
+    auto* vertexBuffer = cached ? cached->vertices.get() : vertices.get();
+    auto* lineBuffer = cached ? cached->lines.get() : analyticLines.get();
+    auto* boundaryBuffer = cached ? cached->boundaries.get() : coverageBoundaries.get();
+    auto* indexBuffer = cached ? cached->indices.get() : indices.get();
     auto* updates = device->nextResourceUpdateBatch();
+    if (upload) {
+        updates->uploadStaticBuffer(vertexBuffer, packed.data());
+        if (lineBuffer) updates->uploadStaticBuffer(lineBuffer, frame.analyticLines.data());
+        if (boundaryBuffer) updates->uploadStaticBuffer(boundaryBuffer, frame.coverageBoundaries.data());
+        if (indexBuffer) updates->uploadStaticBuffer(indexBuffer, frame.indices.data());
+    }
     QMatrix4x4 matrix = device->clipSpaceCorrMatrix();
     matrix.ortho(0, float(frame.width), float(frame.height), 0, -1, 1);
     const int lineBytes = int(frame.analyticLines.size() * sizeof(AnalyticLine));
     updates->updateDynamicBuffer(uniforms.get(), 0, 64, matrix.constData());
-    if (!frame.vertices.empty())
+    if (!cached && !frame.vertices.empty())
         updates->updateDynamicBuffer(vertices.get(), 0, int(frame.vertices.size() * sizeof(Vertex)), frame.vertices.data());
-    if (!frame.analyticLines.empty())
+    if (!cached && !frame.analyticLines.empty())
         updates->updateDynamicBuffer(analyticLines.get(), 0, lineBytes, frame.analyticLines.data());
-    if (!frame.coverageBoundaries.empty())
+    if (!cached && !frame.coverageBoundaries.empty())
         updates->updateDynamicBuffer(coverageBoundaries.get(), 0,
             int(frame.coverageBoundaries.size() * sizeof(CoverageBoundary)), frame.coverageBoundaries.data());
-    if (needsStencilClear(frame)) {
+    if (!cached && needsStencilClear(frame)) {
         // This triangle covers every pixel centre without touching color.
         const Vertex clear[] = {{0, 0, 0, 0, 0, 0}, {2.f * frame.width, 0, 0, 0, 0, 0},
                                 {0, 2.f * frame.height, 0, 0, 0, 0}};
         updates->updateDynamicBuffer(vertices.get(), int(frame.vertices.size() * sizeof(Vertex)), sizeof(clear), clear);
     }
-    if (!frame.indices.empty())
+    if (!cached && !frame.indices.empty())
         updates->updateDynamicBuffer(indices.get(), 0, int(frame.indices.size() * sizeof(std::uint32_t)), frame.indices.data());
     cb->beginPass(target, QColor::fromRgbF(frame.clear[0], frame.clear[1], frame.clear[2], frame.clear[3]), {1, 0}, updates);
     cb->setGraphicsPipeline(pipelines->base()); cb->setShaderResources(bindings.get());
     cb->setViewport({0, 0, float(frame.width), float(frame.height)});
     if (!frame.vertices.empty() || !frame.analyticLines.empty() || !frame.coverageBoundaries.empty()) {
-        const QRhiCommandBuffer::VertexInput baseInput(vertices.get(), 0);
-        cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : indices.get(), 0,
+        const QRhiCommandBuffer::VertexInput baseInput(vertexBuffer, 0);
+        cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : indexBuffer, 0,
                            QRhiCommandBuffer::IndexUInt32);
         if (frame.draws.empty()) {
             if (frame.indices.empty()) cb->draw(quint32(frame.vertices.size()));
@@ -101,7 +182,7 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
         } else {
             unsigned reference = 0;
             for (const auto& draw : frame.draws) {
-                cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : indices.get(), 0,
+                cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : indexBuffer, 0,
                                    QRhiCommandBuffer::IndexUInt32);
                 const bool unionDraw = resolvesCoverage(draw.coverage);
                 if (draw.hasStencilMask()) {
@@ -122,17 +203,17 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
                     if (unionDraw) cb->setStencilRef(++reference);
                 }
                 if (draw.hasBoundaryCoverage()) {
-                    const QRhiCommandBuffer::VertexInput input(coverageBoundaries.get(), 0);
+                    const QRhiCommandBuffer::VertexInput input(boundaryBuffer, 0);
                     cb->setGraphicsPipeline(pipelines->coverageBoundary());
                     cb->setShaderResources(bindings.get()); cb->setStencilRef(reference);
                     cb->setVertexInput(0, 1, &input);
                     cb->draw(6, quint32(draw.boundary.count), 0, quint32(draw.boundary.first));
-                    cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : indices.get(), 0,
+                    cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : indexBuffer, 0,
                                        QRhiCommandBuffer::IndexUInt32);
                     cb->setGraphicsPipeline(pipelines->forDraw(draw)); cb->setShaderResources(bindings.get());
                 }
                 if (draw.source == DrawSource::AnalyticLines) {
-                    const QRhiCommandBuffer::VertexInput input(analyticLines.get(), 0);
+                    const QRhiCommandBuffer::VertexInput input(lineBuffer, 0);
                     cb->setVertexInput(0, 1, &input);
                     cb->draw(6, quint32(draw.count), 0, quint32(draw.first));
                 }

@@ -144,7 +144,7 @@ struct OffscreenRenderer::Impl {
     void checkOwner() const {
         if (std::this_thread::get_id() != owner) throw std::logic_error("RHI access requires its owner thread");
     }
-    Snapshot render(const Frame& f) {
+    Snapshot render(const Frame& f, std::shared_ptr<const Frame> ownerFrame = {}) {
         checkOwner();
         require(!failed, "RHI host has a latched terminal failure");
         viewer::render::validateFrame(f); // Invalid input cannot mutate host/resources.
@@ -173,7 +173,7 @@ struct OffscreenRenderer::Impl {
 #ifdef LC_RHI_TEST_FAULTS
             require(test::activeFault != test::Fault::AfterBegin, "Injected failure after RHI begin");
 #endif
-            const auto counts = executor.render(target.renderTarget(), f, frame.cb);
+            const auto counts = executor.render(target.renderTarget(), f, frame.cb, std::move(ownerFrame));
             auto* updates = device->nextResourceUpdateBatch();
             updates->readBackTexture(QRhiReadbackDescription(target.colorTexture()), &readback);
             frame.cb->resourceUpdate(updates);
@@ -203,7 +203,14 @@ struct OffscreenRenderer::Impl {
 
 OffscreenRenderer::OffscreenRenderer(Api api, int textureLimit) : impl(new Impl(api, textureLimit)) {}
 OffscreenRenderer::~OffscreenRenderer() = default;
+CachedFrame::CachedFrame(const Frame& frame) : frame_(frame) { viewer::render::validateFrame(frame_); }
 Snapshot OffscreenRenderer::render(const Frame& f) { return impl->render(f); }
+Snapshot OffscreenRenderer::render(const std::shared_ptr<const CachedFrame>& f) {
+    if (!f) throw std::invalid_argument("Missing cached frame");
+    return impl->render(f->frame(), std::shared_ptr<const Frame>(f, &f->frame()));
+}
+void OffscreenRenderer::clearFrameCache() { impl->checkOwner(); impl->executor.clearFrameCache(); }
+FrameCacheStats OffscreenRenderer::frameCacheStats() const { impl->checkOwner(); return impl->executor.frameCacheStats(); }
 DeviceInfo OffscreenRenderer::deviceInfo() const { impl->checkOwner(); return impl->info; }
 std::unique_ptr<OffscreenRenderer> createOffscreenRenderer(Api api, int textureLimit) {
     if (textureLimit < 1 || textureLimit > viewer::render::MaxFrameDimension)

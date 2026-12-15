@@ -330,6 +330,29 @@ TEST_F(RenderBuildTest, IndexedBufferReuse) {
     quad.vertices[0].r = 0; quad.vertices[0].g = 1;
     EXPECT_TRUE(renderer->render(quad).targetReady); // Reuse both larger buffers.
 }
+TEST_F(RenderBuildTest, ImmutableFrameUploadsAreOwnedPerDeviceAndRetired) {
+    auto frame = ordinary();
+    auto cached = std::make_shared<const lc::rhi::CachedFrame>(frame);
+    frame.vertices[0].r = 0; // The cache owns a snapshot.
+    auto first = renderer->render(cached);
+    pixel(first, 10, 10, {{255, 0, 0, 255}});
+    pixel(renderer->render(cached), 10, 10, {{255, 0, 0, 255}});
+    EXPECT_EQ(1u, renderer->frameCacheStats().uploads);
+    EXPECT_EQ(1u, renderer->frameCacheStats().hits);
+    auto other = lc::rhi::createOffscreenRenderer(nativeApi);
+    pixel(other->render(cached), 10, 10, {{255, 0, 0, 255}});
+    EXPECT_EQ(1u, other->frameCacheStats().uploads);
+    EXPECT_EQ(0u, other->frameCacheStats().hits);
+    renderer->clearFrameCache();
+    pixel(renderer->render(cached), 10, 10, {{255, 0, 0, 255}});
+    EXPECT_EQ(2u, renderer->frameCacheStats().uploads);
+    // A retained CPU snapshot remains usable after the GPU LRU evicts it.
+    for (int i = 0; i < 64; ++i)
+        renderer->render(std::make_shared<const lc::rhi::CachedFrame>(ordinary()));
+    pixel(renderer->render(cached), 10, 10, {{255, 0, 0, 255}});
+    EXPECT_EQ(67u, renderer->frameCacheStats().uploads);
+    EXPECT_THROW(renderer->render(std::shared_ptr<const lc::rhi::CachedFrame>{}), std::invalid_argument);
+}
 TEST_F(RenderBuildTest, InvalidIndexRecovery) {
     auto quad = FixtureCase(dataset, "ordinary").quad();
     quad.indices[0] = std::numeric_limits<std::uint32_t>::max();

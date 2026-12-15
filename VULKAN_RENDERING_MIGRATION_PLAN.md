@@ -42,6 +42,16 @@ all60 source tuples (12 per architecture). This is latest-per-tuple proof across
 attempts1/2:59 initial successes plus one unchanged-budget Intel CLI retry, not
 sixty fresh second-attempt executions or pristine first-attempt success.
 
+### Provisional R2.5 device uploads — 2026-12-15
+
+Each RHI executor now owns a bounded LRU of immutable frame uploads, keyed by
+the retained CPU snapshot. Separate devices upload independently. Eviction and
+clear use `QRhiResource::deleteLater` for recorded resource references. The
+transient path remains available. The Metal hardware run passes 41/41, including
+cached pixel equality, two owners, clear and eviction/reupload. This does not
+yet integrate document generation or application invalidation, or certify
+physical hardware, platform or release acceptance.
+
 ### Provisional R2.5 CPU cache — 2026-12-15
 
 `GeometryCache` owns bounded immutable stroke/fill snapshots keyed by document,
