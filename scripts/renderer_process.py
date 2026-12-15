@@ -234,7 +234,7 @@ def supervise(command, directory, timeout, env=None, tools=(), term_grace=2, kil
 
 
 def validate_scope(record, display_required=True, expected_exit=0):
-    if type(display_required) is not bool or type(expected_exit) is not int or expected_exit not in (0,1):
+    if type(display_required) is not bool or type(expected_exit) is not int or expected_exit not in (0,1,2):
         raise ValueError('Invalid process scope policy')
     if (not isinstance(record, dict) or type(record.get('schema_version')) is not int or record['schema_version'] != 1 or
             record.get('evidence_kind') != 'r0-process-scope' or
@@ -460,7 +460,7 @@ def _windows_command(command, directory, timeout, env):
 
 def run_command(command, directory, timeout, env=None, expected_exit=0):
     """Owned source-build command, with raw logs and explicit expected rejection."""
-    if type(timeout) not in (int,float) or not 0<timeout<=300 or type(expected_exit) is not int or expected_exit not in (0,1):
+    if type(timeout) not in (int,float) or not 0<timeout<=300 or type(expected_exit) is not int or expected_exit not in (0,1,2):
         raise ValueError('Invalid command deadline/expected exit')
     executable=Path(command[0]).resolve(strict=True)
     command=[str(executable),*command[1:]]

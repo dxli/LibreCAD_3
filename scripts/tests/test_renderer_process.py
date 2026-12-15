@@ -153,6 +153,14 @@ class RetirementPhaseTests(unittest.TestCase):
 
 
 class CommandDeadlineMetadataTests(unittest.TestCase):
+    def test_python_disabled_exit_is_checked_exactly(self):
+        record=good_scope()
+        record['launcher_exit_status']=2
+        processes.validate_scope(record,expected_exit=2)
+        for expected in (0,1,3,True):
+            with self.subTest(expected=expected),self.assertRaises(ValueError):
+                processes.validate_scope(record,expected_exit=expected)
+
     def test_all_platforms_retain_the_actual_bounded_command_deadline(self):
         with tempfile.TemporaryDirectory(prefix='renderer-deadline-metadata-') as name:
             root=Path(name)
