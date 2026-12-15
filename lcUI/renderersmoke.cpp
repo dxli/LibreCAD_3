@@ -190,13 +190,22 @@ int runRendererWidgetSmoke(const QStringList& args) {
     viewer.resize(320,240); // Layout size is established after document attachment.
     QEventLoop loop;
     QTimer timeout; timeout.setSingleShot(true);
-    bool submitted=false, failed=false;
-    QObject::connect(&viewer,&LCADViewer::rendererFrameSubmitted,&loop,[&] { submitted=true; loop.quit(); });
+    bool submitted=false, failed=false, recreated=false, retryRequested=false;
+    QObject::connect(&viewer,&LCADViewer::rendererSurfaceRecreated,&loop,[&] { recreated=true; });
+    QObject::connect(&viewer,&LCADViewer::rendererFrameSubmitted,&loop,[&] {
+        if (!retryRequested || recreated) { submitted=true; loop.quit(); }
+    });
     QObject::connect(&viewer,&LCADViewer::rendererFailed,&loop,[&] { failed=true; loop.quit(); });
     QObject::connect(&timeout,&QTimer::timeout,&loop,&QEventLoop::quit);
     viewer.show(); timeout.start(10000);
     if (!submitted && !failed) loop.exec();
     if (!submitted || failed) throw std::runtime_error("widget frame submission failed or timed out");
+    // Exercise the same device recreation used by the retry button.
+    submitted=false;
+    retryRequested=true;
+    viewer.retryRenderer();
+    if (!submitted && !failed) loop.exec();
+    if (!submitted || failed || !recreated) throw std::runtime_error("widget surface recreation failed or timed out");
     const QImage image=viewer.captureRendererFrame().convertToFormat(QImage::Format_RGBA8888);
     if (image.isNull()) throw std::runtime_error("widget capture failed");
     const auto background=image.pixelColor(0,0);

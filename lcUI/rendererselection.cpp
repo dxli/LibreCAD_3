@@ -3,15 +3,12 @@
 
 namespace lc { namespace ui {
 namespace {
-#if defined(LC_WITH_LEGACY_RENDERER)
-RendererChoice selected = RendererChoice::Legacy;
-#elif defined(__APPLE__)
-RendererChoice selected = RendererChoice::Metal;
-#else
-RendererChoice selected = RendererChoice::Vulkan;
-#endif
+viewer::render::RendererSelection& selection() {
+    static viewer::render::RendererSelection value(viewer::render::compiledRendererOptions());
+    return value;
 }
-RendererChoice rendererChoice() noexcept { return selected; }
+}
+RendererChoice rendererChoice() noexcept { return selection().use(); }
 RendererChoice selectRenderer(int argc,char* const argv[]) {
     std::string value = "auto";
     bool seen = false;
@@ -22,7 +19,6 @@ RendererChoice selectRenderer(int argc,char* const argv[]) {
             value=arg.substr(11); seen=true;
         }
     }
-    selected=viewer::render::selectRenderer(value,viewer::render::compiledRendererOptions());
-    return selected;
+    return selection().select(value);
 }
 }}

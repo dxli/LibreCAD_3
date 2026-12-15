@@ -41,6 +41,18 @@ TEST(RendererChoiceTest, RequiresCompiledNativeBackend) {
         EXPECT_THROW(selectRenderer("auto",{false,false,native}),std::invalid_argument);
     }
 }
+TEST(RendererChoiceTest, SelectionLocksBeforeSurfaceUse) {
+    RendererSelection selection({true,true,RendererChoice::Metal});
+    EXPECT_EQ(RendererChoice::Metal,selection.select("metal"));
+    EXPECT_EQ(RendererChoice::Metal,selection.use());
+    EXPECT_EQ(RendererChoice::Metal,selection.select("metal"));
+    EXPECT_THROW(selection.select("legacy-opengl"),std::logic_error);
+    EXPECT_THROW(selection.select("vulkan"),std::invalid_argument);
+    EXPECT_EQ(RendererChoice::Metal,selection.use());
+    RendererSelection implicit({true,true,RendererChoice::Vulkan});
+    EXPECT_EQ(RendererChoice::Legacy,implicit.use());
+    EXPECT_THROW(implicit.select("vulkan"),std::logic_error);
+}
 TEST(RecordingAdapterTest, CadCoordinatesMatchLegacyTransformAndArcDirection) {
     RecordingAdapter p({},RecordingAdapter::Coordinates::Cad);
     p.scale(2); p.translate(3,4);

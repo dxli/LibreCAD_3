@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <QTimer>
 #include <algorithm>
 #include <iostream>
 #ifdef LC_WITH_RHI_RENDERER
@@ -65,11 +66,6 @@ public:
     }
     ~RhiSurface() override = default;
     rhi::DeviceInfo deviceInfo() const { return renderer_.deviceInfo(); }
-    void retry() {
-        renderer_.release();
-        failed_=false;
-        update();
-    }
 protected:
     void initialize(QRhiCommandBuffer*) override {
         // The target or its pass descriptor may have changed on resize.
@@ -108,6 +104,25 @@ void LCADViewer::positionRendererError() {
         _rendererError->move(std::max(0,(width()-_rendererError->width())/2),
                              std::max(0,(height()-_rendererError->height())/2));
 }
+void LCADViewer::retryRenderer() {
+#ifdef LC_WITH_RHI_RENDERER
+    if (rendererChoice()==RendererChoice::Legacy || _surfaceRecreationPending) return;
+    _surfaceRecreationPending=true;
+    // Recreate Qt's device as well as the executor after a terminal failure.
+    // Defer destruction until the current render callback has returned.
+    QTimer::singleShot(0,this,[this] {
+        auto* old=_surface;
+        _surface=nullptr;
+        delete old;
+        _surface=new RhiSurface(this);
+        _surface->setGeometry(rect());
+        _surface->show();
+        _surface->update();
+        _surfaceRecreationPending=false;
+        emit rendererSurfaceRecreated();
+    });
+#endif
+}
 void LCADViewer::showRendererError(const QString& message) {
 #ifdef LC_WITH_RHI_RENDERER
     if (!_rendererError) {
@@ -120,9 +135,7 @@ void LCADViewer::showRendererError(const QString& message) {
         layout->addWidget(label);
         auto* retry=new QPushButton(tr("Retry rendering"),_rendererError);
         layout->addWidget(retry);
-        connect(retry,&QPushButton::clicked,this,[this] {
-            static_cast<RhiSurface*>(_surface)->retry();
-        });
+        connect(retry,&QPushButton::clicked,this,&LCADViewer::retryRenderer);
     }
     _rendererError->findChild<QLabel*>("rendererErrorMessage")->setText(
         tr("Rendering failed. Your drawing remains open.\n%1").arg(message));

@@ -28,6 +28,22 @@ inline RendererChoice selectRenderer(const std::string& name, RendererOptions op
     }
     throw std::invalid_argument("unsupported renderer: " + name);
 }
+// Resolve once before constructing surfaces. Repeating the same selection is safe.
+class RendererSelection {
+public:
+    explicit RendererSelection(RendererOptions options) : options_(options), choice_(selectRenderer("auto",options)) {}
+    RendererChoice use() noexcept { locked_=true; return choice_; }
+    RendererChoice select(const std::string& name) {
+        const auto next=selectRenderer(name,options_);
+        if (locked_ && next!=choice_) throw std::logic_error("renderer selection is already fixed");
+        choice_=next; locked_=true;
+        return choice_;
+    }
+private:
+    RendererOptions options_;
+    RendererChoice choice_;
+    bool locked_=false;
+};
 // Compile-time host capabilities; no graphics headers or device creation.
 static inline RendererOptions compiledRendererOptions() {
     return {

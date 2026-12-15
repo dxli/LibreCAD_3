@@ -102,6 +102,7 @@ public:
     QOpenGLContext* context() const; // legacy surface diagnostic
     QImage captureRendererFrame(); // Explicit smoke capture; never creates a legacy surface.
     QJsonObject rendererDiagnostics() const;
+    void retryRenderer(); // Recreate the RHI surface without changing the document.
 
     void setContextMenuManagerId(int contextMenuManagerId);
 
@@ -127,6 +128,7 @@ protected:
 
 signals:
     void rendererFrameSubmitted();
+    void rendererSurfaceRecreated();
     void rendererFailed();
     void mouseMoveEvent();
 
@@ -149,6 +151,7 @@ private:
     LegacySurface* _legacySurface = nullptr;
     QWidget* _rendererError = nullptr;
     bool _fitOnFirstFrame = false;
+    bool _surfaceRecreationPending = false;
     void showRendererError(const QString& message);
     void clearRendererError();
     void positionRendererError();

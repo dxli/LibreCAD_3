@@ -10,6 +10,14 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 renderer selection and surface recovery — 2026-12-15
+
+Renderer selection is fixed before the first surface is used. Repeating the
+same selection is safe and switching after use fails explicitly. The RHI retry
+action recreates the Qt surface and its device on the next event-loop turn.
+The widget smoke exercises recreation while retaining the document. Legacy
+remains default. Physical device loss and platform acceptance remain open.
+
 ### PR #453 multiline text and image contracts — 2026-12-15
 
 The R3 source runner also binds three multiline and nine image cases. Multiline
