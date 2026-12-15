@@ -81,6 +81,23 @@ int runRendererWidgetSmoke(const QStringList& args) {
         auto canvas=model->documentCanvas(), paperCanvas=paper->documentCanvas();
         auto snap=model->snapManager();
         auto temporary=model->tempEntities();
+        auto undo=model->undoManager();
+        auto line=std::make_shared<entity::Line>(geo::Coordinate(1,2),geo::Coordinate(3,4),layer);
+        temporary->addEntity(line);
+        if (document->entityContainer().entityByID(line->id()))
+            throw std::runtime_error("preview modified the document");
+        temporary->removeEntity(line); // Cancel the preview.
+        auto edit=std::make_shared<operation::EntityBuilder>(document);
+        edit->appendEntity(line); edit->execute();
+        if (!undo->canUndo() || !document->entityContainer().entityByID(line->id()))
+            throw std::runtime_error("viewer edit was not recorded");
+        undo->undo();
+        if (document->entityContainer().entityByID(line->id()) || !undo->canRedo())
+            throw std::runtime_error("viewer undo failed");
+        undo->redo();
+        if (!document->entityContainer().entityByID(line->id()))
+            throw std::runtime_error("viewer redo failed");
+        undo->undo();
         model->setDocument(nullptr); paper.reset(); model.reset();
         if (!canvas || !paperCanvas || !canvas->background().empty() || !canvas->foreground().empty() ||
             !canvas->selectionChanged().empty() || !paperCanvas->background().empty() ||
