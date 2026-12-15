@@ -95,29 +95,29 @@ void packTriangles(const Frame& frame, std::vector<Vertex>& vertices,
 }
 
 std::vector<CoverageBoundary> prepareSolidBoundary(const Frame& frame,
-        const std::vector<Triangle>& triangles, const PaintState& state, double positionBound) {
+        const std::vector<Triangle>& triangles, const std::array<double,4>& rgba, double positionBound) {
     const auto available = remainingFrameElements(frame);
     check(triangles.size() <= available / 3, "vertex-limit");
     CoverageLimits limits;
     limits.maxInputTriangles = std::min(limits.maxInputTriangles, triangles.size());
     limits.maxOutputElements = std::min(limits.maxOutputElements, available - triangles.size() * 3);
     const auto geometry = prepareCoverageBoundary(triangles, limits);
-    return packCoverageBoundary(frame.width, frame.height, geometry, state.rgba, positionBound);
+    return packCoverageBoundary(frame.width, frame.height, geometry, rgba, positionBound);
 }
 
 void appendSolid(Frame& frame, const std::vector<Triangle>& triangles,
-                 const PaintState& state, double positionBound) {
-    validatePaint(state, positionBound);
+                 const PaintState& state, const std::array<double,4>& rgba, double positionBound) {
+    validatePaint(rgba, positionBound);
     check(triangles.size() <= remainingFrameElements(frame) / 3, "vertex-limit");
     if (triangles.empty()) return;
     validateAppendTarget(frame);
 
     auto boundary = state.antialias
-        ? prepareSolidBoundary(frame, triangles, state, positionBound)
+        ? prepareSolidBoundary(frame, triangles, rgba, positionBound)
         : std::vector<CoverageBoundary>{};
     std::vector<Vertex> vertices;
     vertices.reserve(triangles.size() * 3);
-    packTriangles(frame, vertices, triangles, state.rgba, positionBound, ColorEncoding::Premultiplied);
+    packTriangles(frame, vertices, triangles, rgba, positionBound, ColorEncoding::Premultiplied);
     publish(frame, vertices, Coverage::Union, ColorEncoding::Premultiplied, 0, std::move(boundary));
 }
 
@@ -187,8 +187,12 @@ PreparedFrameBuilder::PreparedFrameBuilder(int width, int height, std::array<flo
 }
 
 void PreparedFrameBuilder::append(const PreparedStroke& stroke) {
+    append(stroke, stroke.state.rgba);
+}
+
+void PreparedFrameBuilder::append(const PreparedStroke& stroke, const std::array<double,4>& rgba) {
     check(stroke.coverage == StrokeCoverage::UnionBeforeOver, "invalid-stroke-coverage");
-    appendSolid(frame_, stroke.triangles, stroke.state, stroke.positionBound);
+    appendSolid(frame_, stroke.triangles, stroke.state, rgba, stroke.positionBound);
 }
 
 void PreparedFrameBuilder::append(const PreparedAnalyticLine& line) {
@@ -196,7 +200,11 @@ void PreparedFrameBuilder::append(const PreparedAnalyticLine& line) {
 }
 
 void PreparedFrameBuilder::append(const PreparedFill& fill) {
-    appendSolid(frame_, fill.triangles, fill.state, fill.positionBound);
+    append(fill, fill.state.rgba);
+}
+
+void PreparedFrameBuilder::append(const PreparedFill& fill, const std::array<double,4>& rgba) {
+    appendSolid(frame_, fill.triangles, fill.state, rgba, fill.positionBound);
 }
 
 void PreparedFrameBuilder::append(const PreparedGradientFill& fill) {

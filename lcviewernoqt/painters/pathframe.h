@@ -17,8 +17,10 @@ class PreparedFrameBuilder {
 public:
     PreparedFrameBuilder(int width, int height, std::array<float,4> clear = {{0,0,0,1}});
     void append(const PreparedStroke& stroke);
+    void append(const PreparedStroke& stroke, const std::array<double,4>& rgba);
     void append(const PreparedAnalyticLine& line);
     void append(const PreparedFill& fill);
+    void append(const PreparedFill& fill, const std::array<double,4>& rgba);
     void append(const PreparedGradientFill& fill);
     void append(const PreparedTiledHatch& hatch);
     Frame finish() &&;

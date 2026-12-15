@@ -1,0 +1,35 @@
+#pragma once
+#include "pathfill.h"
+#include "pathstroke.h"
+#include <cstdint>
+#include <memory>
+#include <variant>
+
+namespace lc { namespace viewer { namespace render {
+// Generations must change on undo/reinsert as well as edits. Instance identifies
+// the full insert path; style and view cover geometry policy and transform/DPI.
+struct GeometryKey {
+    std::uint64_t document = 0, entity = 0, generation = 0, instance = 0, style = 0, view = 0;
+    bool operator==(const GeometryKey& other) const noexcept;
+};
+
+using CachedGeometry = std::variant<PreparedStroke, PreparedFill>;
+
+// CPU geometry only. Owners may retain a result across eviction or invalidation.
+// The caller applies live selection color when packing; it is not part of the key.
+class GeometryCache {
+public:
+    explicit GeometryCache(std::size_t byteLimit, std::size_t entryLimit);
+    ~GeometryCache();
+    GeometryCache(const GeometryCache&) = delete;
+    GeometryCache& operator=(const GeometryCache&) = delete;
+    std::shared_ptr<const CachedGeometry> find(const GeometryKey& key);
+    std::shared_ptr<const CachedGeometry> insert(GeometryKey key, CachedGeometry geometry);
+    void invalidate(std::uint64_t document, std::uint64_t entity);
+    void clear();
+    std::size_t bytes() const noexcept;
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+}}}

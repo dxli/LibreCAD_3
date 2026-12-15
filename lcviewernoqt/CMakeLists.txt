@@ -49,6 +49,7 @@ painters/pathfill.cpp
 painters/pathhatch.cpp
 painters/pathgradient.cpp
 painters/pathframe.cpp
+painters/geometrycache.cpp
 painters/cadentitypath.cpp
 painters/hatchrecorder.cpp
 painters/hatchtiler.cpp
@@ -144,6 +145,7 @@ painters/regiongeometry.h
 painters/regiongradient.h
 painters/regionhatch.h
 painters/pathframe.h
+painters/geometrycache.h
 painters/pathgradient.h
 painters/createpainter.h
 painters/lccairopainter.tcc

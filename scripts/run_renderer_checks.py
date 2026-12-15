@@ -254,6 +254,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/painters/pathrecorder.h', 'lcviewernoqt/painters/pathpoint.h',
     'lcviewernoqt/painters/renderlimits.h',
     'lcviewernoqt/painters/pathstroke.cpp',
+    'lcviewernoqt/painters/geometrycache.h', 'lcviewernoqt/painters/geometrycache.cpp',
     'lcviewernoqt/painters/pathhatchtile.h', 'lcviewernoqt/painters/hatchtiler.cpp',
 })
 

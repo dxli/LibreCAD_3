@@ -155,6 +155,15 @@ class GTestLinkTargetTests(unittest.TestCase):
 
 
 class SourceBuildTests(unittest.TestCase):
+    def test_provisional_geometry_cache_is_owned_and_built(self):
+        root = inventory.REPO_ROOT
+        cmake = (root/'lcviewernoqt/CMakeLists.txt').read_text()
+        tests = (root/'unittest/CMakeLists.txt').read_text()
+        self.assertIn('painters/geometrycache.cpp', cmake)
+        self.assertIn('lcviewernoqt/testgeometrycache.cpp', tests)
+        self.assertIn('lcviewernoqt/painters/geometrycache.cpp', runner.RHI_REQUIRED_INPUTS)
+        self.assertIn('lcviewernoqt/painters/geometrycache.h', runner.RHI_REQUIRED_INPUTS)
+
     def test_build_metadata_stays_stable_per_profile_but_real_inputs_still_refresh(self):
         with tempfile.TemporaryDirectory(prefix='renderer-build-metadata-') as temporary:
             root=Path(temporary);kernel=root/'lckernel';kernel.mkdir()

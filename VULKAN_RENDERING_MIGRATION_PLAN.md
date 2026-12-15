@@ -42,6 +42,17 @@ all60 source tuples (12 per architecture). This is latest-per-tuple proof across
 attempts1/2:59 initial successes plus one unchanged-budget Intel CLI retry, not
 sixty fresh second-attempt executions or pristine first-attempt success.
 
+### Provisional R2.5 CPU cache — 2026-12-15
+
+`GeometryCache` owns bounded immutable stroke/fill snapshots keyed by document,
+entity generation, insert instance, geometry style and view identity. Entity
+invalidation removes all matching instances; LRU eviction leaves retained
+snapshots alive. Frame packing accepts live solid color independently of the
+cached geometry. Local unit tests cover key separation, invalidation, eviction,
+budget failure and live colors. This is a CPU boundary only: document generation
+ownership, GPU uploads and retirement, two-device isolation, and application
+integration remain open. Legacy remains default; acceptance gates remain open.
+
 ### PR #453 modular R2.4 gradient-boundary update — 2026-12-11
 
 The modular frame-packing API now accepts antialiased gradients across stop-
