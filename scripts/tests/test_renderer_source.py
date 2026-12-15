@@ -2930,7 +2930,8 @@ class SourceWorkflowTests(unittest.TestCase):
         platforms=[p.strip() for p in re.search(r'(?m)^        platform: \[([^\]]+)\]',self.text).group(1).split(',')]+['MAC-ARM64']
         scopes=[p.strip() for p in re.search(r'(?m)^        contract_scope: \[([^\]]+)\]',self.text).group(1).split(',')]
         configurations={(p,t,s) for p in platforms for t in ('ON','OFF') for s in scopes}
-        self.assertEqual(60,len(configurations));self.assertEqual(59,len(configurations)-1)
+        self.assertEqual(60,len(configurations))
+        self.assertIn('platform: MAC-X64\n            tests: ON\n            contract_scope: both',self.text)
         self.assertIn('platform: MAC-X64\n            tests: ON\n            contract_scope: libraries-python\n            library_profile: all',self.text)
         self.assertIn('R1_LIBRARY_PROFILE: ${{ inputs.library_profile }}',self.text)
         self.assertIn('max-parallel: 1',self.text)

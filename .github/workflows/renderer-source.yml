@@ -43,6 +43,12 @@ jobs:
             tests: ON
             contract_scope: libraries-python
             library_profile: all
+          # UI and CLI tests run in their own lanes. The combined Intel
+          # host lane checks both production hosts within the same budget.
+          - platform: MAC-X64
+            tests: ON
+            contract_scope: both
+            library_profile: all
         include:
           - runner: ubuntu-26.04
             platform: LINUX-X64

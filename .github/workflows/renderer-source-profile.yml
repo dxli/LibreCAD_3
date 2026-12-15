@@ -29,9 +29,9 @@ jobs:
       R1_LIBRARY_GROUP: ${{ inputs.contract_scope == 'libraries-core' && 'core' || inputs.contract_scope == 'libraries-python' && 'python' || 'all' }}
       # UI installs exercise both Python modes with RHI. Other OFF hosts
       # retain the legacy-only configuration.
-      # Intel's test-enabled UI build consumes the profile budget. Its
-      # independent tests-OFF UI lane qualifies the Python-enabled install.
-      R1_HOST_PROFILE: ${{ (inputs.tests == 'ON' || (inputs.platform == 'MAC-X64' && inputs.contract_scope == 'ui')) && 'dual-python' || inputs.contract_scope == 'ui' && 'dual' || 'legacy' }}
+      # Intel's test-enabled hosts consume the profile budget. Independent
+      # tests-OFF lanes qualify the Python-enabled UI and combined hosts.
+      R1_HOST_PROFILE: ${{ (inputs.tests == 'ON' || (inputs.platform == 'MAC-X64' && (inputs.contract_scope == 'ui' || inputs.contract_scope == 'both'))) && 'dual-python' || inputs.contract_scope == 'ui' && 'dual' || 'legacy' }}
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
     steps:
