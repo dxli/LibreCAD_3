@@ -706,7 +706,7 @@ TEST(RenderDeviceClassificationTest, RequiresVerifiedPlatformAndIdentity) {
     EXPECT_EQ("unknown", deviceClass(D::CpuDevice, MetalPlatform::Intel, verified));
     EXPECT_EQ("software", deviceClass(D::CpuDevice, MetalPlatform::Intel, {}));
 }
-TEST(RenderImageTest, DecodeOwnsPremultipliedRowsAndEnforcesBudget) {
+TEST(RenderImageUnitTest, DecodeOwnsPremultipliedRowsAndEnforcesBudget) {
     QImage image(3, 2, QImage::Format_RGBA8888);
     image.fill(QColor(200, 100, 50, 128));
     QByteArray bytes; QBuffer buffer(&bytes); ASSERT_TRUE(buffer.open(QIODevice::WriteOnly));

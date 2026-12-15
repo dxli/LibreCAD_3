@@ -64,7 +64,7 @@ long RecordingAdapter::image_create(const std::string& name) {
     imageBytes_ += image->rgba.size(); return id;
 }
 void RecordingAdapter::image_destroy(long id) {
-    auto it = images_.find(id); require(it != images_.end(), "invalid-image-handle");
+    auto it = images_.find(id); require(it != images_.end(), "stale-image-handle");
     imageBytes_ -= it->second->rgba.size(); images_.erase(it);
     for (auto name = imageNames_.begin(); name != imageNames_.end(); ++name)
         if (name->second == id) { imageNames_.erase(name); break; }
@@ -73,7 +73,7 @@ void RecordingAdapter::clearImageCache() {
     images_.clear(); imageNames_.clear(); imageBytes_=0;
 }
 void RecordingAdapter::image(long id,double ux,double uy,double vx,double vy,double x,double y) {
-    auto it = images_.find(id); require(it != images_.end(), "invalid-image-handle");
+    auto it = images_.find(id); require(it != images_.end(), "stale-image-handle");
     require(imageCommands_.size() < MaxFrameElements/6, "vertex-limit");
     const auto& t = recorder_.state().transform;
     const double w = it->second->width, h = it->second->height;

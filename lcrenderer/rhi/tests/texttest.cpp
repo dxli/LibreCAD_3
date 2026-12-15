@@ -28,7 +28,9 @@ QJsonArray numbers(const std::vector<Glyph>& glyphs, bool advances) {
     return result;
 }
 void record(const char* variant, QJsonObject values) {
-    ::testing::Test::RecordProperty("r3_case",std::string("text.")+variant);
+    const std::string name=variant;
+    ::testing::Test::RecordProperty("r3_case",name.find("mtext-")==0
+        ? "mtext."+name.substr(6) : "text."+name);
     ::testing::Test::RecordProperty("r3_observations",QJsonDocument(values).toJson(QJsonDocument::Compact).toStdString());
 }
 bool ink(const lc::viewer::render::Snapshot& image) {
@@ -300,5 +302,56 @@ TEST_F(RenderTextTest, TextOwnerRecreate) {
         {"survivor-readback-unchanged",b.rgba==survivor.rgba && a.rgba==b.rgba},
         {"recreated-cached-uncached-equal",recreated.rgba==uncached.rgba},
         {"cross-device-resource-sharing",!separate},{"settled-live-resources",qint64(live)},{"glyph-readback-has-ink",ink(recreated)}});
+}
+TEST_F(RenderTextTest, MtextOrdinary) {
+    const FixtureCase c(contractDataset("mtext"),"ordinary");
+    check(c.input("font-asset","asset","none")=="abeezee" &&
+          c.input("coordinate-system","text","none")=="model-y-up","Unsupported multiline fixture");
+    const auto value=c.input("text","text","none").toString().toUtf8().toStdString();
+    const auto baseline=c.input("baseline","vec2","model").toArray();
+    const double size=c.input("font-size","number","model").toDouble();
+    const double height=c.input("line-height","number","model").toDouble();
+    FontFace face(fontBytes(),size,1024,4u*1024u*1024u);
+    const auto layout=face.layoutLines(value,height);
+    QJsonArray baselines,advances;
+    for (std::size_t i=0;i<layout.lineWidths.size();++i) {
+        baselines.append(QJsonArray({baseline[0].toDouble(),baseline[1].toDouble()-i*layout.lineHeight}));
+        advances.append(layout.lineWidths[i]);
+    }
+    // Verify the production text painter emits visible content on both lines.
+    TextPainter painter(registry(),"ABeeZee");
+    painter.new_device_size(32,48); painter.clear(0,0,0); painter.translate(0,48);
+    painter.font_size(size,false); painter.lineHeight(height); painter.source_rgb(1,1,1); painter.move_to(2,15);
+    painter.text(value.c_str());
+    const auto image=renderer->render(painter.prepareFrame());
+    bool upper=false, lower=false;
+    for (int y=0;y<image.height;++y) for (int x=0;x<image.width;++x) {
+        const auto i=(std::size_t(y)*image.width+x)*4;
+        if (image.rgba[i]>32 && image.rgba[i+1]>32 && image.rgba[i+2]>32) {
+            upper |= y<33; lower |= y>=33;
+        }
+    }
+    check(upper && lower,"Multiline text did not render both lines");
+    record("mtext-ordinary",{{"line-count",int(layout.lineWidths.size())},{"baselines",baselines},{"line-advances",advances}});
+}
+TEST_F(RenderTextTest, MtextEmpty) {
+    const FixtureCase c(contractDataset("mtext"),"empty");
+    check(c.input("font-asset","asset","none")=="abeezee","Unsupported font asset");
+    TextPainter painter(registry(),"ABeeZee");
+    painter.new_device_size(32,32); painter.font_size(10,true); painter.move_to(0,0);
+    const auto value=c.input("text","text","none").toString().toUtf8();
+    painter.text(value.constData());
+    record("mtext-empty",{{"draw-count",int(painter.prepareFrame().draws.size())}});
+}
+TEST_F(RenderTextTest, MtextLimit) {
+    const FixtureCase c(contractDataset("mtext"),"limit");
+    const auto limit=integer(c.input("limit","integer","count"),1);
+    const auto requested=integer(c.input("requested","integer","count"),1);
+    std::string diagnostic; int accepted=0;
+    try {
+        FontFace face(fontBytes(),10,128,16384);
+        face.layoutLines(std::string(requested-1,'\n'),0,limit); ++accepted;
+    } catch (const std::invalid_argument& e) { diagnostic=e.what(); }
+    record("mtext-limit",{{"diagnostic",QString::fromStdString(diagnostic)},{"accepted-output-count",accepted}});
 }
 }

@@ -23,15 +23,15 @@ class CaseObservationTests(unittest.TestCase):
     def test_text_observations_require_bounded_metrics_and_exact_bindings(self):
         selection=inventory.select_case_requirements(inventory.validate_case_manifest(),'R3',
             'gui-less-macos/MAC-ARM64/rhi-offscreen/offscreen/cocoa/hardware')
-        selection=dict(selection,requirements=[r for r in selection['requirements'] if r['dataset']=='text'])
+        selection=dict(selection,requirements=[r for r in selection['requirements'] if r['dataset'] in ('text','mtext','image')])
         corpus=inventory.read_json(inventory.REPO_ROOT/selection['fixtures']['contracts']['path'])['datasets']
         tests={}
         for row in selection['requirements']:
             values={a['observed']:a['expected']['value']
-                    for a in corpus['text'][row['variant']]['assertions']}
+                    for a in corpus[row['dataset']][row['variant']]['assertions']}
             tests[row['test']]=dict(r3_case=row['id'],r3_observations=json.dumps(values))
-        self.assertEqual(11,len(runner.case_observations(selection,tests,'r3')))
-        name=next(r['test'] for r in selection['requirements'] if r['variant']=='ordinary')
+        self.assertEqual(23,len(runner.case_observations(selection,tests,'r3')))
+        name=next(r['test'] for r in selection['requirements'] if r['dataset']=='text' and r['variant']=='ordinary')
         values=json.loads(tests[name]['r3_observations'])
         values['baseline'][0]+=0.5e-9
         changed=dict(tests[name],r3_observations=json.dumps(values))

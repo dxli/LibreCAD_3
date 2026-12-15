@@ -188,6 +188,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcrenderer/rhi/tests/buildtest.cpp', 'lcrenderer/rhi/tests/faults_p.h', 'lcrenderer/rhi/tests/provenance.h',
     'lcrenderer/rhi/tests/applicationtest.cpp', 'lcrenderer/rhi/tests/nativefixture.h',
     'lcrenderer/rhi/tests/texttest.cpp',
+    'lcrenderer/rhi/tests/imagetest.cpp',
     'lcrenderer/rhi/tests/clitest.cpp', 'luacmdinterface/main.cpp', 'luacmdinterface/loadedwidgets.h',
     'luacmdinterface/CMakeLists.txt',
     'lcUI/lcadviewer.cpp', 'lcUI/lcadviewer.h', 'lcUI/renderersmoke.cpp', 'lcUI/renderersmoke.h',
@@ -240,10 +241,13 @@ def rhi_selection(args):
     text = getattr(args, 'r3_text', False)
     selection = inventory.select_case_requirements(inventory.validate_case_manifest(), 'R3' if text else 'R4' if canvas or cli else 'R1', args.configuration)
     if text:
-        selection=dict(selection,requirements=[r for r in selection['requirements'] if r['dataset']=='text'])
-        if {r['variant'] for r in selection['requirements']}!={'ordinary','empty','limit','latin','supplementary',
-                'invalid-utf8','missing-font','cache-retained','reload','eviction','owner-recreate'}:
-            raise ValueError('R3 text requires all manifest variants')
+        selection=dict(selection,requirements=[r for r in selection['requirements'] if r['dataset'] in ('text','mtext','image')])
+        if {(r['dataset'],r['variant']) for r in selection['requirements']} != (
+                {('text',v) for v in ('ordinary','empty','limit','latin','supplementary','invalid-utf8',
+                 'missing-font','cache-retained','reload','eviction','owner-recreate')} |
+                {('mtext',v) for v in ('ordinary','empty','limit')} |
+                {('image',v) for v in ('ordinary','empty','limit','mirrored','retained','stale','reload','eviction','owner-recreate')}):
+            raise ValueError('R3 assets require all manifest variants')
         if any(r['binding'] != 'proposed-gtest' for r in selection['requirements']):
             raise ValueError('R3 text requires reviewed native test bindings')
     if canvas:
@@ -1901,7 +1905,7 @@ def case_observations(selection, tests, property_prefix):
         for assertion in assertions:
             target = assertion['expected']
             value = selection['configuration'][target['value']] if target['type'] == 'configuration' else target['value']
-            if row['dataset']=='text' and assertion['oracle']=='model-error':
+            if row['dataset'] in ('text','mtext','image') and assertion['oracle']=='model-error':
                 actual_value=actual[assertion['observed']]
                 limit=selection['oracles']['model-error']['limit']
                 def within(a,b):
@@ -2120,7 +2124,7 @@ def rhi_results(args, directory, selection):
 
 def rhi_test_commands(app, directory, selection, focused):
     # Focused suites run only reviewed IDs. R1 excludes separately bound suites.
-    test_filter = ':'.join(r['test'] for r in selection['requirements']) if focused else '-RenderApplicationCheck.*:RenderCliTest.*:RenderTextTest.*'
+    test_filter = ':'.join(r['test'] for r in selection['requirements']) if focused else '-RenderApplicationCheck.*:RenderCliTest.*:RenderTextTest.*:RenderImageTest.*'
     return [[str(app),'--gtest_list_tests','--gtest_filter='+test_filter],
             [str(app),'--gtest_output=xml:'+str(directory/'tests.xml'),'--gtest_filter='+test_filter]]
 
@@ -2247,7 +2251,7 @@ def finish_rhi(args, directory, validation, helpers, record):
         evidence['artifacts_sha256'][name] = sha256((directory/name).read_bytes())
     candidate.write_text(json.dumps(evidence,indent=2)+'\n')
     candidate.replace(directory/'checks.json')
-    print(('R4 CLI contracts' if cli else 'R4 canvas contracts' if canvas else 'R1 RHI contracts') + ': PASS ({} required, {} executed; all owned descendants reaped); {}'.format(
+    print(('R3 text contracts' if text else 'R4 CLI contracts' if cli else 'R4 canvas contracts' if canvas else 'R1 RHI contracts') + ': PASS ({} required, {} executed; all owned descendants reaped); {}'.format(
         len(evidence['rhi']['required_ids']),len(evidence['rhi']['executed_ids']),directory))
     return directory
 
@@ -2499,7 +2503,7 @@ def main():
     parser.add_argument('--r4-canvas',action='store_true',help='Run only the reviewed R4 source canvas cases on native hardware/software')
     parser.add_argument('--r4-cli',action='store_true',help='Run the reviewed R4 source CLI cases on native hardware/software')
     parser.add_argument('--r4-legacy',action='store_true',help='Run the R4 legacy compatibility widget cases')
-    parser.add_argument('--r3-text',action='store_true',help='Run the R3 native text contracts')
+    parser.add_argument('--r3-assets','--r3-text',dest='r3_text',action='store_true',help='Run the R3 native text and image contracts')
     parser.add_argument('--build-dir',type=Path,help='R1 CMake build containing the tested offline shader packages')
     parser.add_argument('--provider-prefix',type=Path,help='Required actual Qt/qsb provider boundary for R1')
     parser.add_argument("--app", type=Path)
@@ -2533,7 +2537,7 @@ def main():
     args = parser.parse_args()
     if sum((args.r4_cli,args.r4_canvas,args.r4_legacy,args.r3_text))>1: parser.error('Select one renderer suite')
     if args.r3_text and not args.rhi_contracts:
-        parser.error('--r3-text requires --rhi-contracts')
+        parser.error('--r3-assets requires --rhi-contracts')
     if args.r4_legacy and (not args.rhi_contracts or args.build_source or args.build_contracts or
                            args.production_builds or args.host_builds or args.library_tests or not args.build_dir or
                            not args.configuration or not args.app or not args.expected_qpa):

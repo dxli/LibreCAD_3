@@ -30,6 +30,10 @@ void TextPainter::font_size(double size,bool device) {
     if (!std::isfinite(size) || size <= 0) throw std::invalid_argument("invalid-font-size");
     state_.size = size; state_.device = device;
 }
+void TextPainter::lineHeight(double height) {
+    if (!std::isfinite(height) || height < 0) throw std::invalid_argument("invalid-line-height");
+    state_.lineHeight=height;
+}
 void TextPainter::select_font_face(const char* family,const char* style) {
     if (!family || !*family || !style) throw std::invalid_argument("invalid-font-input");
     const auto selected = styleOf(style);
@@ -89,7 +93,7 @@ void TextPainter::text(const char* value) {
     viewer::render::Point baseline;
     if (!recorder().currentPoint(baseline)) throw std::invalid_argument("missing-current-point");
     auto& font = face();
-    const auto layout = font.font->layoutLines(value);
+    const auto layout = font.font->layoutLines(value,state_.lineHeight*pixelSize()/state_.size/layoutScale());
     const auto& t = recorder().state().transform;
     const auto scale = t.scale();
     const double layoutFactor=layoutScale();
@@ -109,7 +113,7 @@ void TextPainter::text(const char* value) {
 }
 viewer::TextExtends TextPainter::text_extends(const char* value) {
     if (!value) throw std::invalid_argument("invalid-text");
-    const auto layout = face().font->layoutLines(value);
+    const auto layout = face().font->layoutLines(value,state_.lineHeight*pixelSize()/state_.size/layoutScale());
     const double scale = recorder().state().transform.scale()/layoutScale();
     double left=std::numeric_limits<double>::infinity(), top=left, right=-left, bottom=-left;
     for (const auto& g : layout.glyphs) if (g.glyph.hasBitmap) {

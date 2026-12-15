@@ -102,7 +102,8 @@ struct OffscreenRenderer::Impl {
         if (!target.matches(size, needsStencil)) executor.releasePassPipelines();
         target.ensure(device.get(), size, needsStencil);
     }
-    explicit Impl(Api api, int policyLimit, std::size_t imageCacheEntries) : executor(imageCacheEntries) {
+    explicit Impl(Api api, OffscreenOptions options) : executor(options.imageCacheEntries,options.imageCacheBytes) {
+        const int policyLimit=options.textureLimit;
         require(qobject_cast<QGuiApplication*>(QCoreApplication::instance()), "RHI requires a live QGuiApplication");
         require(QString::fromLatin1(qVersion()) == QString::fromLatin1(QT_VERSION_STR), "Private RHI Qt build/runtime mismatch");
 #ifdef Q_OS_MACOS
@@ -193,7 +194,7 @@ struct OffscreenRenderer::Impl {
 };
 
 OffscreenRenderer::OffscreenRenderer(Api api, OffscreenOptions options)
-    : impl(new Impl(api, options.textureLimit, options.imageCacheEntries)) {}
+    : impl(new Impl(api, options)) {}
 OffscreenRenderer::~OffscreenRenderer() = default;
 namespace {
 Frame ownedFrame(const Frame& input) {
@@ -222,6 +223,8 @@ std::unique_ptr<OffscreenRenderer> createOffscreenRenderer(Api api, OffscreenOpt
         throw std::invalid_argument("Texture policy must be within the CPU resource bound");
     if (options.imageCacheEntries == 0 || options.imageCacheEntries > 4096)
         throw std::invalid_argument("Invalid image cache policy");
+    if (!options.imageCacheBytes || options.imageCacheBytes > 64u*1024u*1024u)
+        throw std::invalid_argument("Invalid image cache byte policy");
     return std::unique_ptr<OffscreenRenderer>(new OffscreenRenderer(api, options));
 }
 }}

@@ -10,6 +10,16 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 multiline text and image contracts — 2026-12-15
+
+The R3 source runner also binds three multiline and nine image cases. Multiline
+layout accepts explicit spacing and bounds line counts. Image tests exercise
+straight PNG channels, premultiplied uploads, placement, stale handles, reload,
+byte-budget eviction and independent owners. The offscreen cache exposes a byte
+limit and reports retained allocations. Local Metal passes all 23 asset cases.
+Linux source CI is configured for the same cases. Remaining R3 application and
+failure scenarios and all acceptance gates stay open. Legacy remains default.
+
 ### PR #453 text contracts and device-local cache — 2026-12-15
 
 The provisional text path uses design-unit metrics and invalidates cached faces

@@ -3,6 +3,7 @@
 #include <QImage>
 #include <QRawFont>
 #include <QString>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -69,11 +70,15 @@ std::vector<Glyph> FontFace::layout(const std::string& text) {
     return result;
 }
 const viewer::render::GlyphAtlas& FontFace::atlas() const { impl_->checkOwner(); return impl_->atlas; }
-TextLayout FontFace::layoutLines(const std::string& text) {
+TextLayout FontFace::layoutLines(const std::string& text, double lineHeight, std::size_t maxLines) {
     impl_->checkOwner();
     const auto scalars = viewer::render::decodeText(text);
+    if (!maxLines || maxLines > 65536 ||
+        std::size_t(std::count(scalars.begin(),scalars.end(),uint32_t('\n'))) >= maxLines)
+        throw std::invalid_argument("text-line-limit");
+    if (!std::isfinite(lineHeight) || lineHeight < 0) throw std::invalid_argument("invalid-line-height");
     TextLayout result;
-    result.lineHeight = impl_->font.ascent() + impl_->font.descent() + impl_->font.leading();
+    result.lineHeight = lineHeight ? lineHeight : impl_->font.ascent() + impl_->font.descent() + impl_->font.leading();
     if (!std::isfinite(result.lineHeight) || result.lineHeight <= 0)
         throw std::runtime_error("font-metrics-unavailable");
     result.lineWidths.push_back(0);

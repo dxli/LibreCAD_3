@@ -42,10 +42,11 @@ private:
 };
 struct FrameCacheStats { std::size_t uploads = 0, hits = 0; };
 // Counts device-local image allocations owned by the executor and retained frames.
-struct ImageCacheStats { std::size_t uploads = 0, hits = 0, evictions = 0, live = 0, peak = 0; };
+struct ImageCacheStats { std::size_t uploads = 0, hits = 0, evictions = 0, live = 0, peak = 0, cachedBytes = 0; };
 struct OffscreenOptions {
     int textureLimit = viewer::render::MaxFrameDimension;
     std::size_t imageCacheEntries = 4096;
+    std::size_t imageCacheBytes = 64u*1024u*1024u;
 };
 class TextureSizeLimitError : public std::invalid_argument {
 public:

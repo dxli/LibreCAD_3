@@ -28,7 +28,8 @@ public:
     ~FontFace();
     std::vector<Glyph> layout(const std::string& utf8);
     // Baselines advance downward; newline starts a new line. No shaping is implied.
-    TextLayout layoutLines(const std::string& utf8);
+    TextLayout layoutLines(const std::string& utf8, double lineHeight = 0,
+                           std::size_t maxLines = 65536);
     const viewer::render::GlyphAtlas& atlas() const;
 private:
     struct Impl;

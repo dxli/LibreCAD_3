@@ -11,6 +11,8 @@ public:
     TextPainter(std::shared_ptr<const FontRegistry> fonts, std::string defaultFamily,
                 ImageResolver images = {});
     void font_size(double size, bool device) override;
+    // Optional line spacing in the same units as the selected font size.
+    void lineHeight(double height);
     void select_font_face(const char* family, const char* style) override;
     void text(const char* value) override;
     viewer::TextExtends text_extends(const char* value) override;
@@ -19,7 +21,7 @@ public:
     std::vector<std::string> getFontList() const override;
     void addFontsFromPath(const std::vector<std::string>& paths) override;
 private:
-    struct State { std::string family; FontStyle style = FontStyle::Regular; double size = 1; bool device = false; };
+    struct State { std::string family; FontStyle style = FontStyle::Regular; double size = 1, lineHeight = 0; bool device = false; };
     struct Face {
         std::unique_ptr<FontFace> font;
         std::map<std::pair<std::uint32_t,std::array<double,4>>,std::shared_ptr<const viewer::render::ImagePixels>> images;

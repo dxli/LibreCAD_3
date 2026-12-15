@@ -54,9 +54,8 @@ struct ImageResources {
 class ImageCache {
 public:
     using Entry = std::shared_ptr<ImageResources>;
-    explicit ImageCache(std::size_t count) : count(count) {}
+    ImageCache(std::size_t count, std::size_t limit) : count(count), limit(limit) {}
     bool makeRoom(std::size_t size) {
-        constexpr std::size_t limit = 64u*1024u*1024u;
         if (size > limit) return false;
         while (entries.size() >= count || size > limit-bytes) {
             auto it = std::find_if(entries.rbegin(),entries.rend(),[](const auto& entry){ return entry.use_count()==1; });
@@ -64,6 +63,7 @@ public:
             bytes -= (*it)->owner->rgba.size();
             entries.erase(std::next(it).base());
             ++stats->evictions;
+            stats->cachedBytes=bytes;
         }
         return true;
     }
@@ -88,15 +88,16 @@ public:
         if (!makeRoom(size)) return; // Pinned entries leave this image transient.
         entries.push_front(e);
         bytes += size;
+        stats->cachedBytes=bytes;
     }
     bool contains(const Entry& entry) const {
         return std::find(entries.begin(),entries.end(),entry)!=entries.end();
     }
-    void clear() { entries.clear(); bytes = 0; }
+    void clear() { entries.clear(); bytes = stats->cachedBytes = 0; }
 private:
     std::list<Entry> entries;
     std::size_t bytes = 0;
-    const std::size_t count;
+    const std::size_t count, limit;
     std::shared_ptr<ImageCacheStats> stats = std::make_shared<ImageCacheStats>();
 };
 
@@ -138,8 +139,9 @@ public:
     }
 };
 
-Executor::Executor(std::size_t imageCacheEntries)
-    : pipelines(new PipelineCache), uploads(new UploadCache), imageUploads(new ImageCache(imageCacheEntries)) {}
+Executor::Executor(std::size_t imageCacheEntries, std::size_t imageCacheBytes)
+    : pipelines(new PipelineCache), uploads(new UploadCache),
+      imageUploads(new ImageCache(imageCacheEntries,imageCacheBytes)) {}
 Executor::~Executor() { releasePassPipelines(); }
 void Executor::clearFrameCache() { uploads->clear(); imageUploads->clear(); }
 FrameCacheStats Executor::frameCacheStats() const { return uploads->stats; }

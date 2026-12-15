@@ -163,11 +163,11 @@ protected:
         const int limit = test == "RhiLimit" || test == "TexturePolicyRecovery"
             ? FixtureCase(dataset, "limit").policyLimit() : lc::viewer::render::MaxFrameDimension;
         if (!app) app.reset(new QGuiApplication(appArgc, appArgv));
-        if (std::string(::testing::UnitTest::GetInstance()->current_test_info()->test_suite_name()) ==
-                "RenderApplicationCheck") {
+        const std::string suite=::testing::UnitTest::GetInstance()->current_test_info()->test_suite_name();
+        if (suite=="RenderApplicationCheck" || suite=="RenderTextTest" || suite=="RenderImageTest") {
             // Qt discovers image plugins lazily. Load the fixture before taking
-            // each module receipt so all canvas cases observe the same provider.
-            const FixtureCase canvas(contractDataset("app-canvas-smoke"),"ordinary");
+            // each module receipt so every native case observes the same provider.
+            const FixtureCase canvas(contractDataset("image"),"ordinary");
             const auto png=QByteArray::fromBase64(canvas.input("png-base64","text","none").toString().toLatin1());
             check(!QImage::fromData(png).isNull(),"Cannot initialize canvas image decoder");
         }
