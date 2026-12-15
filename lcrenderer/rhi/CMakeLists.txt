@@ -35,7 +35,7 @@ endif()
 
 # Static by design: the resource initializer is referenced explicitly so shader
 # objects survive archive extraction and linker dead stripping.
-add_library(lcrenderer_rhi STATIC renderer.cpp device.cpp executor.cpp pipelinecache.cpp shader.cpp fontface.cpp)
+add_library(lcrenderer_rhi STATIC renderer.cpp device.cpp executor.cpp pipelinecache.cpp shader.cpp fontface.cpp imageasset.cpp)
 set_target_properties(lcrenderer_rhi PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_features(lcrenderer_rhi PRIVATE cxx_std_17)
 target_include_directories(lcrenderer_rhi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -93,6 +93,7 @@ if(WITH_RENDERER_TESTS)
         lcviewernoqt/painters/textunicode.h lcviewernoqt/painters/textunicode.cpp
         lcviewernoqt/painters/glyphatlas.h lcviewernoqt/painters/glyphatlas.cpp
         lcrenderer/rhi/fontface.cpp lcrenderer/rhi/fontface_p.h
+        lcrenderer/rhi/imageasset.cpp lcrenderer/rhi/imageasset_p.h
         lcviewernoqt/painters/pathhatchtile.h lcviewernoqt/painters/hatchtiler.cpp lcrenderer/rhi/CMakeLists.txt
         lcrenderer/rhi/renderer.cpp lcrenderer/rhi/renderer.h lcrenderer/rhi/device.cpp lcrenderer/rhi/device_p.h
         lcrenderer/rhi/executor.cpp lcrenderer/rhi/executor_p.h

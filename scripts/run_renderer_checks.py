@@ -258,6 +258,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/painters/textunicode.h', 'lcviewernoqt/painters/textunicode.cpp',
     'lcviewernoqt/painters/glyphatlas.h', 'lcviewernoqt/painters/glyphatlas.cpp',
     'lcrenderer/rhi/fontface.cpp', 'lcrenderer/rhi/fontface_p.h',
+    'lcrenderer/rhi/imageasset.cpp', 'lcrenderer/rhi/imageasset_p.h',
     'lcviewernoqt/painters/pathhatchtile.h', 'lcviewernoqt/painters/hatchtiler.cpp',
 })
 

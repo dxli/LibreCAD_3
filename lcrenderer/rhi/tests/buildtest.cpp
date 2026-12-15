@@ -3,6 +3,7 @@
 #include "shader_p.h"
 #include "device_p.h"
 #include "fontface_p.h"
+#include "imageasset_p.h"
 #include "faults_p.h"
 #include "painters/pathrecorder.h"
 #include "painters/pathfill.h"
@@ -12,6 +13,8 @@
 #include "painters/pathantialias.h"
 #include "painters/pathframe.h"
 #include <QFile>
+#include <QBuffer>
+#include <QImage>
 #include <QGuiApplication>
 #include <QCryptographicHash>
 #include <QJsonArray>
@@ -885,6 +888,18 @@ TEST(RenderDeviceClassificationTest, RequiresVerifiedPlatformAndIdentity) {
     }
     EXPECT_EQ("unknown", deviceClass(D::CpuDevice, MetalPlatform::Intel, verified));
     EXPECT_EQ("software", deviceClass(D::CpuDevice, MetalPlatform::Intel, {}));
+}
+TEST(RenderImageTest, DecodeOwnsPremultipliedRowsAndEnforcesBudget) {
+    QImage image(3, 2, QImage::Format_RGBA8888);
+    image.fill(QColor(200, 100, 50, 128));
+    QByteArray bytes; QBuffer buffer(&bytes); ASSERT_TRUE(buffer.open(QIODevice::WriteOnly));
+    ASSERT_TRUE(image.save(&buffer, "PNG"));
+    auto asset = lc::rhi::detail::decodeImage(bytes, 24);
+    EXPECT_EQ(3, asset.width); EXPECT_EQ(2, asset.height); ASSERT_EQ(24u, asset.rgba.size());
+    EXPECT_EQ(100, asset.rgba[0]); EXPECT_EQ(50, asset.rgba[1]); EXPECT_EQ(25, asset.rgba[2]); EXPECT_EQ(128, asset.rgba[3]);
+    EXPECT_THROW(lc::rhi::detail::decodeImage(bytes, 23), std::invalid_argument);
+    EXPECT_THROW(lc::rhi::detail::decodeImage("bad"), std::invalid_argument);
+    bytes.clear(); EXPECT_EQ(100, asset.rgba[0]);
 }
 TEST(RenderFontTest, ExplicitFontMetricsAndOwnedAtlas) {
     if (!app) app.reset(new QGuiApplication(appArgc, appArgv));

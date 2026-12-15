@@ -42,6 +42,15 @@ all60 source tuples (12 per architecture). This is latest-per-tuple proof across
 attempts1/2:59 initial successes plus one unchanged-budget Intel CLI retry, not
 sixty fresh second-attempt executions or pristine first-attempt success.
 
+### Provisional R3.1 image decoding — 2026-12-15
+
+The image adapter reads explicit encoded bytes into an owned, top-down,
+premultiplied RGBA8 snapshot. It checks declared dimensions and decoded byte
+budget before reading, rejects invalid images and leaves placement orientation
+to the document. The 43-test Metal suite passes locally, including an odd-width
+PNG, exact budget and malformed input. Document asset resolution, GPU upload,
+placement and texture retirement remain open.
+
 ### Provisional R3.1 font and atlas boundary — 2026-12-15
 
 An explicit Qt raw-font adapter maps decoded scalars to design advances and
