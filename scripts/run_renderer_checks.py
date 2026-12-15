@@ -705,6 +705,30 @@ LIFETIME_TEST_SOURCE='unittest/luacmdinterface/lifetime_test.cpp'
 LIFETIME_TEST_IDS={'CliLifetimeTest.AcquiredResourcesReleaseOnceInReverseOrderOnExitAndException',
                    'CliLifetimeTest.CurlCallbackHandlesChunksOverflowAndExceptions'}
 
+RHI_SCRIPT_TESTS={
+    'ui/testscriptdock.cpp': {
+        'RendererUiTest.SelectedSurfaceSubmitsWithoutLegacyContext',
+        'ScriptDockTest.LuaCreatesLine','ScriptDockTest.LuaLinePreviewCancelCommitAndUndo'},
+}
+RHI_PYTHON_SCRIPT_TESTS={
+    'ui/testscriptdock.cpp': {'ScriptDockTest.PythonCreatesLine',
+        'ScriptDockTest.PythonRectanglePreviewCancelCommitAndUndo'},
+    'ui/gui/testpyguibridge.cpp': {'PyGuiBridgeTest.PythonRectangleDragIsOneUndoStep',
+        'PyGuiBridgeTest.PythonRectangleCreationIsOneUndoStep'},
+}
+
+def script_surface_tests(origins, python):
+    """Require the real UI test sources before selecting an RHI scripting run."""
+    groups=[RHI_SCRIPT_TESTS]+([RHI_PYTHON_SCRIPT_TESTS] if python else [])
+    ids=[]
+    for group in groups:
+        for path,tests in group.items():
+            for test in sorted(tests):
+                if origins.get(test,{}).get('path')!='unittest/'+path:
+                    raise ValueError('Missing or foreign RHI scripting test: '+test)
+                ids.append(test)
+    return sorted(ids)
+
 def require_lifetime_tests(discovered,origins=None):
     if not LIFETIME_TEST_IDS<=set(discovered):raise ValueError('Required CLI lifetime tests missing')
     if origins is not None and any(origins.get(test,{}).get('path')!=LIFETIME_TEST_SOURCE for test in LIFETIME_TEST_IDS):
@@ -1477,7 +1501,8 @@ def build_host_source(args):
     cmake=str(Path(args.cmake or shutil.which('cmake')).resolve(strict=True))
     deadline=time.monotonic()+1200;commands=[]
     env={k:v for k,v in os.environ.items() if not k.startswith('GTEST_') and k not in
-         ('DISPLAY','XAUTHORITY','WAYLAND_DISPLAY','WAYLAND_SOCKET','PYTHONHOME','PYTHONPATH','DESTDIR','LC_RENDERER_DLL_REPORT')}
+         ('DISPLAY','XAUTHORITY','WAYLAND_DISPLAY','WAYLAND_SOCKET','PYTHONHOME','PYTHONPATH','DESTDIR',
+          'LC_RENDERER_DLL_REPORT','LC_TEST_RENDERER')}
     env.update(QT_QPA_PLATFORM='offscreen',LIBRECAD_SETTINGS_DIR=str(directory/'settings'),
                SOURCE_DATE_EPOCH=str(int(time.time())))
     def step(command,label,expected=0,environment=None):
@@ -1643,7 +1668,7 @@ def build_host_source(args):
                 raise ValueError('Missing CLI unsupported-format diagnostic')
         if missing.exists() or explicit.read_bytes()!=b'unchanged':
             raise ValueError('Unsupported CLI format changed output')
-    discovered=[];selection=dict(required_ids=[],widget_ids=[],origins={})
+    discovered=[];selection=dict(required_ids=[],widget_ids=[],origins={});script_ids=[]
     if tests:
         where=step([str(app('lcunittest')),'--gtest_list_tests',
             '--gtest_output=json:'+str(directory/'discovery/compiled-tests.json')],'discovery')
@@ -1664,6 +1689,24 @@ def build_host_source(args):
             '--gtest_output=xml:'+str(directory/'non-widget-tests/tests.xml')],'non-widget-tests')
         selected_results(filtered,(where/'tests.xml').read_bytes(),selection['required_ids'])
         if flags['WITH_RHI_RENDERER']:
+            if ui:
+                ids=script_ids=script_surface_tests(selection['origins'],python)
+                test_filter=':'.join(ids)
+                listing=step([str(app('lcunittest')),'--gtest_list_tests','--gtest_filter='+test_filter],
+                             'script-surface-discovery')
+                filtered=without_application_banner((listing/'stdout.log').read_bytes())
+                selected_ids(filtered,ids)
+                api='metal' if args.platform.startswith('MAC-') else 'vulkan'
+                qpa='cocoa' if api=='metal' else 'windows' if sys.platform=='win32' else 'xcb'
+                script_env=dict(env,LC_TEST_RENDERER=api,QT_QPA_PLATFORM=qpa)
+                command=[str(app('lcunittest')),'--gtest_filter='+test_filter,
+                         '--gtest_output=xml:'+str(directory/'script-surface/tests.xml')]
+                if sys.platform.startswith('linux'):
+                    xvfb=shutil.which('xvfb-run')
+                    if not xvfb:raise ValueError('RHI scripting tests require xvfb-run')
+                    command=[xvfb,'-a',*command]
+                where=step(command,'script-surface',environment=script_env)
+                selected_results(filtered,(where/'tests.xml').read_bytes(),ids)
             platform_id=args.platform
             host='macos' if platform_id.startswith('MAC-') else 'windows' if platform_id=='WIN-X64' else 'linux'
             qpa='cocoa' if host=='macos' else 'windows' if host=='windows' else 'xcb'
@@ -1751,7 +1794,8 @@ def build_host_source(args):
         source_revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=inventory.REPO_ROOT,text=True).strip(),
         commands=commands,observed=observed,ui_objects=objects,artifacts_sha256=artifacts,
         discovered_ids=discovered,executed_non_widget_ids=selection['required_ids'],test_origins=selection['origins'],
-        unexecuted_widget_ids=selection['widget_ids'],runtime_graphics_executed=widget_smoke is not None,cli_help_executed=cli,
+        executed_script_surface_ids=script_ids,unexecuted_widget_ids=sorted(set(selection['widget_ids'])-set(script_ids)),
+        runtime_graphics_executed=widget_smoke is not None,cli_help_executed=cli,
         cli_format_rejections_executed=cli,
         installation=installation,installed_python_executed=False,widget_smoke=widget_smoke,cli_smoke=cli_smoke,
         legacy_smoke=legacy_smoke,

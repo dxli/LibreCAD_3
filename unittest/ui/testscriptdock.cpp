@@ -15,15 +15,24 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QTextEdit>
+#include <QEventLoop>
+#include <QTimer>
+#include <QJsonObject>
 #include <gtest/gtest.h>
 
 #include <string>
 #include <thread>
+#include <cstdlib>
 
 #include <mainwindow.h>
 #include <widgets/guiAPI/menu.h>
 #include <widgets/scriptdock.h>
 #include <cad/storage/document.h>
+#include <cad/primitive/line.h>
+#include <cad/storage/undomanagerimpl.h>
+#include <drawables/tempentities.h>
+#include <widgets/clicommand.h>
+#include <lcscripting/scriptvalue.h>
 
 #ifdef LC_WITH_PYTHONSCRIPT
 #include <qt_keywords_push.h>
@@ -41,6 +50,62 @@
 #include "uitests.h"
 
 using namespace lc::ui::widgets;
+
+namespace {
+bool submitScriptFrame(lc::ui::MainWindow& window) {
+    if (!std::getenv("LC_TEST_RENDERER")) return true;
+    auto* viewer=window.cadMdiChild()->viewer();
+    QEventLoop loop;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    bool submitted=false,failed=false;
+    QObject::connect(viewer,&lc::ui::LCADViewer::rendererFrameSubmitted,&loop,[&] {
+        submitted=true; loop.quit();
+    });
+    QObject::connect(viewer,&lc::ui::LCADViewer::rendererFailed,&loop,[&] {
+        failed=true; loop.quit();
+    });
+    QObject::connect(&timeout,&QTimer::timeout,&loop,&QEventLoop::quit);
+    timeout.start(10000);
+    window.show();
+    viewer->updateHelper();
+    if (!submitted) loop.exec();
+    return submitted && !failed;
+}
+}
+
+// Confirm that the scripting process really presents with the requested
+// backend before exercising the operation and ScriptDock regressions.
+TEST(RendererUiTest, SelectedSurfaceSubmitsWithoutLegacyContext) {
+    const char* requested=std::getenv("LC_TEST_RENDERER");
+    if (!requested) GTEST_SKIP() << "Explicit renderer source profile required";
+    ensureUiApplication();
+    ASSERT_NE(lc::ui::rendererChoice(),lc::ui::RendererChoice::Legacy);
+    ASSERT_STREQ(lc::ui::rendererName(lc::ui::rendererChoice()),requested);
+    lc::ui::MainWindow window;
+    auto* viewer=window.cadMdiChild()->viewer();
+    ASSERT_NE(viewer,nullptr);
+    ASSERT_EQ(viewer->context(),nullptr);
+    QEventLoop loop;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    bool submitted=false,failed=false;
+    QObject::connect(viewer,&lc::ui::LCADViewer::rendererFrameSubmitted,&loop,[&] {
+        submitted=true; loop.quit();
+    });
+    QObject::connect(viewer,&lc::ui::LCADViewer::rendererFailed,&loop,[&] {
+        failed=true; loop.quit();
+    });
+    QObject::connect(&timeout,&QTimer::timeout,&loop,&QEventLoop::quit);
+    window.resize(800,600);
+    window.show();
+    timeout.start(10000);
+    if (!submitted && !failed) loop.exec();
+    ASSERT_TRUE(submitted);
+    ASSERT_FALSE(failed);
+    EXPECT_EQ(viewer->rendererDiagnostics().value("api").toString(),QString::fromLatin1(requested));
+    EXPECT_EQ(viewer->context(),nullptr);
+}
 
 namespace {
 
@@ -87,7 +152,98 @@ TEST(ScriptDockTest, LuaCreatesLine) {
         << "Lua leg of ScriptDock must create exactly one Line entity";
 }
 
+// Drive the same Lua operation and preview callbacks used by the viewport.
+TEST(ScriptDockTest, LuaLinePreviewCancelCommitAndUndo) {
+    ensureUiApplication();
+    lc::ui::MainWindow window;
+    auto* child=window.cadMdiChild();
+    auto document=child->document();
+    auto undo=child->undoManager();
+    auto preview=child->tempEntities();
+    ASSERT_TRUE(document && undo && preview);
+    undo->removeUndoables();
+    struct RefreshCounter : Nano::Observer {
+        int count=0;
+        void refresh() { ++count; }
+    } counter;
+    preview->requestUpdateEvent().connect<RefreshCounter,&RefreshCounter::refresh>(&counter);
+    const auto move=[&](double x,double y) {
+        auto payload=lc::scripting::makeMap();
+        (*payload)["position"]=lc::scripting::ScriptValue(lc::geo::Coordinate(x,y));
+        window.luaInterface()->triggerEvent("mouseMove",lc::scripting::ScriptValue(payload));
+    };
+    window.cliCommand()->runCommand("LINE");
+    ASSERT_FALSE(window.currentOperation().isNil());
+    window.triggerCoordinateEntered({0,0});
+    move(3,4);
+    EXPECT_GT(counter.count,0);
+    EXPECT_TRUE(document->entityContainer().asVector().empty());
+    ASSERT_TRUE(submitScriptFrame(window));
+    window.triggerKeyPressed(Qt::Key_Escape);
+    EXPECT_TRUE(document->entityContainer().asVector().empty());
+    EXPECT_FALSE(undo->canUndo());
+    EXPECT_EQ(window.luaInterface()->listenerCount("point"),0u);
+
+    window.cliCommand()->runCommand("LINE");
+    window.triggerCoordinateEntered({0,0});
+    move(3,4);
+    window.triggerCoordinateEntered({3,4});
+    ASSERT_TRUE(submitScriptFrame(window));
+    const auto entities=document->entityContainer().asVector();
+    ASSERT_EQ(entities.size(),1u);
+    auto line=std::dynamic_pointer_cast<const lc::entity::Line>(entities.front());
+    ASSERT_TRUE(line);
+    EXPECT_LT(line->end().distanceTo({3,4}),1e-9);
+    window.triggerKeyPressed(Qt::Key_Escape);
+    ASSERT_TRUE(undo->canUndo());
+    undo->undo();
+    EXPECT_TRUE(document->entityContainer().asVector().empty());
+    EXPECT_FALSE(undo->canUndo());
+    ASSERT_TRUE(undo->canRedo());
+    undo->redo();
+    EXPECT_EQ(document->entityContainer().asVector().size(),1u);
+    preview->requestUpdateEvent().disconnect<RefreshCounter,&RefreshCounter::refresh>(&counter);
+}
+
 #ifdef LC_WITH_PYTHONSCRIPT
+
+TEST(ScriptDockTest, PythonRectanglePreviewCancelCommitAndUndo) {
+    ensureUiApplication();
+    lc::ui::MainWindow window;
+    auto* child=window.cadMdiChild();
+    auto document=child->document();
+    auto undo=child->undoManager();
+    ASSERT_TRUE(document && undo && child->tempEntities());
+    undo->removeUndoables();
+    const auto move=[&] {
+        auto payload=lc::scripting::makeMap();
+        (*payload)["position"]=lc::scripting::ScriptValue(lc::geo::Coordinate(5,6));
+        window.luaInterface()->triggerEvent("mouseMove",lc::scripting::ScriptValue(payload));
+    };
+    window.cliCommand()->runCommand("PYRECTANGLE");
+    ASSERT_FALSE(window.currentOperation().isNil());
+    window.triggerCoordinateEntered({1,2});
+    move();
+    ASSERT_TRUE(submitScriptFrame(window));
+    EXPECT_TRUE(document->entityContainer().asVector().empty());
+    window.triggerKeyPressed(Qt::Key_Escape);
+    EXPECT_FALSE(undo->canUndo());
+    EXPECT_EQ(window.luaInterface()->listenerCount("point"),0u);
+
+    window.cliCommand()->runCommand("PYRECTANGLE");
+    window.triggerCoordinateEntered({1,2});
+    move();
+    window.triggerCoordinateEntered({5,6});
+    ASSERT_EQ(document->entityContainer().asVector().size(),1u);
+    ASSERT_TRUE(submitScriptFrame(window));
+    ASSERT_TRUE(undo->canUndo());
+    undo->undo();
+    EXPECT_TRUE(document->entityContainer().asVector().empty());
+    EXPECT_FALSE(undo->canUndo());
+    ASSERT_TRUE(undo->canRedo());
+    undo->redo();
+    EXPECT_EQ(document->entityContainer().asVector().size(),1u);
+}
 
 // NOLINTNEXTLINE(readability-identifier-naming)
 TEST(ScriptDockTest, PythonCreatesLine) {

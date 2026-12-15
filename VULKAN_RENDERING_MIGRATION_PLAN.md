@@ -10,6 +10,15 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 scripting surface integration — 2026-12-15
+
+Dual-renderer source profiles now execute Lua and, when enabled, Python
+preview, commit and undo tests with the selected RHI surface. The tests require
+successful frame submission and bind their IDs to the owning sources. Drag-point
+colors use normalized channels. Surface release clears submission state.
+Local Metal checks cover both scripting configurations. Hosted results remain
+required. Legacy stays the default and all acceptance gates remain open.
+
 ### PR #453 renderer selection and surface recovery — 2026-12-15
 
 Renderer selection is fixed before the first surface is used. Repeating the

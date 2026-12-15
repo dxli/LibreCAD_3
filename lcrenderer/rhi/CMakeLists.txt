@@ -118,6 +118,7 @@ function(lc_configure_renderer_identity)
         luacmdinterface/main.cpp luacmdinterface/loadedwidgets.h luacmdinterface/CMakeLists.txt
         lcrenderer/rhi/tests/clitest.cpp
         lcviewernoqt/documentcanvas.cpp lcviewernoqt/documentcanvas.h
+        lcviewernoqt/drawables/dragpoints.cpp
         lcviewernoqt/lcdrawoptions.h
         lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf
         lcrenderer/rhi/imageasset.cpp lcrenderer/rhi/imageasset_p.h

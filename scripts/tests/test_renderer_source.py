@@ -1200,9 +1200,31 @@ class HostSourceTests(unittest.TestCase):
                         suites.append(dict(name=suite,tests=len(names),testsuite=[
                             dict(name=n,file=str(inventory.REPO_ROOT/origin),line=1) for n in names]))
                 (where/'stdout.log').write_text(listing)
-            if ui:suites.append(dict(name='UI',tests=1,testsuite=[dict(name='Unexecuted',file=str(inventory.REPO_ROOT/'unittest/ui/testtoolbar.cpp'),line=1)]))
+                if ui:
+                    groups=[runner.RHI_SCRIPT_TESTS]+([runner.RHI_PYTHON_SCRIPT_TESTS] if self.host_flags['WITH_PYTHONSCRIPT'] else [])
+                    for group in groups:
+                        for origin,tests in group.items():
+                            for test in sorted(tests):
+                                suite,name=test.split('.')
+                                suites.append(dict(name=suite,tests=1,testsuite=[dict(name=name,
+                                    file=str(inventory.REPO_ROOT/'unittest'/origin),line=1)]))
+                    # GoogleTest groups tests by suite in both discovery formats.
+                    ui_suites={}
+                    for suite in suites:
+                        if suite['name'] not in ui_suites:ui_suites[suite['name']]=suite
+                        else:
+                            ui_suites[suite['name']]['testsuite'].extend(suite['testsuite'])
+                            ui_suites[suite['name']]['tests']+=suite['tests']
+                    suites=list(ui_suites.values())
+                    listing='LibreCAD v3 (synthetic)\n'+''.join(s['name']+'.\n'+
+                        ''.join('  '+t['name']+'\n' for t in s['testsuite']) for s in suites)
+                    (where/'stdout.log').write_text(listing)
+            if ui:
+                suites.append(dict(name='UI',tests=1,testsuite=[dict(name='Unexecuted',file=str(inventory.REPO_ROOT/'unittest/ui/testtoolbar.cpp'),line=1)]))
+                if self.host_flags['WITH_RHI_RENDERER']:
+                    with (where/'stdout.log').open('a') as out:out.write('UI.\n  Unexecuted\n')
             (where/'compiled-tests.json').write_text(json.dumps(dict(tests=sum(s['tests'] for s in suites),testsuites=suites)))
-        if where.name in ('selected-discovery','readback-discovery','cairo-discovery'):
+        if where.name in ('selected-discovery','readback-discovery','cairo-discovery','script-surface-discovery'):
             wanted=set(next(x for x in command if x.startswith('--gtest_filter=')).split('=',1)[1].split(':'))
             listing=(where.parent/'discovery/stdout.log').read_text().splitlines()
             selected=[];suite=''
@@ -1212,6 +1234,15 @@ class HostSourceTests(unittest.TestCase):
                     if not selected or selected[-1]!=suite+'.':selected.append(suite+'.')
                     selected.append(line)
             (where/'stdout.log').write_text('\n'.join(selected)+'\n')
+        if where.name=='script-surface':
+            self.assertIn(env['LC_TEST_RENDERER'],('metal','vulkan'))
+            ids=next(x for x in command if x.startswith('--gtest_filter=')).split('=',1)[1].split(':')
+            root=ET.Element('testsuites',tests=str(len(ids)),failures='0',disabled='0',errors='0')
+            for group in sorted({i.split('.')[0] for i in ids}):
+                names=[i.split('.')[1] for i in ids if i.startswith(group+'.')]
+                suite=ET.SubElement(root,'testsuite',name=group,tests=str(len(names)),failures='0',disabled='0',skipped='0',errors='0')
+                for name in names:ET.SubElement(suite,'testcase',name=name,classname=group,status='run',result='completed')
+            ET.ElementTree(root).write(where/'tests.xml')
         if where.name in ('readback-contracts','cairo-contracts'):
             import validate_renderer_inventory as inv
             config=('cairo/LINUX-X64/cairo/cpu/none/none' if where.name=='cairo-contracts' else
@@ -1283,6 +1314,35 @@ class HostSourceTests(unittest.TestCase):
         names=set(re.findall(r'TEST\((ViewerFactoryTest|RenderCairoTest),\s*(\w+)\s*\)',source))
         self.assertEqual(runner.CAIRO_TEST_IDS,{suite+'.'+name for suite,name in names})
 
+    def test_script_surface_requires_exact_sources_and_respects_python_option(self):
+        groups=[runner.RHI_SCRIPT_TESTS,runner.RHI_PYTHON_SCRIPT_TESTS]
+        origins={test:dict(path='unittest/'+path) for group in groups
+                 for path,tests in group.items() for test in tests}
+        base=runner.script_surface_tests(origins,False)
+        full=runner.script_surface_tests(origins,True)
+        self.assertTrue(set(base)<set(full))
+        for test in full:
+            for value in (None,dict(path='unittest/ui/foreign.cpp')):
+                changed=dict(origins);changed[test]=value
+                if value is None:changed.pop(test)
+                with self.subTest(test=test,value=value),self.assertRaisesRegex(ValueError,'RHI scripting test'):
+                    runner.script_surface_tests(changed,True)
+        for group in groups:
+            for path,tests in group.items():
+                source=(inventory.REPO_ROOT/'unittest'/path).read_text()
+                registered={suite+'.'+name for suite,name in re.findall(r'TEST\((\w+),\s*(\w+)\s*\)',source)}
+                self.assertLessEqual(tests,registered)
+
+    def test_host_clears_ambient_renderer_selection_and_forces_script_backend(self):
+        self.args.host_kind='ui';self.args.host_profile='dual-python'
+        with patch.dict(os.environ,LC_TEST_RENDERER='invalid'):
+            self.execute()
+        for command,env in self.commands:
+            if any('lcunittest' in str(part) for part in command):
+                if any('script-surface/tests.xml' in str(part) for part in command):
+                    self.assertEqual('vulkan',env.get('LC_TEST_RENDERER'))
+                else:self.assertNotIn('LC_TEST_RENDERER',env)
+
     def test_cairo_source_must_be_owned_and_compiled_once_as_cxx(self):
         source=dict(path=runner.CAIRO_TEST_SOURCE,compileGroupIndex=0)
         target=dict(sources=[source],compileGroups=[dict(language='CXX')])
@@ -1337,6 +1397,9 @@ class HostSourceTests(unittest.TestCase):
                     self.assertFalse(record['phase_or_platform_accepted']);self.assertFalse(record['runtime_graphics_executed'])
                     self.assertEqual(sorted({'S.A','S.B'}|runner.TGA_TEST_IDS|runner.GLEW_TEST_IDS|runner.LIFETIME_TEST_IDS|runner.CAIRO_TEST_IDS|(runner.READBACK_TEST_IDS if profile.startswith('dual') else set())) if tests=='ON' else [],record['executed_non_widget_ids'])
                     self.assertEqual(['UI.Unexecuted'] if tests=='ON' else [],record['unexecuted_widget_ids'])
+                    self.assertEqual(sorted(set().union(*[set().union(*g.values()) for g in
+                        ([runner.RHI_SCRIPT_TESTS]+([runner.RHI_PYTHON_SCRIPT_TESTS] if profile.endswith('-python') else []))]))
+                        if tests=='ON' and profile.startswith('dual') else [],record['executed_script_surface_ids'])
                     for name in ('lcui_objects','lcui_bindings_objects','lcui_widgets_objects'):self.assertIn(name,record['artifacts_sha256'])
                     self.assertEqual(1200,record['profile_budget_seconds'])
                     stages=[c[c.index('--target')+1] for c,e in self.commands if '--target' in c]

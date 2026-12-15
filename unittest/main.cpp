@@ -5,6 +5,11 @@
 #include <iostream>
 #include <build_constants.h>
 #include <gtest/gtest.h>
+#ifdef LC_UNITTEST_WITH_QT
+#include <rendererselection.h>
+#include <cstdlib>
+#include <string>
+#endif
 #ifdef LC_WITH_PYTHONSCRIPT
 #include <lcpython.h>
 #include <cstdlib>
@@ -97,6 +102,19 @@ int main(int argc, char **argv) {
     }
 #endif
     ::testing::InitGoogleTest(&argc, argv);
+#ifdef LC_UNITTEST_WITH_QT
+    // Source CI selects the backend before any test creates a Qt surface.
+    if (const char* requested=std::getenv("LC_TEST_RENDERER")) {
+        std::string option=std::string("--renderer=")+requested;
+        char program[]="lcunittest";
+        char* selectionArgs[]={program,option.data()};
+        try { lc::ui::selectRenderer(2,selectionArgs); }
+        catch (const std::exception& error) {
+            std::cerr << "Invalid test renderer: " << error.what() << '\n';
+            return 2;
+        }
+    }
+#endif
 #ifdef LC_WITH_PYTHONSCRIPT
     try {
         // Exercise the application runtime before tests can lazily initialize

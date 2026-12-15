@@ -59,7 +59,9 @@ public:
         renderer_(rhi::apiForRenderer(rendererChoice())) {
         setApi(rhi::apiForRenderer(rendererChoice()) == rhi::Api::Metal ? Api::Metal : Api::Vulkan);
         setAttribute(Qt::WA_TransparentForMouseEvents); setFocusPolicy(Qt::NoFocus);
-        connect(this,&QRhiWidget::frameSubmitted,owner,&LCADViewer::rendererFrameSubmitted);
+        connect(this,&QRhiWidget::frameSubmitted,owner,[this] {
+            if (rendered_ && !failed_) emit owner_->rendererFrameSubmitted();
+        });
         connect(this,&QRhiWidget::renderFailed,this,[this] {
             fail(tr("Renderer initialization failed"));
         });
@@ -71,15 +73,18 @@ protected:
         // The target or its pass descriptor may have changed on resize.
         renderer_.release();
         failed_=false;
+        rendered_=false;
         if (owner_->_docCanvas && owner_->_documentPainter)
             owner_->resizeGL(owner_->width(),owner_->height());
     }
-    void releaseResources() override { renderer_.release(); failed_=false; }
+    void releaseResources() override { renderer_.release(); failed_=false; rendered_=false; }
     void render(QRhiCommandBuffer* commands) override {
+        rendered_=false;
         if (failed_ || !owner_->_docCanvas || !owner_->_documentPainter || !renderTarget()) return;
         try {
             owner_->paintGL();
             renderer_.render(renderTarget(),commands,owner_->_rhiPainter->prepareFrame(devicePixelRatioF()));
+            rendered_=true;
             owner_->clearRendererError();
         } catch (const std::exception& e) {
             fail(QString::fromUtf8(e.what()));
@@ -96,6 +101,7 @@ private:
     LCADViewer* owner_;
     rhi::WidgetRenderer renderer_;
     bool failed_=false;
+    bool rendered_=false;
 };
 #endif
 
