@@ -119,6 +119,7 @@ function(lc_configure_renderer_identity)
         lcrenderer/rhi/tests/clitest.cpp
         lcviewernoqt/documentcanvas.cpp lcviewernoqt/documentcanvas.h
         lcviewernoqt/drawables/dragpoints.cpp
+        lcviewernoqt/painters/moduleinventory.h
         lcviewernoqt/lcdrawoptions.h
         lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf
         lcrenderer/rhi/imageasset.cpp lcrenderer/rhi/imageasset_p.h

@@ -995,7 +995,7 @@ class InstalledCliTests(unittest.TestCase):
         (self.build/'install_manifest.txt').write_text(''.join(str(self.old/p)+'\n' for p in self.files.values()))
         patched=patch.object(runner,'source_targets',return_value=self.targets);patched.start();self.addCleanup(patched.stop)
 
-    def inspect(self):return runner.installed_cli_files(self.build,self.prefix,self.old,list(self.files))
+    def inspect(self):return runner.installed_host_files(self.build,self.prefix,self.old,list(self.files))
 
     def test_relocated_tree_manifest_and_target_paths_are_independently_bound(self):
         self.targets['lckernel']['install']['destinations']*=2
@@ -1004,10 +1004,10 @@ class InstalledCliTests(unittest.TestCase):
         for macos in (True,False):
             lines=[('dyld[123]: <ABCD-1234> ' if macos else '123: calling init: ')+str(self.prefix/p)
                    for n,p in self.files.items() if n!='luacmdinterface']
-            result=runner.installed_cli_loads('\n'.join(lines).encode(),self.prefix,self.files,macos)
+            result=runner.installed_host_loads('\n'.join(lines).encode(),self.prefix,self.files,macos)
             self.assertEqual(2,len(result['libraries']))
             normalized=[line.replace(str(self.prefix/'lib'),str(self.prefix/'bin/../lib')) for line in lines]
-            self.assertEqual(result['libraries'],runner.installed_cli_loads('\n'.join(normalized).encode(),self.prefix,self.files,macos)['libraries'])
+            self.assertEqual(result['libraries'],runner.installed_host_loads('\n'.join(normalized).encode(),self.prefix,self.files,macos)['libraries'])
 
     def test_missing_extra_escaping_duplicate_and_foreign_install_files_fail(self):
         manifest=self.build/'install_manifest.txt';original=manifest.read_text();file=self.prefix/self.files['lckernel']
@@ -1041,7 +1041,7 @@ class InstalledCliTests(unittest.TestCase):
             for text in ('',head+str(self.prefix/'lib/liblckernel.so'),
                          head+str(self.root/'build/liblckernel.so')+'\n'+head+str(self.prefix/'lib/liblcviewer_opengl.so')):
                 with self.subTest(macos=macos,text=text),self.assertRaises(ValueError):
-                    runner.installed_cli_loads(text.encode(),self.prefix,self.files,macos)
+                    runner.installed_host_loads(text.encode(),self.prefix,self.files,macos)
 
     def test_cmake_installs_cli_and_gives_both_hosts_relative_loader_paths(self):
         root=(inventory.REPO_ROOT/'CMakeLists.txt').read_text()
@@ -1093,20 +1093,20 @@ endforeach()
                 artifacts=[dict(path=value)]+([dict(path='lib/lckernel.lib')] if name=='lckernel' else []))
         manifest=self.build/'install_manifest.txt'
         manifest.write_text(''.join(str(self.old/value)+'\n' for value in files.values())+str(self.old/files['lckernel'])+'\n')
-        result=runner.installed_cli_files(self.build,self.prefix,self.old,list(files),windows=True)
+        result=runner.installed_host_files(self.build,self.prefix,self.old,list(files),windows=True)
         self.assertEqual(files,result['targets'])
         (self.build/'CMakeCache.txt').unlink() # Conan may set the effective bindir without any cache entry.
-        self.assertEqual(result,runner.installed_cli_files(self.build,self.prefix,self.old,list(files),windows=True))
+        self.assertEqual(result,runner.installed_host_files(self.build,self.prefix,self.old,list(files),windows=True))
         extra=self.prefix/'lib/lckernel.dll';extra.write_bytes(b'ambiguous second runtime')
         manifest.write_text(manifest.read_text()+str(self.old/'lib/lckernel.dll')+'\n')
-        with self.assertRaisesRegex(ValueError,'ambiguous CLI target'):
-            runner.installed_cli_files(self.build,self.prefix,self.old,list(files),windows=True)
+        with self.assertRaisesRegex(ValueError,'ambiguous host target'):
+            runner.installed_host_files(self.build,self.prefix,self.old,list(files),windows=True)
         extra.unlink();manifest.write_text(''.join(str(self.old/value)+'\n' for value in files.values())+str(self.old/files['lckernel'])+'\n')
         report='\n'.join(str(self.prefix/value) for value in files.values()).encode()
-        observed=runner.installed_cli_loads(report,self.prefix,files,False,windows=True)
+        observed=runner.installed_host_loads(report,self.prefix,files,False,windows=True)
         self.assertEqual({'lckernel.dll':str(self.prefix/files['lckernel'])},observed['libraries'])
-        with self.assertRaises(ValueError):runner.installed_cli_loads(b'',self.prefix,files,False,windows=True)
-        source=(inventory.REPO_ROOT/'luacmdinterface/moduleinventory.h').read_text()
+        with self.assertRaises(ValueError):runner.installed_host_loads(b'',self.prefix,files,False,windows=True)
+        source=(inventory.REPO_ROOT/'lcviewernoqt/painters/moduleinventory.h').read_text()
         self.assertIn('CreateToolhelp32Snapshot',source);self.assertIn('Module32FirstW',source)
         main=(inventory.REPO_ROOT/'luacmdinterface/main.cpp').read_text()
         self.assertLess(main.index('writeRendererModuleInventory()'),main.index('// Create Librecad document'))
@@ -1274,16 +1274,16 @@ class HostSourceTests(unittest.TestCase):
         if where.name=='install':
             build=Path(command[2]);prefix=Path(command[command.index('--prefix')+1]);files=[]
             for name,target in runner.source_targets(build).items():
-                if name not in ('lckernel','lcviewernoqt','lcviewer_opengl','lcscripting','lcluascript','lcpythonscript','persistence','luacmdinterface'):continue
-                destination='bin' if name=='luacmdinterface' else 'lib'
+                if name not in ('lckernel','lcviewernoqt','lcviewer_opengl','lcscripting','lcluascript','lcpythonscript','persistence','luacmdinterface','librecad'):continue
+                destination='bin' if name in ('luacmdinterface','librecad') else 'lib'
                 target['install']=dict(destinations=[dict(path=destination)])
                 path=build/'.cmake/api/v1/reply'/(name+'.json');path.write_text(json.dumps(target))
                 installed=prefix/destination/Path(target['artifacts'][0]['path']).name
                 installed.parent.mkdir(parents=True,exist_ok=True);installed.write_bytes(b'installed synthetic-only')
                 files.append(str(installed))
             (build/'install_manifest.txt').write_text('\n'.join(files)+'\n')
-        if where.name=='installed-cli-help':
-            self.assertEqual(1,expected_exit)
+        if where.name in ('installed-cli-help','installed-widget'):
+            self.assertEqual(1 if where.name=='installed-cli-help' else 0,expected_exit)
             for key in env:
                 self.assertFalse(key.startswith(('DYLD_','LD_')) and key not in ('LD_DEBUG','DYLD_PRINT_LIBRARIES'))
             prefix=Path(command[0]).parent.parent
@@ -1291,6 +1291,12 @@ class HostSourceTests(unittest.TestCase):
             (where/'stdout.log').write_bytes(b'Allowed options\n')
             (where/'stderr.log').write_text('\n'.join(('dyld[42]: <ABCD-1234> ' if sys.platform=='darwin' else '42: calling init: ')+str(p)
                 for p in sorted((prefix/'lib').iterdir())))
+            if where.name=='installed-widget':
+                report=Path(next(a.split('=',1)[1] for a in command if a.startswith('--renderer-report=')))
+                report.write_text('{"build": {}}')
+        if where.name=='installed-python':
+            (where/'stdout.log').write_bytes(b'Python runtime smoke passed:' if expected_exit==0 else b'')
+            (where/'stderr.log').write_bytes(b'' if expected_exit==0 else b'Python runtime smoke is unavailable')
         return dict(synthetic_only=True)
 
     def execute(self):
@@ -1501,7 +1507,7 @@ class HostSourceTests(unittest.TestCase):
                 self.assertFalse(record['installed_python_executed']);self.assertFalse(record['runtime_graphics_executed'])
                 self.assertEqual(6 if python else 5,len(installed['loads']['libraries']))
                 self.assertEqual(set(installed['targets'])-{'luacmdinterface'},set(record['artifacts_sha256'])-{'luacmdinterface','lcunittest'})
-                self.assertEqual(installed['files_sha256'],runner.installed_cli_files(directory/'build',directory/'relocated-prefix',
+                self.assertEqual(installed['files_sha256'],runner.installed_host_files(directory/'build',directory/'relocated-prefix',
                     directory/'stage',list(installed['targets']))['files_sha256'])
                 self.assertNotIn('DESTDIR',self.commands[-1][1])
                 stages=[c[0] for c in self.commands]
@@ -1510,10 +1516,26 @@ class HostSourceTests(unittest.TestCase):
 
     def test_install_request_cannot_silently_drop_ui_or_accept_foreign_host(self):
         self.args.host_install=True
-        for kind in ('both','ui'):
-            self.args.host_kind=kind
-            with self.subTest(kind=kind),self.assertRaisesRegex(ValueError,'CLI install'):self.execute()
+        for kind,profile in (('both','dual'),('ui','legacy')):
+            self.args.host_kind=kind;self.args.host_profile=profile
+            with self.subTest(kind=kind),self.assertRaisesRegex(ValueError,'Host install'):self.execute()
         self.assertEqual([],self.commands)
+
+    def test_dual_ui_install_relocates_and_checks_python_modes(self):
+        self.args.host_kind='ui';self.args.host_install=True
+        for profile in ('dual','dual-python'):
+            self.args.host_profile=profile;self.commands=[]
+            with self.subTest(profile=profile),patch.object(runner,'validate_widget_smoke',return_value={}), \
+                    patch.object(runner,'source_production_build',return_value={}):
+                directory=self.execute()
+            record=json.loads((directory/'host-build.json').read_text());install=record['installation']
+            self.assertEqual(profile.endswith('-python'),install['python']['enabled'])
+            self.assertEqual(profile.endswith('-python'),record['installed_python_executed'])
+            self.assertIn('librecad',install['targets']);self.assertIn('render',install)
+            self.assertFalse((directory/'stage').exists())
+            commands=[c for c,e in self.commands]
+            self.assertTrue(any('--render-smoke=widget' in c for c in commands))
+            self.assertTrue(any('--python-smoke' in c for c in commands))
 
     def test_host_rejects_foreign_platform_reuse_and_fixture_sdk_overrides(self):
         for key,value in (('platform','FOREIGN'),('build_dir',self.root/'old'),('configuration','graphics'),
@@ -2643,6 +2665,16 @@ class MacSourceDependenciesTests(unittest.TestCase):
 
 
 class SourceWorkflowTests(unittest.TestCase):
+    def test_codeql_traces_rhi_without_rebuilding_third_party(self):
+        workflow=(inventory.REPO_ROOT/'.github/workflows/codeql.yml').read_text()
+        configure=(inventory.REPO_ROOT/'scripts/ci/configure-build.sh').read_text()
+        self.assertEqual(2,workflow.count('scripts/ci/configure-build.sh'))
+        self.assertIn('build-mode: ${{ matrix.language',workflow)
+        self.assertIn('lcrenderer_rhi.dir/',workflow)
+        self.assertIn('third_party/libdxfrw',workflow)
+        self.assertIn('-DWITH_RHI_RENDERER=ON',configure)
+        self.assertIn('-DWITH_UNITTESTS=OFF',configure)
+
     def setUp(self):
         self.text=(inventory.REPO_ROOT/'.github/workflows/renderer-source.yml').read_text()+'\n'+(inventory.REPO_ROOT/'.github/workflows/renderer-source-profile.yml').read_text()
         self.intel_text=(inventory.REPO_ROOT/'.github/workflows/renderer-source-intel.yml').read_text()
@@ -3138,7 +3170,8 @@ class SourceWorkflowTests(unittest.TestCase):
                     with self.assertRaises(SystemExit) as stopped:exec(compile(code,'source persistence CLI step','exec'),{})
                     self.assertEqual(0,stopped.exception.code);self.assertEqual(1,run.call_count)
                     command=run.call_args.args[0]
-                    self.assertNotIn('--host-no-persistence',command);self.assertEqual(scope=='cli-persistence','--host-install' in command)
+                    self.assertNotIn('--host-no-persistence',command)
+                    self.assertEqual(scope=='cli-persistence' or (scope=='ui' and tests=='ON'),'--host-install' in command)
                     self.assertEqual('cli' if scope=='cli-persistence' else scope,command[command.index('--host-kind')+1])
                     self.assertFalse([a for a in command if re.match(r'(?:LIBDXFRW_|libdxfrw_DIR)',a)])
         self.assertNotIn('- name: Build pinned source-submodule persistence SDK',self.text)

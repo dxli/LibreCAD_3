@@ -10,6 +10,15 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 staged UI and source analysis — 2026-12-15
+
+Dual UI source profiles install and relocate the application, verify loaded
+project libraries, render the widget and exercise enabled or disabled Python.
+macOS install manifests include dependency dylibs created by the Python stager.
+Local ARM64 system-SDK installs pass Metal rendering and Python smoke. These
+installs use system frameworks and do not establish standalone package closure.
+Hosted CI, physical hardware and release acceptance remain open.
+
 ### PR #453 scripting surface integration — 2026-12-15
 
 Dual-renderer source profiles now execute Lua and, when enabled, Python

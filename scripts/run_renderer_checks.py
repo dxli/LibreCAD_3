@@ -192,6 +192,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcrenderer/rhi/tests/clitest.cpp', 'luacmdinterface/main.cpp', 'luacmdinterface/loadedwidgets.h',
     'luacmdinterface/CMakeLists.txt',
     'lcUI/lcadviewer.cpp', 'lcUI/lcadviewer.h', 'lcUI/renderersmoke.cpp', 'lcUI/renderersmoke.h',
+    'lcviewernoqt/painters/moduleinventory.h', 'lcviewernoqt/drawables/dragpoints.cpp',
     'lcrenderer/rhi/shaders/triangles.vert', 'lcrenderer/rhi/shaders/triangles.frag',
     'lcrenderer/rhi/shaders/triangles_straight.frag', 'lcrenderer/rhi/CMakeLists.txt',
     'lcrenderer/rhi/shaders/analytic_line.vert', 'lcrenderer/rhi/shaders/analytic_line.frag',
@@ -1268,7 +1269,7 @@ def host_test_selection(raw,discovered,inputs):
     return dict(required_ids=sorted(required),widget_ids=sorted(widget),origins=origins)
 
 
-def installed_cli_files(build,prefix,original_prefix,names,windows=False):
+def installed_host_files(build,prefix,original_prefix,names,windows=False):
     """Bind an owned install tree to CMake's manifest and actual target paths.
 
     This is a system-SDK install check, not a standalone runtime/package claim.
@@ -1279,16 +1280,16 @@ def installed_cli_files(build,prefix,original_prefix,names,windows=False):
     for line in raw.decode().splitlines():
         path=Path(line)
         if not path.is_absolute() or not path.is_relative_to(original_prefix):
-            raise ValueError('Foreign CLI install manifest path')
+            raise ValueError('Foreign host install manifest path')
         relative=path.relative_to(original_prefix)
         target=prefix/relative
         if ('..' in relative.parts or (relative.as_posix() in files and not windows) or not target.is_file() or
                 not target.resolve().is_relative_to(prefix)):
-            raise ValueError('Missing, duplicate or escaping CLI install file')
+            raise ValueError('Missing, duplicate or escaping host install file')
         files[relative.as_posix()]=sha256(target.read_bytes())
     actual={p.relative_to(prefix).as_posix() for p in prefix.rglob('*') if p.is_file() or p.is_symlink()}
     if not files or set(files)!=actual:
-        raise ValueError('CLI install tree differs from its manifest; missing='+str(sorted(set(files)-actual))+
+        raise ValueError('Host install tree differs from its manifest; missing='+str(sorted(set(files)-actual))+
             '; extra='+str(sorted(actual-set(files))))
     targets=source_targets(build);installed={}
     for name in names:
@@ -1297,43 +1298,43 @@ def installed_cli_files(build,prefix,original_prefix,names,windows=False):
         if windows:
             # MSVC exposes the import archive and DLL in the same target. Only
             # the runtime output belongs beside the installed executable.
-            suffix='.exe' if name=='luacmdinterface' else '.dll'
+            suffix='.exe' if target.get('type')=='EXECUTABLE' or name in ('luacmdinterface','librecad') else '.dll'
             artifacts=[a for a in artifacts if Path(a['path']).suffix.lower()==suffix]
             if len(artifacts)!=1:raise ValueError('Missing or ambiguous Windows runtime artifact: '+name)
             if any(Path(d).is_absolute() or '..' in Path(d).parts for d in destinations):
-                raise ValueError('Non-relative CLI target installation: '+name)
+                raise ValueError('Non-relative host target installation: '+name)
             # GNUInstallDirs may receive a normal variable from Conan rather
             # than a cache entry. Bind the actual File API destinations to the
             # complete manifest, requiring exactly one installed runtime.
             destinations={d for d in destinations if (Path(d)/Path(artifacts[0]['path']).name).as_posix() in files}
         if len(destinations)!=1 or len(artifacts)!=1:
-            raise ValueError('Missing or ambiguous CLI target installation: '+name)
+            raise ValueError('Missing or ambiguous host target installation: '+name)
         # File API reports both ARCHIVE and LIBRARY destinations for a shared
         # target even when they name the same directory on Unix.
         destination=Path(next(iter(destinations)))
         if destination.is_absolute() or '..' in destination.parts:
-            raise ValueError('Non-relative CLI target installation: '+name)
+            raise ValueError('Non-relative host target installation: '+name)
         relative=(destination/Path(artifacts[0]['path']).name).as_posix()
         if relative not in files or relative in installed.values():
-            raise ValueError('Missing or duplicate installed CLI target: '+name)
+            raise ValueError('Missing or duplicate installed host target: '+name)
         installed[name]=relative
     return dict(manifest_sha256=sha256(raw),files_sha256=files,targets=installed)
 
 
-def installed_cli_loads(raw,prefix,installed,macos,windows=False):
+def installed_host_loads(raw,prefix,installed,macos,windows=False):
     """Require each project dependency to load from the relocated install tree."""
     text=raw.decode(errors='replace')
     paths=(text.splitlines() if windows else re.findall(r'^dyld\[\d+\]: (?:<[-0-9A-Fa-f]+> )?(/[^\r\n]+)$',text,re.MULTILINE) if macos else
            re.findall(r'calling init:\s+(/[^\r\n]+)',text))
-    expected={Path(p).name:str((prefix/p).resolve()) for name,p in installed.items() if name!='luacmdinterface'}
+    expected={Path(p).name:str((prefix/p).resolve()) for name,p in installed.items() if name not in ('luacmdinterface','librecad')}
     loaded={}
     for value in paths:
         path=Path(value.strip())
         if path.name not in expected:continue
         if path.resolve()!=Path(expected[path.name]) or not path.is_file() or not path.resolve().is_relative_to(prefix):
-            raise ValueError('CLI loaded a project library outside its relocated prefix')
+            raise ValueError('Host loaded a project library outside its relocated prefix')
         loaded[path.name]=str(path.resolve())
-    if set(loaded)!=set(expected):raise ValueError('Missing relocated CLI project-library load evidence')
+    if set(loaded)!=set(expected):raise ValueError('Missing relocated host project-library load evidence')
     return dict(libraries=loaded,loader_log_sha256=sha256(raw))
 
 
@@ -1486,8 +1487,8 @@ def build_host_source(args):
     if args.host_kind not in ('both','ui','cli') or (args.host_no_persistence and args.host_kind!='cli'):
         raise ValueError('Persistence OFF requires an explicit CLI-only host profile')
     install=getattr(args,'host_install',False)
-    if install and args.host_kind!='cli':
-        raise ValueError('CLI install checks require an explicit native CLI-only profile')
+    if install and (args.host_kind=='both' or not args.host_profile.startswith('dual') and args.host_kind=='ui'):
+        raise ValueError('Host install requires a CLI-only or dual UI-only profile')
     ui=args.host_kind!='cli';cli=args.host_kind!='ui'
     sdk=build_sdk_options(args.cmake_option);helpers=helper_digests();inputs=production_inputs(hosts=True)
     tests=args.host_tests=='ON';python=args.host_profile.endswith('-python')
@@ -1748,21 +1749,47 @@ def build_host_source(args):
     if install:
         stage=directory/'stage';relocated=directory/'relocated-prefix'
         step([cmake,'--install',str(build),'--config','Release','--prefix',str(stage)],'install')
-        names=[n for n in libraries if n!='lcrenderer_rhi']+['luacmdinterface']
+        host='librecad' if ui else 'luacmdinterface'
+        names=[n for n in libraries if n!='lcrenderer_rhi']+[host]
         windows=sys.platform=='win32'
-        installation=installed_cli_files(build,stage,stage,names,windows)
+        installation=installed_host_files(build,stage,stage,names,windows)
         stage.rename(relocated)
-        if installed_cli_files(build,relocated,stage,names,windows)!=installation:
-            raise ValueError('CLI install changed during relocation')
+        if installed_host_files(build,relocated,stage,names,windows)!=installation:
+            raise ValueError('Host install changed during relocation')
         clean={k:v for k,v in env.items() if not k.startswith(('LD_','DYLD_'))}
-        if windows:clean['LC_RENDERER_DLL_REPORT']=str(directory/'installed-cli-help/modules.txt')
+        if windows:clean['LC_RENDERER_DLL_REPORT']=str(directory/('installed-widget' if ui else 'installed-cli-help')/'modules.txt')
         else:clean['DYLD_PRINT_LIBRARIES' if sys.platform=='darwin' else 'LD_DEBUG']='1' if sys.platform=='darwin' else 'libs'
-        where=step([str(relocated/installation['targets']['luacmdinterface']),'--help'],
-            'installed-cli-help',1,clean)
-        if b'Allowed options' not in (where/'stdout.log').read_bytes():raise ValueError('Missing installed CLI help')
+        if ui:
+            api='metal' if args.platform.startswith('MAC-') else 'vulkan'
+            report=directory/'installed-widget.json';png=directory/'installed-widget.png'
+            command=[str(relocated/installation['targets'][host]),'--renderer='+api,'--render-smoke=widget',
+                     '--renderer-report='+str(report),'--render-output='+str(png)]
+            clean['QT_QPA_PLATFORM']='cocoa' if api=='metal' else 'windows' if windows else 'xcb'
+            if sys.platform.startswith('linux'):
+                xvfb=shutil.which('xvfb-run')
+                if not xvfb:raise ValueError('Installed UI smoke requires xvfb-run')
+                command=[xvfb,'-a',*command]
+            where=step(command,'installed-widget',environment=clean)
+            installation['render']=validate_widget_smoke(report,png,args.platform)
+            installation['render']['build']=source_production_build(read_json(report)['build'],flags)
+        else:
+            where=step([str(relocated/installation['targets'][host]),'--help'],'installed-cli-help',1,clean)
+            if b'Allowed options' not in (where/'stdout.log').read_bytes():raise ValueError('Missing installed CLI help')
         raw=inventory._bounded_bytes(where/('modules.txt' if windows else 'stderr.log'),8*1024*1024)
-        installation['loads']=installed_cli_loads(raw,relocated,installation['targets'],sys.platform=='darwin',windows)
-        if flags['WITH_RHI_RENDERER']:
+        installation['loads']=installed_host_loads(raw,relocated,installation['targets'],sys.platform=='darwin',windows)
+        if ui:
+            smoke_env={k:v for k,v in clean.items() if k not in ('LD_DEBUG','DYLD_PRINT_LIBRARIES','LC_RENDERER_DLL_REPORT')}
+            command=[str(relocated/installation['targets'][host]),'--python-smoke']
+            if sys.platform.startswith('linux'):
+                command=[shutil.which('xvfb-run'),'-a',*command]
+            where=step(command,'installed-python',0 if python else 2,smoke_env)
+            output=(where/'stdout.log').read_bytes();errors=(where/'stderr.log').read_bytes()
+            if python and b'Python runtime smoke passed:' not in output:
+                raise ValueError('Missing installed Python runtime smoke evidence')
+            if not python and b'Python runtime smoke is unavailable' not in errors:
+                raise ValueError('Missing disabled Python diagnostic')
+            installation['python']=dict(enabled=python,stdout_sha256=sha256(output),stderr_sha256=sha256(errors))
+        if flags['WITH_RHI_RENDERER'] and not ui:
             api='metal' if args.platform.startswith('MAC-') else 'vulkan'
             output=directory/'installed-render.tga';report=directory/'installed-render.json'
             fixture=(inventory.REPO_ROOT/'scripts/tests/fixtures/cli-resource-text.lua').resolve()
@@ -1779,8 +1806,8 @@ def build_host_source(args):
             if data.get('schema')!=1 or data.get('kind')!='cli-smoke':raise ValueError('Invalid installed CLI report')
             validate_production_device(data.get('device'),args.platform)
             installation['render']=dict(output=validate_cli_smoke(output),build=source_production_build(data.get('build'),flags))
-        if installed_cli_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render')}:
-            raise ValueError('CLI install changed during execution')
+        if installed_host_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render','python')}:
+            raise ValueError('Host install changed during execution')
     before=dict(helpers=helpers,inputs=inputs,graph=observed,objects=objects,artifacts=artifacts)
     after=dict(helpers=helper_digests(),inputs=production_inputs(hosts=True),
         graph=library_profile_graph(build,flags,hosts=True),objects=host_object_graph(build,flags),
@@ -1797,7 +1824,7 @@ def build_host_source(args):
         executed_script_surface_ids=script_ids,unexecuted_widget_ids=sorted(set(selection['widget_ids'])-set(script_ids)),
         runtime_graphics_executed=widget_smoke is not None,cli_help_executed=cli,
         cli_format_rejections_executed=cli,
-        installation=installation,installed_python_executed=False,widget_smoke=widget_smoke,cli_smoke=cli_smoke,
+        installation=installation,installed_python_executed=bool(install and ui and python),widget_smoke=widget_smoke,cli_smoke=cli_smoke,
         legacy_smoke=legacy_smoke,
         profile_budget_seconds=1200,command_timeout_seconds=args.timeout)
     (directory/'host-build.json').write_text(json.dumps(record,indent=2)+'\n')
@@ -2530,7 +2557,7 @@ def main():
     parser.add_argument('--host-profile',choices=HOST_PROFILES,help='Required explicit host renderer/Python profile')
     parser.add_argument('--host-kind',choices=('both','ui','cli'),help='Real host selection (default both); never an SDK fallback')
     parser.add_argument('--host-no-persistence',action='store_true',help='Explicit persistence OFF; requires --host-kind cli')
-    parser.add_argument('--host-install',action='store_true',help='Install, move and loader-audit a native CLI-only profile using its selected SDKs')
+    parser.add_argument('--host-install',action='store_true',help='Install, move and loader-audit a native CLI or dual UI-only profile')
     parser.add_argument('--host-widget-smoke',action='store_true',help='Render a real document on the selected native RHI widget')
     parser.add_argument('--host-legacy-smoke',action='store_true',help='Check legacy widget cases on a tested dual UI host')
     parser.add_argument('--host-cli-smoke',action='store_true',help='Render a real script through the native RHI CLI')
@@ -2608,8 +2635,8 @@ def main():
         if not args.host_profile:parser.error('--host-builds requires --host-profile')
         if args.host_kind is None:args.host_kind='both'
         if args.host_no_persistence and args.host_kind!='cli':parser.error('--host-no-persistence requires --host-kind cli')
-        if args.host_install and args.host_kind!='cli':
-            parser.error('--host-install requires a native --host-kind cli profile')
+        if args.host_install and (args.host_kind=='both' or (args.host_kind=='ui' and not args.host_profile.startswith('dual'))):
+            parser.error('--host-install requires a CLI-only or dual UI-only profile')
         if args.host_tests is None:args.host_tests='ON'
         if args.host_widget_smoke and (args.host_kind=='cli' or not args.host_profile.startswith('dual')):
             parser.error('--host-widget-smoke requires a dual UI host')

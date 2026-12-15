@@ -455,6 +455,15 @@ file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/settings_schema.json" DESTINATION "${CMAK
 # installed above may be copied again with identical contents. CPack stages
 # beneath this same bin directory: never traverse its current or stale payload.
 if(MSVC)
+    # A clean staged UI must find the native QPA plugin beside the executable.
+    # Qt searches the application directory's platforms subdirectory by default.
+    if(WITH_RHI_RENDERER)
+        if(NOT TARGET Qt6::QWindowsIntegrationPlugin)
+            message(FATAL_ERROR "The selected Qt SDK lacks the Windows platform plugin")
+        endif()
+        install(FILES "$<TARGET_FILE:Qt6::QWindowsIntegrationPlugin>"
+            DESTINATION "${CMAKE_INSTALL_BINDIR}/platforms")
+    endif()
     install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/"
         DESTINATION "${CMAKE_INSTALL_BINDIR}"
         FILES_MATCHING PATTERN "*.dll"

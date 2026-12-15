@@ -36,6 +36,7 @@ endif()
 set(_python_stage_root
     "${_install_prefix}/@LC_PYTHON_RUNTIME_STAGED_ROOT@")
 set(_python_library_dir "${_install_prefix}/@CMAKE_INSTALL_LIBDIR@")
+file(GLOB _python_libraries_before "${_python_library_dir}/*.dylib")
 set(_python_stage_search_args)
 if(NOT "@LC_PYTHON_DEPENDENCY_SEARCH_DIRECTORY@" STREQUAL "")
     list(APPEND _python_stage_search_args
@@ -64,6 +65,15 @@ if(NOT _stage_result EQUAL 0)
         "Could not stage Python runtime dependencies: ${_stage_output}${_stage_error}")
 endif()
 message(STATUS "${_stage_output}")
+
+# The stager creates dependency dylibs outside CMake's install() commands.
+# Include its newly created files in the install manifest for relocation audits.
+file(GLOB _python_libraries_after "${_python_library_dir}/*.dylib")
+foreach(_library IN LISTS _python_libraries_after)
+    if(NOT _library IN_LIST _python_libraries_before)
+        list(APPEND CMAKE_INSTALL_MANIFEST_FILES "${_library}")
+    endif()
+endforeach()
 
 # The stager signs/verifies EVERY processed Mach-O after its last rewrite,
 # before sealing final byte hashes. Do not sign these a second time afterwards:

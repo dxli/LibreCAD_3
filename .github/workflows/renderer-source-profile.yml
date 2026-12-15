@@ -27,10 +27,9 @@ jobs:
       R1_LIBRARY_PROFILE: ${{ inputs.library_profile }}
       R1_SCOPE: ${{ startsWith(inputs.contract_scope, 'libraries-') && 'libraries' || inputs.contract_scope }}
       R1_LIBRARY_GROUP: ${{ inputs.contract_scope == 'libraries-core' && 'core' || inputs.contract_scope == 'libraries-python' && 'python' || 'all' }}
-      # Both required library groups cover all eight modes within the job cap.
-      # Python tests repeat the CPU baseline for exact ID parity. Host ON
-      # covers dual/Python ON; OFF covers legacy/Python OFF on every platform.
-      R1_HOST_PROFILE: ${{ inputs.tests == 'ON' && 'dual-python' || 'legacy' }}
+      # UI installs exercise both Python modes with RHI. Other OFF hosts
+      # retain the legacy-only configuration.
+      R1_HOST_PROFILE: ${{ inputs.tests == 'ON' && 'dual-python' || inputs.contract_scope == 'ui' && 'dual' || 'legacy' }}
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
     steps:
@@ -310,7 +309,7 @@ jobs:
               if profile.startswith('dual'):
                   if platform=='WIN-X64':
                       os.environ['PATH']=os.environ['R1_VULKAN_ROOT']+os.pathsep+str(Path(os.environ['QT_ROOT_DIR'])/'bin')+os.pathsep+os.environ['PATH']
-              if kind=='cli':command+=['--host-install']
+              if kind=='cli' or (kind=='ui' and profile.startswith('dual')):command+=['--host-install']
               if profile.endswith('-python'):command+=[
                   '--cmake-option','Python_EXECUTABLE='+sys.executable]
               # Persistence hosts compile the vendored third_party/libdxfrw in-tree.
@@ -322,13 +321,13 @@ jobs:
               if platform.startswith('MAC-'):
                   prefix=os.environ['R1_MAC_PREFIX']
                   if kind!='cli' or profile.startswith('dual'):prefix=os.environ['QT_ROOT_DIR']+';'+prefix
-                  command+=['--cmake-option','CMAKE_PREFIX_PATH='+prefix]
+                  command+=['--cmake-option','CMAKE_PREFIX_PATH='+prefix,
+                      '--cmake-option','CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON']
                   if platform=='MAC-X64':command+=['--cmake-option','CMAKE_IGNORE_PREFIX_PATH=/usr/local',
                       '--cmake-option','Boost_ROOT='+os.environ['R1_BOOST_ROOT'],
                       '--cmake-option','BOOST_ROOT='+os.environ['R1_BOOST_ROOT'],
                       '--cmake-option','Boost_NO_BOOST_CMAKE=ON','--cmake-option','Boost_NO_SYSTEM_PATHS=ON',
-                      '--cmake-option','Boost_USE_STATIC_LIBS=OFF',
-                      '--cmake-option','CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON']
+                      '--cmake-option','Boost_USE_STATIC_LIBS=OFF']
                   for name,variable in (('LUA_INCLUDE_DIR','R1_LUA_INCLUDE'),('LUA_LIBRARY','R1_LUA_LIBRARY')):
                       command+=['--cmake-option',name+'='+os.environ[variable]]
               if kind!='cli' or profile.startswith('dual'):

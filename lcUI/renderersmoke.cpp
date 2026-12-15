@@ -3,6 +3,7 @@
 #include "lcadmodelviewer.h"
 #include "lcadpaperviewer.h"
 #include "rendererselection.h"
+#include <painters/moduleinventory.h>
 #ifdef LC_WITH_RHI_RENDERER
 #include "buildidentity.h"
 #endif
@@ -246,6 +247,9 @@ int runRendererWidgetSmoke(const QStringList& args) {
     const auto json=QJsonDocument(data).toJson();
     if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.flush())
         throw std::runtime_error("widget report write failed");
+#ifdef _WIN32
+    if (!writeRendererModuleInventory()) throw std::runtime_error("Could not record loaded renderer modules");
+#endif
     return 0;
 #endif
 }
