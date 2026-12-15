@@ -80,6 +80,8 @@ int main2(int argc, char* argv[]) {
     configureMacOSAppBundleResources();
     if (a.arguments().contains("--render-smoke=widget"))
         return lc::ui::runRendererWidgetSmoke(a.arguments());
+    if (a.arguments().contains("--render-smoke=legacy"))
+        return lc::ui::runLegacyRendererSmoke(a.arguments());
 
 #ifdef LC_WITH_PYTHONSCRIPT
     // Select the build's Python before any window/plugin setup can initialize

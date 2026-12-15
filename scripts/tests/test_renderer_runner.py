@@ -20,6 +20,32 @@ import validate_renderer_inventory as inventory
 
 
 class CaseObservationTests(unittest.TestCase):
+    def test_legacy_host_smoke_binds_reports_and_rejects_wrong_observations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);build=root/'build';(build/'bin').mkdir(parents=True)
+            (build/'bin'/('librecad.exe' if sys.platform=='win32' else 'librecad')).write_bytes(b'app')
+            args=argparse.Namespace(configuration='legacy-linux/LINUX-X64/dual-legacy/widget/xcb/any',
+                backend='legacy-opengl',device='any',mode='widget',expected_qpa='xcb',build_source=False,
+                r4_cli=False,r4_canvas=False,expect_failure=None,weston=None,xvfb_run=True,timeout=300)
+            wrong=False
+            def step(command,label,environment=None):
+                variant=label.removeprefix('legacy-')
+                report=Path(next(a.split('=',1)[1] for a in command if a.startswith('--renderer-report=')))
+                observations={'ordinary':{'actual-backend':'legacy-opengl','fallback-used':False,'submitted-exposed-frame':True},
+                    'empty':{'actual-backend':'legacy-opengl'},'limit':{'diagnostic':'legacy-backend-unavailable','accepted-output-count':0}}
+                if wrong and variant=='empty':observations[variant]['actual-backend']='metal'
+                report.write_text(json.dumps(dict(schema=1,kind='legacy-compatibility',case=variant,
+                    observations=observations[variant],build={})))
+            host=dict(build=build,directory=root,step=step,env={},flags={})
+            with patch.object(runner,'native_platform',return_value='LINUX-X64'), \
+                 patch.object(runner,'source_production_build',return_value={}), \
+                 patch.object(runner.shutil,'which',return_value=sys.executable):
+                result=runner.run_legacy_contracts(args,host)
+                self.assertTrue(Path(result['report']).is_file())
+                wrong=True
+                with self.assertRaisesRegex(ValueError,'violates fixture'):
+                    runner.run_legacy_contracts(args,host)
+
     def test_cairo_observations_require_exact_values_types_and_bindings(self):
         selection=inventory.select_case_requirements(inventory.validate_case_manifest(),'R4',
             'cairo/LINUX-X64/cairo/cpu/none/none')
@@ -182,6 +208,16 @@ class RhiRunnerTests(unittest.TestCase):
             name=selection['requirements'][0]['test']
             self.props[name]['r4_case']='wrong';self.write_results()
             with self.assertRaisesRegex(ValueError,'misbound'):runner.rhi_results(args,self.root,selection)
+
+    def test_legacy_widget_rejects_wrong_platform_and_backend(self):
+        args=argparse.Namespace(configuration='legacy-macos/MAC-ARM64/dual-legacy/widget/cocoa/any',
+            backend='legacy-opengl',device='any',mode='widget',expected_qpa='cocoa',build_source=False,
+            r4_cli=False,r4_canvas=False,expect_failure=None,weston=None,xvfb_run=None)
+        with patch.object(runner,'native_platform',return_value='MAC-X64'),self.assertRaisesRegex(ValueError,'matching native'):
+            runner.run_legacy_contracts(args)
+        with patch.object(runner,'native_platform',return_value='MAC-ARM64'):
+            args.backend='metal'
+            with self.assertRaisesRegex(ValueError,'matching native'):runner.run_legacy_contracts(args)
 
     def virtual_fixture(self):
         self.selection=inventory.select_case_requirements(self.inventory,'R1',

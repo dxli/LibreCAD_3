@@ -189,6 +189,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcrenderer/rhi/tests/applicationtest.cpp', 'lcrenderer/rhi/tests/nativefixture.h',
     'lcrenderer/rhi/tests/clitest.cpp', 'luacmdinterface/main.cpp', 'luacmdinterface/loadedwidgets.h',
     'luacmdinterface/CMakeLists.txt',
+    'lcUI/lcadviewer.cpp', 'lcUI/lcadviewer.h', 'lcUI/renderersmoke.cpp', 'lcUI/renderersmoke.h',
     'lcrenderer/rhi/shaders/triangles.vert', 'lcrenderer/rhi/shaders/triangles.frag',
     'lcrenderer/rhi/shaders/triangles_straight.frag', 'lcrenderer/rhi/CMakeLists.txt',
     'lcrenderer/rhi/shaders/analytic_line.vert', 'lcrenderer/rhi/shaders/analytic_line.frag',
@@ -1579,6 +1580,16 @@ def build_host_source(args):
         step(command,'widget-smoke',environment=smoke_env)
         widget_smoke=validate_widget_smoke(report,png,args.platform)
         widget_smoke['build']=source_production_build(read_json(report)['build'],flags)
+    legacy_smoke=None
+    if getattr(args,'host_legacy_smoke',False):
+        if args.host_kind!='ui' or not tests or not flags['WITH_RHI_RENDERER']:
+            raise ValueError('Legacy host smoke requires a tested dual UI profile')
+        family='macos' if args.platform.startswith('MAC-') else 'windows' if args.platform=='WIN-X64' else 'linux'
+        qpa={'macos':'cocoa','windows':'windows','linux':'xcb'}[family]
+        smoke_args=argparse.Namespace(configuration='legacy-'+family+'/'+args.platform+'/dual-legacy/widget/'+qpa+'/any',
+            backend='legacy-opengl',device='any',mode='widget',expected_qpa=qpa,build_source=False,
+            r4_cli=False,r4_canvas=False,expect_failure=None,weston=None,xvfb_run=True,timeout=args.timeout)
+        legacy_smoke=run_legacy_contracts(smoke_args,dict(build=build,directory=directory,step=step,env=env,flags=flags))
     cli_smoke=None
     if getattr(args,'host_cli_smoke',False):
         if not cli or not flags['WITH_RHI_RENDERER']:
@@ -1730,6 +1741,7 @@ def build_host_source(args):
         unexecuted_widget_ids=selection['widget_ids'],runtime_graphics_executed=widget_smoke is not None,cli_help_executed=cli,
         cli_format_rejections_executed=cli,
         installation=installation,installed_python_executed=False,widget_smoke=widget_smoke,cli_smoke=cli_smoke,
+        legacy_smoke=legacy_smoke,
         profile_budget_seconds=1200,command_timeout_seconds=args.timeout)
     (directory/'host-build.json').write_text(json.dumps(record,indent=2)+'\n')
     print('R1 host source: PASS ('+args.host_kind+'/'+args.host_profile+', tests '+args.host_tests+'; not GUI/runtime acceptance); '+str(directory))
@@ -1884,6 +1896,72 @@ def case_observations(selection, tests, property_prefix):
                 raise ValueError('Case observation violates fixture: ' + row['id'] + '/' + assertion['observed'])
         observed[row['id']] = actual
     return observed
+
+
+def run_legacy_contracts(args, host=None):
+    """Run each legacy widget case in its own native application process."""
+    selection=inventory.select_case_requirements(inventory.validate_case_manifest(),'R4',args.configuration)
+    selection=dict(selection,requirements=[r for r in selection['requirements'] if r['dataset']=='legacy-compatibility'])
+    config=selection['configuration']
+    if (config['platform']!=native_platform() or config['backend']!='legacy-opengl' or config['device']!='any' or
+            config['mode']!='widget' or config['artifact']!='source' or args.backend!=config['backend'] or
+            args.device!='any' or args.mode!='widget' or args.expected_qpa!=config['qpa'] or
+            {r['variant'] for r in selection['requirements']}!={'ordinary','empty','limit'} or
+            args.build_source or args.r4_cli or args.r4_canvas or args.expect_failure or args.weston or
+            any(getattr(args,k,None) for k in ('provider_prefix','icd_manifest','vulkan_validation_manifest',
+                'vulkan_validation_library','expected_revision','expected_arch','expected_dpr','weston_prefix','weston_input_tool')) or
+            (sys.platform=='linux' and (config['qpa']!='xcb' or not args.xvfb_run))):
+        raise ValueError('Legacy smoke requires the matching native source widget profile and display')
+    corpus=inventory.read_json(inventory.REPO_ROOT/selection['fixtures']['contracts']['path'])['datasets']['legacy-compatibility']
+    build_dir=host['build'] if host else args.build_dir
+    app=(build_dir/'bin'/('librecad.exe' if sys.platform=='win32' else 'librecad')).resolve(strict=True)
+    if not host and args.app.resolve(strict=True)!=app:
+        raise ValueError('Legacy smoke requires the selected build application')
+    before=sha256(app.read_bytes());helpers=helper_digests()
+    report_dir=host['directory'] if host else args.report_dir
+    report_dir.mkdir(parents=True,exist_ok=True)
+    directory=Path(tempfile.mkdtemp(prefix='legacy-',dir=report_dir)).resolve()
+    env=dict(os.environ,QT_QPA_PLATFORM=config['qpa'],LIBRECAD_SETTINGS_DIR=str(directory/'settings'))
+    commands=[];props={};builds=[]
+    for row in selection['requirements']:
+        variant=row['variant'];report=directory/(variant+'.json')
+        inputs=corpus[variant]['inputs']
+        expected={'ordinary':{'renderer-request':('text','none','legacy-opengl'),
+                              'compatibility-release':('boolean','none',True)},
+                  'empty':{'renderer-request':('text','none','legacy-opengl'),
+                           'document-entity-count':('integer','count',0)},
+                  'limit':{'fault':('text','none','compiled-out-legacy-request')}}[variant]
+        if inputs!={k:dict(type=t,unit=u,value=v) for k,(t,u,v) in expected.items()}:
+            raise ValueError('Unsupported legacy fixture inputs')
+        request=inputs.get('renderer-request',{}).get('value','legacy-opengl')
+        command=[str(app),'--renderer='+request,'--render-smoke=legacy','--legacy-case='+variant,
+                 '--renderer-report='+str(report)]
+        if sys.platform=='linux':
+            xvfb=shutil.which('xvfb-run') if host else args.xvfb_run
+            if not xvfb:raise ValueError('Legacy widget smoke requires xvfb-run')
+            xvfb=Path(xvfb)
+            command=[str(xvfb.resolve(strict=True)),'-a',*command]
+        if host:
+            host['step'](command,'legacy-'+variant,environment=dict(host['env'],**{
+                'QT_QPA_PLATFORM':config['qpa'],'LIBRECAD_SETTINGS_DIR':str(directory/'settings')}))
+            commands.append(dict(command=command))
+        else:
+            where=directory/variant;where.mkdir()
+            commands.append(run_command(command,where,args.timeout,env))
+        data=read_json(report)
+        if data.get('schema')!=1 or data.get('kind')!='legacy-compatibility' or data.get('case')!=variant:
+            raise ValueError('Invalid legacy widget report')
+        builds.append(source_production_build(data.get('build'),host['flags'] if host else config['expected_options']))
+        props[row['test']]=dict(r4_case=row['id'],r4_observations=json.dumps(data['observations']))
+    observations=case_observations(selection,props,'r4')
+    if any(b!=builds[0] for b in builds) or sha256(app.read_bytes())!=before or helper_digests()!=helpers:
+        raise ValueError('Legacy widget inputs changed during execution')
+    (directory/'checks.json').write_text(json.dumps(dict(schema_version=1,evidence_kind='host-legacy-widget' if host else 'r4-legacy-widget',
+        phase_or_platform_accepted=False,configuration=selection['configuration_id'] if not host else None,
+        oracle_configuration=selection['configuration_id'],app_sha256=before,
+        build=builds[0],observations=observations,commands=commands,**helpers),indent=2)+'\n')
+    print('R4 legacy widget contracts: PASS; '+str(directory))
+    return dict(report=str(directory/'checks.json'),sha256=sha256((directory/'checks.json').read_bytes()))
 
 
 def rhi_results(args, directory, selection):
@@ -2382,6 +2460,7 @@ def main():
     parser.add_argument('--host-no-persistence',action='store_true',help='Explicit persistence OFF; requires --host-kind cli')
     parser.add_argument('--host-install',action='store_true',help='Install, move and loader-audit a native CLI-only profile using its selected SDKs')
     parser.add_argument('--host-widget-smoke',action='store_true',help='Render a real document on the selected native RHI widget')
+    parser.add_argument('--host-legacy-smoke',action='store_true',help='Check legacy widget cases on a tested dual UI host')
     parser.add_argument('--host-cli-smoke',action='store_true',help='Render a real script through the native RHI CLI')
     parser.add_argument('--host-tests',choices=('ON','OFF'),help='Host unit-test selection (default ON); OFF forbids GTest discovery')
     parser.add_argument('--host-cairo',action='store_true',help='Also require the installed Cairo provider and its host test')
@@ -2395,10 +2474,11 @@ def main():
     parser.add_argument('--configuration',help='Exact manifest configuration ID for R1; no hand-picked case subsets')
     parser.add_argument('--r4-canvas',action='store_true',help='Run only the reviewed R4 source canvas cases on native hardware/software')
     parser.add_argument('--r4-cli',action='store_true',help='Run the reviewed R4 source CLI cases on native hardware/software')
+    parser.add_argument('--r4-legacy',action='store_true',help='Run the R4 legacy compatibility widget cases')
     parser.add_argument('--build-dir',type=Path,help='R1 CMake build containing the tested offline shader packages')
     parser.add_argument('--provider-prefix',type=Path,help='Required actual Qt/qsb provider boundary for R1')
     parser.add_argument("--app", type=Path)
-    parser.add_argument("--backend", choices=("vulkan", "metal"))
+    parser.add_argument("--backend", choices=("vulkan", "metal", "legacy-opengl"))
     parser.add_argument("--device", choices=("software", "hardware", "virtual", "any"))
     parser.add_argument("--mode", choices=("offscreen", "widget"))
     parser.add_argument('--cmake',type=Path,help='Build-contract CMake executable; defaults to PATH')
@@ -2426,7 +2506,11 @@ def main():
     parser.add_argument('--xvfb-run', type=Path, help='Own an isolated Xvfb process tree; accept results only after reaping every descendant')
     parser.add_argument('--_worker-directory', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.r4_cli and args.r4_canvas: parser.error('Select one R4 suite')
+    if sum((args.r4_cli,args.r4_canvas,args.r4_legacy))>1: parser.error('Select one R4 suite')
+    if args.r4_legacy and (not args.rhi_contracts or args.build_source or args.build_contracts or
+                           args.production_builds or args.host_builds or args.library_tests or not args.build_dir or
+                           not args.configuration or not args.app or not args.expected_qpa):
+        parser.error('--r4-legacy requires an existing native widget build and configuration')
     if (args.r4_canvas or args.r4_cli) and not args.rhi_contracts:
         parser.error('--r4-canvas/--r4-cli require --rhi-contracts')
     if args.r4_canvas and args.build_source:
@@ -2454,9 +2538,11 @@ def main():
         if args.host_tests is None:args.host_tests='ON'
         if args.host_widget_smoke and (args.host_kind=='cli' or not args.host_profile.startswith('dual')):
             parser.error('--host-widget-smoke requires a dual UI host')
+        if args.host_legacy_smoke and (args.host_kind!='ui' or not args.host_profile.startswith('dual') or args.host_tests!='ON'):
+            parser.error('--host-legacy-smoke requires a tested dual UI-only host')
         if args.host_cli_smoke and (args.host_kind=='ui' or not args.host_profile.startswith('dual')):
             parser.error('--host-cli-smoke requires a dual CLI host')
-    elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install or args.host_widget_smoke or args.host_cli_smoke:
+    elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install or args.host_widget_smoke or args.host_cli_smoke or args.host_legacy_smoke:
         parser.error('Host profile/test/Cairo arguments require --host-builds')
     if args.production_builds or args.host_builds or args.library_tests:
         if not args.platform:parser.error('Production/host builds require --platform')
@@ -2478,6 +2564,9 @@ def main():
     if args.xvfb_run and args._worker_directory:
         parser.error('A supervised worker cannot recursively launch another display')
     try:
+        if args.r4_legacy:
+            run_legacy_contracts(args)
+            return
         if args.host_builds:
             build_host_source(args)
             return

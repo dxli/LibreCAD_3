@@ -114,7 +114,7 @@ function(lc_configure_renderer_identity)
         lcrenderer/rhi/buildidentity.cpp lcrenderer/rhi/buildidentity.h lcrenderer/rhi/tests/production-build.json.in
         lcUI/lcadviewer.cpp lcUI/lcadviewer.h lcUI/interactiveviewer.cpp lcUI/interactiveviewer.h
         lcUI/lcadmodelviewer.cpp lcUI/lcadmodelviewer.h lcUI/lcadpaperviewer.cpp lcUI/lcadpaperviewer.h
-        lcUI/rendererselection.cpp lcUI/rendererselection.h lcUI/renderersmoke.cpp lcUI/main.cpp
+        lcUI/rendererselection.cpp lcUI/rendererselection.h lcUI/renderersmoke.cpp lcUI/renderersmoke.h lcUI/main.cpp
         luacmdinterface/main.cpp luacmdinterface/loadedwidgets.h luacmdinterface/CMakeLists.txt
         lcrenderer/rhi/tests/clitest.cpp
         lcviewernoqt/documentcanvas.cpp lcviewernoqt/documentcanvas.h

@@ -45,6 +45,16 @@ CMake header inventories are checked for exact agreement.
 The remaining application and CLI case bindings, hardware runs, package
 qualification and acceptance gates remain open. Legacy stays default.
 
+### PR #453 legacy compatibility — 2026-12-15
+
+The legacy surface reports submitted frames and supports explicit framebuffer
+capture. The R4 compatibility runner checks the selected legacy surface in
+separate native processes and checks the compiled-out selection boundary.
+Tested dual UI source profiles also run these cases against their own built
+application, including profiles with Python enabled. These runs retain the
+host profile identity and do not count as hardware acceptance.
+The compatibility-release, hardware and release gates remain open.
+
 ### PR #453 CLI contracts and API refinement — 2026-12-15
 
 The production CLI rejects unavailable scripting runtimes before graphics

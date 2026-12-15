@@ -95,7 +95,7 @@ jobs:
               qt6-wayland=6.10.2-4 libqt6waylandclient6=6.10.2+dfsg-7)
           fi
           if test "$R1_SCOPE" = ui || test "$R1_SCOPE" = both; then
-            scoped_dependencies+=(qt6-tools-dev=6.10.2-1 qt6-svg-dev=6.10.2-2)
+            scoped_dependencies+=(qt6-tools-dev=6.10.2-1 qt6-svg-dev=6.10.2-2 libgl1-mesa-dri libglx-mesa0)
           fi
           sudo apt-get install --no-install-recommends -y cmake ninja-build g++ \
             libboost-log-dev libboost-filesystem-dev libeigen3-dev liblua5.4-dev libglew-dev libglm-dev libfreetype-dev \
@@ -303,6 +303,8 @@ jobs:
                   '--report-dir',str(Path('build-r1/hosts').resolve()),'--timeout','300']
               if kind in ('ui','both') and profile.startswith('dual'):
                   command+=['--host-widget-smoke']
+              if kind=='ui' and profile.startswith('dual') and os.environ['R1_TESTS']=='ON':
+                  command+=['--host-legacy-smoke']
               if kind in ('cli','both') and profile.startswith('dual'):
                   command+=['--host-cli-smoke']
               if profile.startswith('dual'):

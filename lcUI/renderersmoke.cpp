@@ -26,9 +26,96 @@
 #include <QTimer>
 #include <QTemporaryDir>
 #include <QApplication>
+#ifdef LC_WITH_LEGACY_RENDERER
+#include <QOpenGLContext>
+#include <QWindow>
+#endif
 #include <stdexcept>
 
 namespace lc { namespace ui {
+#ifdef LC_WITH_RHI_RENDERER
+namespace {
+QString smokeOption(const QStringList& args,const QString& prefix) {
+    QString value;
+    bool found=false;
+    for (const auto& arg : args) if (arg.startsWith(prefix)) {
+        if (found) throw std::invalid_argument("duplicate smoke option");
+        found=true;
+        value=arg.mid(prefix.size());
+    }
+    if (value.isEmpty()) throw std::invalid_argument("missing smoke option");
+    return value;
+}
+}
+#endif
+int runLegacyRendererSmoke(const QStringList& args) {
+#if !defined(LC_WITH_LEGACY_RENDERER) || !defined(LC_WITH_RHI_RENDERER)
+    Q_UNUSED(args);
+    throw std::runtime_error("Legacy compatibility smoke requires both renderers");
+#else
+    const auto variant=smokeOption(args,"--legacy-case="), report=smokeOption(args,"--renderer-report=");
+    QJsonObject observations;
+    if (variant=="limit") {
+        // Exercise the same selection boundary with legacy support unavailable.
+        bool rejected=false;
+        auto options=viewer::render::compiledRendererOptions();
+        options.legacy=false;
+        try { viewer::render::selectRenderer("legacy-opengl",options); }
+        catch (const std::invalid_argument&) { rejected=true; }
+        if (!rejected) throw std::runtime_error("Unavailable legacy renderer was accepted");
+        observations={{"diagnostic","legacy-backend-unavailable"},{"accepted-output-count",0}};
+    } else {
+        if (variant!="ordinary" && variant!="empty") throw std::invalid_argument("unknown legacy case");
+        if (rendererChoice()!=RendererChoice::Legacy) throw std::runtime_error("Legacy renderer was not selected");
+        auto storage=std::make_shared<storage::StorageManagerImpl>();
+        auto document=std::make_shared<storage::DocumentImpl>(storage);
+        if (!document->entityContainer().asVector().empty())
+            throw std::runtime_error("Legacy fixture document was not empty");
+        if (variant=="ordinary") {
+            auto builder=std::make_shared<operation::EntityBuilder>(document);
+            builder->appendEntity(std::make_shared<entity::Line>(geo::Coordinate(-20,-10),
+                geo::Coordinate(20,10),document->layerByName("0")));
+            builder->execute();
+        }
+        LCADViewer viewer;
+        viewer.setDocument(document);
+        viewer.resize(320,240);
+        QEventLoop loop;
+        QTimer timeout; timeout.setSingleShot(true);
+        bool submitted=false;
+        QObject::connect(&viewer,&LCADViewer::rendererFrameSubmitted,&loop,[&] { submitted=true; loop.quit(); });
+        QObject::connect(&timeout,&QTimer::timeout,&loop,&QEventLoop::quit);
+        viewer.show(); timeout.start(10000);
+        if (!submitted) loop.exec();
+        auto* context=viewer.context();
+        if (!submitted || !context || !context->isValid() || !viewer.windowHandle() || !viewer.windowHandle()->isExposed())
+            throw std::runtime_error("Legacy surface did not submit an exposed frame");
+        const auto image=viewer.captureRendererFrame();
+        if (image.isNull()) throw std::runtime_error("Legacy framebuffer capture failed");
+        if (variant=="ordinary") {
+            int bright=0;
+            for (int y=0;y<image.height();++y) for (int x=0;x<image.width();++x) {
+                const auto color=image.pixelColor(x,y);
+                bright += color.red()>160 && color.green()>160 && color.blue()>160;
+            }
+            if (bright<20) throw std::runtime_error("Legacy framebuffer has no fixture geometry");
+        }
+        observations={{"actual-backend",rendererName(rendererChoice())}};
+        if (variant=="ordinary") {
+            observations.insert("fallback-used",false);
+            observations.insert("submitted-exposed-frame",submitted && viewer.isVisible());
+        }
+    }
+    QJsonObject data{{"schema",1},{"kind","legacy-compatibility"},{"case",variant},
+        {"observations",observations},{"build",rhi::buildIdentity()}};
+    QFile file(report);
+    const auto json=QJsonDocument(data).toJson();
+    if (!file.open(QIODevice::WriteOnly) || file.write(json)!=json.size() || !file.flush())
+        throw std::runtime_error("Legacy compatibility report write failed");
+    return 0;
+#endif
+}
+
 int runRendererWidgetSmoke(const QStringList& args) {
 #ifndef LC_WITH_RHI_RENDERER
     Q_UNUSED(args);
@@ -36,16 +123,7 @@ int runRendererWidgetSmoke(const QStringList& args) {
 #else
     if (rendererChoice() == RendererChoice::Legacy)
         throw std::invalid_argument("widget smoke requires an explicit RHI renderer");
-    auto option = [&](const QString& prefix) {
-        QString value;
-        for (const auto& arg : args) if (arg.startsWith(prefix)) {
-            if (!value.isEmpty()) throw std::invalid_argument("duplicate smoke option");
-            value=arg.mid(prefix.size());
-        }
-        if (value.isEmpty()) throw std::invalid_argument("missing smoke output option");
-        return value;
-    };
-    const auto report=option("--renderer-report="), output=option("--render-output=");
+    const auto report=smokeOption(args,"--renderer-report="), output=smokeOption(args,"--render-output=");
     QTemporaryDir assets;
     QImage asset(5,5,QImage::Format_RGBA8888);
     asset.fill(QColor(235,235,235));

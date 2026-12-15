@@ -36,6 +36,7 @@ public:
         QSurfaceFormat format;
         format.setVersion(3,2); format.setProfile(QSurfaceFormat::CoreProfile);
         format.setOption(QSurfaceFormat::DebugContext); setFormat(format);
+        connect(this,&QOpenGLWidget::frameSwapped,owner,&LCADViewer::rendererFrameSubmitted);
     }
     bool acquire() {
         if (!context() || !context()->isValid()) return false;
@@ -153,6 +154,10 @@ QOpenGLContext* LCADViewer::context() const {
 #endif
 }
 QImage LCADViewer::captureRendererFrame() {
+#ifdef LC_WITH_LEGACY_RENDERER
+    if (rendererChoice() == RendererChoice::Legacy && _legacySurface)
+        return _legacySurface->grabFramebuffer();
+#endif
 #ifdef LC_WITH_RHI_RENDERER
     if (rendererChoice() != RendererChoice::Legacy) {
         auto* surface = static_cast<RhiSurface*>(_surface);
