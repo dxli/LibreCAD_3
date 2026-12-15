@@ -42,6 +42,16 @@ all60 source tuples (12 per architecture). This is latest-per-tuple proof across
 attempts1/2:59 initial successes plus one unchanged-budget Intel CLI retry, not
 sixty fresh second-attempt executions or pristine first-attempt success.
 
+### Provisional painter path adapter — 2026-12-15
+
+`RecordingAdapter` maps the existing `LcPainter` path, transform, style and
+gradient calls to CPU snapshots and ordered prepared frames. Full target clears
+discard preceding draws. Gradient selection retains a validated snapshot, and
+save/restore includes the selected source. Asset, readback and entity caching
+operations fail explicitly until their host integration exists. Local CPU suite:
+467 passed; Metal suite: 43 passed. This is a path adapter, not a production
+surface or evidence of complete R3 acceptance.
+
 ### Provisional R3.1 image decoding — 2026-12-15
 
 The image adapter reads explicit encoded bytes into an owned, top-down,

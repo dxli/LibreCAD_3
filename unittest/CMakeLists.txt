@@ -106,6 +106,7 @@ lcviewernoqt/testgeometrycache.cpp
 lcviewernoqt/testtextunicode.cpp
 lcviewernoqt/testglyphatlas.cpp
 lcviewernoqt/testpathrecorder.cpp
+lcviewernoqt/testrecordingadapter.cpp
 lcviewernoqt/testpathcoverage.cpp
 lcviewernoqt/testhatchrecorder.cpp
 lcviewernoqt/testhatchtiler.cpp

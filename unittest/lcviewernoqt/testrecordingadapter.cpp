@@ -1,0 +1,57 @@
+#include <gtest/gtest.h>
+#include "painters/recordingadapter.h"
+#include <cmath>
+#include <stdexcept>
+
+using namespace lc::viewer::render;
+
+TEST(RecordingAdapter, PaintOrderAndStateAreRetained) {
+    RecordingAdapter p;
+    p.new_device_size(80,60);
+    p.clear(.8,.4,.2,.5);
+    p.source_rgba(1,0,0,.5);
+    p.rectangle(2,3,12,9); p.fill();
+    p.save(); p.translate(20,10); p.scale(2);
+    p.source_rgb(0,1,0); p.line_width(2);
+    p.move_to(0,0); p.line_to(8,0); p.stroke(); p.restore();
+    const auto& commands = p.recorder().commands();
+    ASSERT_EQ(2u,commands.size());
+    EXPECT_EQ(PaintOperation::Fill,commands[0].operation);
+    EXPECT_EQ(PaintOperation::Stroke,commands[1].operation);
+    EXPECT_DOUBLE_EQ(20,commands[1].path[0].point.x);
+    EXPECT_DOUBLE_EQ(36,commands[1].path[1].point.x);
+    EXPECT_DOUBLE_EQ(1,commands[1].state.rgba[1]);
+    const auto frame = p.prepareFrame();
+    ASSERT_EQ(2u,frame.draws.size());
+    EXPECT_FLOAT_EQ(.4f,frame.clear[0]); EXPECT_FLOAT_EQ(.5f,frame.clear[3]);
+    EXPECT_EQ(frame.vertices.size(),p.prepareFrame().vertices.size());
+    p.clear(0,0,0); EXPECT_TRUE(p.prepareFrame().draws.empty());
+}
+
+TEST(RecordingAdapter, TransformAndGradientSnapshots) {
+    RecordingAdapter p; p.new_device_size(100,100);
+    p.translate(10,20); p.scale(2); p.rotate(3.14159265358979323846/2);
+    double x=3,y=4; p.user_to_device(&x,&y);
+    EXPECT_NEAR(2,x,1e-12); EXPECT_NEAR(26,y,1e-12);
+    p.device_to_user(&x,&y); EXPECT_NEAR(3,x,1e-12); EXPECT_NEAR(4,y,1e-12);
+    p.reset_transformations();
+    const auto id = p.pattern_create_linear(0,0,20,0);
+    p.pattern_add_color_stop_rgba(id,0,1,0,0,1);
+    p.pattern_add_color_stop_rgba(id,1,0,0,1,1);
+    p.set_pattern_source(id); p.save(); p.source_rgb(0,1,0); p.restore();
+    p.rectangle(1,1,10,10); p.fill();
+    p.pattern_destroy(id);
+    ASSERT_EQ(1u,p.prepareFrame().draws.size());
+    EXPECT_THROW(p.set_pattern_source(id),std::invalid_argument);
+}
+
+TEST(RecordingAdapter, ClearAndUnsupportedOperationsFailSafely) {
+    RecordingAdapter p; p.new_device_size(20,20);
+    p.point(4,5,2,true);
+    EXPECT_THROW(p.clear(2,0,0),std::invalid_argument);
+    EXPECT_THROW(p.restore(),std::invalid_argument);
+    EXPECT_THROW(p.text("x"),std::logic_error);
+    EXPECT_THROW(p.image_create("x"),std::logic_error);
+    EXPECT_THROW(p.set_dash(nullptr,1,0,false),std::invalid_argument);
+    EXPECT_EQ(1u,p.prepareFrame().draws.size());
+}
