@@ -230,6 +230,8 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
 })
 RHI_REQUIRED_INPUTS = frozenset({
     'lcrenderer/rhi/renderer.cpp', 'lcrenderer/rhi/device.cpp', 'lcrenderer/rhi/executor.cpp',
+    'lcrenderer/rhi/buildidentity.cpp', 'lcrenderer/rhi/buildidentity.h',
+    'lcrenderer/rhi/tests/production-build.json.in',
     'lcrenderer/rhi/executor_p.h',
     'lcrenderer/rhi/shader.cpp', 'lcrenderer/rhi/shader_p.h', 'lcrenderer/rhi/device_p.h',
     'lcrenderer/rhi/tests/buildtest.cpp', 'lcrenderer/rhi/tests/faults_p.h', 'lcrenderer/rhi/tests/provenance.h',
@@ -1320,6 +1322,58 @@ def installed_cli_loads(raw,prefix,installed,macos,windows=False):
 SMOKE_REGIONS={'text':(20,15,180,50),'image':(235,25,45,50),'hatch':(30,180,65,48)}
 
 
+def validate_production_build(build):
+    """Validate embedded identity without requiring the installed app to access Git."""
+    if (not isinstance(build,dict) or build.get('schema')!=1 or build.get('kind')!='renderer-build' or
+            not isinstance(build.get('gitDirty'),bool) or
+            not re.fullmatch(r'[0-9a-f]{40}',build.get('revision','')) or
+            not re.fullmatch(r'[0-9a-f]{64}',build.get('inputHash','')) or
+            not re.fullmatch(r'[0-9a-f]{64}',build.get('qsbHash','')) or
+            not isinstance(build.get('compiler'),str) or not build['compiler'] or
+            not re.fullmatch(r'6\.(?:[89]|[1-9][0-9])\.\d+',str(build.get('qt',''))) or
+            not isinstance(build.get('options'),dict) or
+            set(build['options'])!={'WITH_RHI_RENDERER','WITH_LEGACY_OPENGL_RENDERER','WITH_QT_UI',
+                'WITH_LUACMDINTERFACE','WITH_PYTHONSCRIPT','WITH_CAIRO','WITH_UNITTESTS',
+                'WITH_RENDERER_TESTS','WITH_RENDERING_UNITTESTS'} or
+            any(type(v) is not bool for v in build['options'].values()) or
+            build['options']['WITH_RHI_RENDERER'] is not True):
+        raise ValueError('Invalid renderer build identity')
+    return build
+
+
+def validate_production_device(device, platform):
+    api='metal' if platform.startswith('MAC-') else 'vulkan'
+    expected='virtual' if api=='metal' else 'software'
+    if (not isinstance(device,dict) or device.get('api')!=api or device.get('device')!=expected or
+            not isinstance(device.get('name'),str) or not device['name'] or
+            not re.fullmatch(r'[0-9a-f]{64}',str(device.get('shaderHash','')))):
+        raise ValueError('Invalid renderer device evidence')
+    if api=='metal':
+        allowed={('MAC-X64','AppleParavirtAccelerator',0),('MAC-X64','AppleParavirtAccelerator',4),
+                 ('MAC-ARM64','AppleParavirtGPU',1)}
+        registry=device.get('registryId','')
+        if ((platform,device.get('registryClass'),device.get('nativeType')) not in allowed or
+                not re.fullmatch(r'[1-9][0-9]{0,19}',str(registry)) or int(registry)>2**64-1):
+            raise ValueError('Invalid virtual Metal device identity')
+    return device
+
+
+def source_production_build(build, flags):
+    """Bind an embedded identity to the current source and selected host options."""
+    validate_production_build(build)
+    root=inventory.REPO_ROOT
+    revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+    dirty=bool(subprocess.check_output(['git','status','--porcelain','--untracked-files=normal'],cwd=root))
+    cmake=(root/'lcrenderer/rhi/CMakeLists.txt').read_text()
+    paths=re.search(r'set\(_rhi_inputs\s+([^)]*)\)',cmake).group(1).split()
+    manifest=''.join(sha256((root/p).read_bytes())+'  '+p+'\n' for p in sorted(paths))
+    if (build['revision']!=revision or build['gitDirty']!=dirty or
+            build['inputHash']!=sha256(manifest.encode()) or
+            any(build['options'].get(k)!=v for k,v in flags.items() if k in build['options'])):
+        raise ValueError('Renderer production build differs from source or host options')
+    return build
+
+
 def png_geometry_pixels(raw, regions=None):
     """Decode the bounded 8-bit RGB(A) PNG emitted by the widget smoke."""
     import struct
@@ -1380,6 +1434,8 @@ def validate_widget_smoke(report, png, platform):
     raw=inventory._bounded_bytes(png,16*1024*1024)
     api='metal' if platform.startswith('MAC-') else 'vulkan'
     device=data.get('device',{})
+    validate_production_build(data.get('build'))
+    validate_production_device(device,platform)
     expected='virtual' if platform.startswith('MAC-') else 'software'
     if (data.get('schema')!=1 or data.get('kind')!='widget-smoke' or data.get('renderer')!=api or
             device.get('api')!=api or device.get('device')!=expected or not device.get('name') or
@@ -1392,14 +1448,6 @@ def validate_widget_smoke(report, png, platform):
     bright,regions=png_geometry_pixels(raw,SMOKE_REGIONS)
     if bright<20 or any(count<20 for count in regions.values()) or data.get('regions')!=regions:
         raise ValueError('Widget PNG is missing fixture geometry')
-    if platform.startswith('MAC-'):
-        identity=(device.get('registryClass'),device.get('nativeType'))
-        allowed={('MAC-X64','AppleParavirtAccelerator',0),('MAC-X64','AppleParavirtAccelerator',4),
-                 ('MAC-ARM64','AppleParavirtGPU',1)}
-        registry=device.get('registryId','')
-        if ((platform,*identity) not in allowed or not re.fullmatch(r'[1-9][0-9]{0,19}',registry)
-                or int(registry)>2**64-1):
-            raise ValueError('Invalid virtual Metal widget identity')
     return dict(report_sha256=sha256(report.read_bytes()),image_sha256=sha256(raw),device=device)
 
 
@@ -1550,14 +1598,16 @@ def build_host_source(args):
             command=[xvfb,'-a',*command]
         step(command,'widget-smoke',environment=smoke_env)
         widget_smoke=validate_widget_smoke(report,png,args.platform)
+        widget_smoke['build']=source_production_build(read_json(report)['build'],flags)
     cli_smoke=None
     if getattr(args,'host_cli_smoke',False):
         if not cli or not flags['WITH_RHI_RENDERER']:
             raise ValueError('CLI smoke requires a dual CLI host')
         api='metal' if args.platform.startswith('MAC-') else 'vulkan'
         output=directory/'cli-smoke.tga'
+        report=directory/'cli-smoke.json'
         fixture=(inventory.REPO_ROOT/'scripts/tests/fixtures/cli-resource-text.lua').resolve()
-        command=[str(app('luacmdinterface')),'--renderer='+api,'-i',fixture.as_uri(),
+        command=[str(app('luacmdinterface')),'--renderer='+api,'--renderer-report',str(report),'-i',fixture.as_uri(),
                  '-w','321','-h','239','-o',str(output)]
         smoke_env=dict(env,QT_QPA_PLATFORM='cocoa' if api=='metal' else
                        'windows' if sys.platform=='win32' else 'xcb')
@@ -1567,6 +1617,14 @@ def build_host_source(args):
             command=[xvfb,'-a',*command]
         step(command,'cli-smoke',environment=smoke_env)
         cli_smoke=validate_cli_smoke(output)
+        data=read_json(report)
+        device=validate_production_device(data.get('device'),args.platform)
+        if (data.get('schema')!=1 or data.get('kind')!='cli-smoke' or
+                (data.get('width'),data.get('height'))!=(321,239) or device.get('api')!=api or
+                device.get('device')!=('virtual' if api=='metal' else 'software') or
+                not device.get('name') or not re.fullmatch(r'[0-9a-f]{64}',device.get('shaderHash',''))):
+            raise ValueError('Invalid CLI renderer evidence')
+        cli_smoke['build']=source_production_build(data.get('build'),flags)
     if cli:
         where=step([str(app('luacmdinterface')),'--help'],'cli-help',1)
         help_text=(where/'stdout.log').read_bytes()
@@ -1616,7 +1674,24 @@ def build_host_source(args):
         if b'Allowed options' not in (where/'stdout.log').read_bytes():raise ValueError('Missing installed CLI help')
         raw=inventory._bounded_bytes(where/('modules.txt' if windows else 'stderr.log'),8*1024*1024)
         installation['loads']=installed_cli_loads(raw,relocated,installation['targets'],sys.platform=='darwin',windows)
-        if installed_cli_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k!='loads'}:
+        if flags['WITH_RHI_RENDERER']:
+            api='metal' if args.platform.startswith('MAC-') else 'vulkan'
+            output=directory/'installed-render.tga';report=directory/'installed-render.json'
+            fixture=(inventory.REPO_ROOT/'scripts/tests/fixtures/cli-resource-text.lua').resolve()
+            command=[str(relocated/installation['targets']['luacmdinterface']),'--renderer='+api,
+                '--renderer-report',str(report),'-i',fixture.as_uri(),'-w','321','-h','239','-o',str(output)]
+            clean={k:v for k,v in clean.items() if k not in ('LD_DEBUG','DYLD_PRINT_LIBRARIES','LC_RENDERER_DLL_REPORT')}
+            clean['QT_QPA_PLATFORM']='cocoa' if api=='metal' else 'windows' if windows else 'xcb'
+            if sys.platform.startswith('linux'):
+                xvfb=shutil.which('xvfb-run')
+                if not xvfb:raise ValueError('Installed CLI smoke requires xvfb-run')
+                command=[xvfb,'-a',*command]
+            step(command,'installed-cli-render',environment=clean)
+            data=read_json(report)
+            if data.get('schema')!=1 or data.get('kind')!='cli-smoke':raise ValueError('Invalid installed CLI report')
+            validate_production_device(data.get('device'),args.platform)
+            installation['render']=dict(output=validate_cli_smoke(output),build=source_production_build(data.get('build'),flags))
+        if installed_cli_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render')}:
             raise ValueError('CLI install changed during execution')
     before=dict(helpers=helpers,inputs=inputs,graph=observed,objects=objects,artifacts=artifacts)
     after=dict(helpers=helper_digests(),inputs=production_inputs(hosts=True),

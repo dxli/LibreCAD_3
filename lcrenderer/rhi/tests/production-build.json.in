@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "kind": "renderer-build",
+  "revision": "@RHI_REVISION@",
+  "gitDirty": @RHI_GIT_DIRTY@,
+  "inputHash": "@RHI_INPUT_SHA256@",
+  "compiler": @RHI_COMPILER_JSON@,
+  "qt": "@Qt6_VERSION@",
+  "qsbHash": "@RHI_QSB_SHA256@",
+  "options": {@RHI_OPTIONS_JSON@}
+}

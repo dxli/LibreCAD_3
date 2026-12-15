@@ -3,6 +3,9 @@
 #include "lcadmodelviewer.h"
 #include "lcadpaperviewer.h"
 #include "rendererselection.h"
+#ifdef LC_WITH_RHI_RENDERER
+#include "buildidentity.h"
+#endif
 #include <cad/storage/documentimpl.h>
 #include <cad/storage/storagemanagerimpl.h>
 #include <cad/primitive/line.h>
@@ -26,6 +29,10 @@
 
 namespace lc { namespace ui {
 int runRendererWidgetSmoke(const QStringList& args) {
+#ifndef LC_WITH_RHI_RENDERER
+    Q_UNUSED(args);
+    throw std::runtime_error("RHI renderer is not compiled");
+#else
     if (rendererChoice() == RendererChoice::Legacy)
         throw std::invalid_argument("widget smoke requires an explicit RHI renderer");
     auto option = [&](const QString& prefix) {
@@ -125,11 +132,13 @@ int runRendererWidgetSmoke(const QStringList& args) {
     if (!image.save(output,"PNG")) throw std::runtime_error("widget image write failed");
     QJsonObject data{{"schema",1},{"kind","widget-smoke"},{"renderer",rendererName(rendererChoice())},
         {"width",image.width()},{"height",image.height()},{"nonBackgroundPixels",qint64(different)},
-        {"geometryPixels",qint64(bright)},{"regions",regions},{"device",viewer.rendererDiagnostics()}};
+        {"geometryPixels",qint64(bright)},{"regions",regions},{"device",viewer.rendererDiagnostics()},
+        {"build",rhi::buildIdentity()}};
     QFile file(report);
     const auto json=QJsonDocument(data).toJson();
     if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.flush())
         throw std::runtime_error("widget report write failed");
     return 0;
+#endif
 }
 }}

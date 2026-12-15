@@ -35,7 +35,7 @@ endif()
 
 # Static by design: the resource initializer is referenced explicitly so shader
 # objects survive archive extraction and linker dead stripping.
-add_library(lcrenderer_rhi STATIC renderer.cpp device.cpp executor.cpp pipelinecache.cpp shader.cpp fontface.cpp imageasset.cpp textpainter.cpp widgetrenderer.cpp)
+add_library(lcrenderer_rhi STATIC renderer.cpp device.cpp executor.cpp pipelinecache.cpp shader.cpp fontface.cpp imageasset.cpp textpainter.cpp widgetrenderer.cpp buildidentity.cpp)
 set_target_properties(lcrenderer_rhi PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_features(lcrenderer_rhi PRIVATE cxx_std_17)
 target_include_directories(lcrenderer_rhi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -71,7 +71,9 @@ if(WITH_RENDERER_TESTS)
         "LC_RENDERER_FONT_PATH=\"${CMAKE_SOURCE_DIR}/lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf\"")
     target_compile_features(lcrenderertest PRIVATE cxx_std_17)
     target_link_libraries(lcrenderertest PRIVATE lcrenderer_rhi Qt6::Gui Qt6::GuiPrivate GTest::gtest)
-    # Bind the test executable to its selected RHI/frame inputs, including dirty
+endif()
+function(lc_configure_renderer_identity)
+    # Bind the renderer to its selected inputs, including dirty
     # and untracked files. This is not a whole-project or SDK source manifest.
     set(_rhi_inputs CMakeLists.txt lcviewernoqt/CMakeLists.txt
         lcviewernoqt/cmake/RendererOptions.cmake lcviewernoqt/painters/renderframe.cpp
@@ -101,6 +103,11 @@ if(WITH_RENDERER_TESTS)
         lcrenderer/rhi/fontface.cpp lcrenderer/rhi/fontface_p.h
         lcrenderer/rhi/textpainter.cpp lcrenderer/rhi/textpainter_p.h
         lcrenderer/rhi/widgetrenderer.cpp lcrenderer/rhi/widgetrenderer.h lcrenderer/rhi/documentpainter.h
+        lcrenderer/rhi/buildidentity.cpp lcrenderer/rhi/buildidentity.h lcrenderer/rhi/tests/production-build.json.in
+        lcUI/lcadviewer.cpp lcUI/lcadviewer.h lcUI/interactiveviewer.cpp lcUI/interactiveviewer.h
+        lcUI/lcadmodelviewer.cpp lcUI/lcadmodelviewer.h lcUI/lcadpaperviewer.cpp lcUI/lcadpaperviewer.h
+        lcUI/rendererselection.cpp lcUI/rendererselection.h lcUI/renderersmoke.cpp lcUI/main.cpp
+        luacmdinterface/main.cpp lcviewernoqt/documentcanvas.cpp
         lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf
         lcrenderer/rhi/imageasset.cpp lcrenderer/rhi/imageasset_p.h
         lcviewernoqt/painters/pathhatchtile.h lcviewernoqt/painters/hatchtiler.cpp lcrenderer/rhi/CMakeLists.txt
@@ -192,11 +199,17 @@ if(WITH_RENDERER_TESTS)
         string(APPEND RHI_OPTIONS_JSON "\"${_option}\":${_value},")
     endforeach()
     string(REGEX REPLACE ",$" "" RHI_OPTIONS_JSON "${RHI_OPTIONS_JSON}")
-    configure_file(tests/build.json.in test-build.json @ONLY)
-    qt_add_resources(lcrenderertest rhi_test_build PREFIX "/librecad/rhi"
-        BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES "${CMAKE_CURRENT_BINARY_DIR}/test-build.json")
-    add_library(lcrenderer_headercheck OBJECT tests/headercheck.cpp)
-    target_include_directories(lcrenderer_headercheck PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/lcviewernoqt")
-    set_target_properties(lcrenderer_headercheck PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED ON)
-endif()
+    configure_file(tests/production-build.json.in production-build.json @ONLY)
+    qt_add_resources(lcrenderer_rhi lc_rhi_build PREFIX "/librecad/rhi"
+        BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES "${CMAKE_CURRENT_BINARY_DIR}/production-build.json")
+    if(WITH_RENDERER_TESTS)
+        configure_file(tests/build.json.in test-build.json @ONLY)
+        qt_add_resources(lcrenderertest rhi_test_build PREFIX "/librecad/rhi"
+            BASE "${CMAKE_CURRENT_BINARY_DIR}" FILES "${CMAKE_CURRENT_BINARY_DIR}/test-build.json")
+        add_library(lcrenderer_headercheck OBJECT tests/headercheck.cpp)
+        target_include_directories(lcrenderer_headercheck PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/lcviewernoqt")
+        set_target_properties(lcrenderer_headercheck PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED ON)
+    endif()
+endfunction()
+lc_configure_renderer_identity()

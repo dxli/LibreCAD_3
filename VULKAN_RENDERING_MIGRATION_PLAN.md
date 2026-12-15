@@ -27,6 +27,10 @@ These checks do not close R3/R4, package, hardware, release or D1–D6 gates.
 Model and paper views share interaction bindings. Switching or destroying a view
 disconnects retained canvas, snap, preview and undo callbacks; the widget smoke
 checks retained objects after teardown without initializing their surfaces.
+Widget and CLI smoke reports now include an embedded build identity and actual
+device attestation. Source CI binds the identity to the checkout and selected
+options; installed executables can report it without Git. Installed artifact
+qualification and trusted package binding remain open.
 Remaining work includes broader drawable and interaction coverage, asset and
 font fidelity, loss/reparent tests, installed provenance and package qualification.
 

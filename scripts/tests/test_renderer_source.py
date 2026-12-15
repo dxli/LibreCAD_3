@@ -55,9 +55,18 @@ class ProductionSmokeEvidenceTests(unittest.TestCase):
             device=dict(api='metal',device='virtual',name='virtual GPU',shaderHash='a'*64,
                         registryClass='AppleParavirtGPU',nativeType=1,registryId='123')
             data=dict(schema=1,kind='widget-smoke',renderer='metal',width=320,height=240,
-                      geometryPixels=240,regions=dict(text=80,image=80,hatch=80),device=device)
+                      geometryPixels=240,regions=dict(text=80,image=80,hatch=80),device=device,
+                      build=dict(schema=1,kind='renderer-build',revision='b'*40,gitDirty=False,
+                                 inputHash='c'*64,qsbHash='d'*64,compiler='clang',qt='6.8.3',
+                                 options={k:k=='WITH_RHI_RENDERER' for k in ('WITH_RHI_RENDERER',
+                                 'WITH_LEGACY_OPENGL_RENDERER','WITH_QT_UI','WITH_LUACMDINTERFACE',
+                                 'WITH_PYTHONSCRIPT','WITH_CAIRO','WITH_UNITTESTS','WITH_RENDERER_TESTS',
+                                 'WITH_RENDERING_UNITTESTS')}))
             png.write_bytes(self.png());report.write_text(json.dumps(data))
             runner.validate_widget_smoke(report,png,'MAC-ARM64')
+            for key,value in [('revision','unknown'),('gitDirty',None),('inputHash',''),('qsbHash','bad')]:
+                with self.subTest(key=key),self.assertRaises(ValueError):
+                    runner.validate_production_build({**data['build'],key:value})
             for key,value in [('registryClass','Other'),('nativeType',0),('registryId','0'),
                               ('registryId',str(2**64)),('device','hardware'),('shaderHash','bad')]:
                 with self.subTest(key=key,value=value):

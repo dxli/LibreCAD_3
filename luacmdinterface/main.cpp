@@ -24,6 +24,10 @@
 #include <QGuiApplication>
 #include <documentpainter.h>
 #include <renderer.h>
+#include <buildidentity.h>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #endif
 
 #include "dispatch.h"
@@ -158,11 +162,13 @@ static int runCli(int argc, char** argv) {
     std::string fOut = DEFAULT_OUT_FILENAME;
     std::string fType;
     std::string renderer;
+    std::string reportPath;
 
     // Read CMD options
     po::options_description desc("Allowed options");
     desc.add_options()
     ("renderer", po::value<std::string>(&renderer)->default_value("auto"), "Renderer: auto, legacy-opengl, vulkan or metal")
+    ("renderer-report", po::value<std::string>(&reportPath), "Write RHI rendering evidence to this file")
     ("help", "produce help message")
     ("width,w", po::value<int>(&width), "(optional) Set output image width, example -w 350")
     ("height,h", po::value<int>(&height), "(optional) Set output image height, example -h 200")
@@ -218,6 +224,10 @@ static int runCli(int argc, char** argv) {
     using namespace lc::viewer::render;
     const auto choice=selectRenderer(renderer,compiledRendererOptions());
     const bool useRhi=choice != RendererChoice::Legacy;
+    if (!reportPath.empty() && !useRhi) {
+        std::cerr << "Renderer reports require an explicit RHI renderer" << std::endl;
+        return 1;
+    }
 #ifdef LC_WITH_LEGACY_RENDERER
     GLFWwindow* window=nullptr;
     bool glfwStarted=false;
@@ -438,6 +448,19 @@ static int runCli(int argc, char** argv) {
         if (!out || !lc::cli::writeTga(out,width,height,pixels)) result=1;
         if (out.is_open()) { out.close(); if (!out) result=1; }
         if (result) std::cerr << "Could not write TGA output: " << fOut << std::endl;
+#ifdef LC_WITH_RHI_RENDERER
+        if (!result && !reportPath.empty()) {
+            const auto device=rhi->deviceInfo();
+            const auto json=QJsonDocument(QJsonObject{{"schema",1},{"kind","cli-smoke"},
+                {"width",width},{"height",height},{"device",lc::rhi::deviceIdentity(device)},
+                {"build",lc::rhi::buildIdentity()}}).toJson();
+            QFile report(QString::fromStdString(reportPath));
+            if (!report.open(QIODevice::WriteOnly) || report.write(json)!=json.size() || !report.flush()) {
+                std::cerr << "Could not write renderer report: " << reportPath << std::endl;
+                result=1;
+            }
+        }
+#endif
     } catch (const std::exception& error) {
         std::cerr << "Could not produce TGA output: " << error.what() << std::endl;
         result=1;
@@ -456,9 +479,14 @@ static int runCli(int argc, char** argv) {
     return result;
 }
 
-// An exception escaping main need not unwind its stack before terminate.
-// Rethrow only after runCli's context/painter guards have completed.
+// Unwind the renderer and context before reporting startup or rendering errors.
 int main(int argc, char** argv) {
     try { return runCli(argc, argv); }
-    catch (...) { throw; }
+    catch (const std::exception& error) {
+        std::cerr << "LibreCAD CLI failed: " << error.what() << std::endl;
+    }
+    catch (...) {
+        std::cerr << "LibreCAD CLI failed with an unknown exception" << std::endl;
+    }
+    return 1;
 }

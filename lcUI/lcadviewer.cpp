@@ -16,6 +16,7 @@
 #include <QRhiWidget>
 #include <rhi/qrhi.h>
 #include "widgetrenderer.h"
+#include "buildidentity.h"
 #include "documentpainter.h"
 #endif
 #include <cad/logger/logger.h>
@@ -166,11 +167,7 @@ QJsonObject LCADViewer::rendererDiagnostics() const {
 #ifdef LC_WITH_RHI_RENDERER
     if (rendererChoice() != RendererChoice::Legacy) {
         const auto info=static_cast<RhiSurface*>(_surface)->deviceInfo();
-        return {{"api",rendererName(info.api == rhi::Api::Metal ? RendererChoice::Metal : RendererChoice::Vulkan)},
-                {"device",QString::fromStdString(info.deviceClass)},{"name",QString::fromStdString(info.name)},
-                {"qt",QString::fromStdString(info.qtVersion)},{"shaderHash",QString::fromStdString(info.shaderHash)},
-                {"nativeType",info.native.backendType},{"registryId",QString::fromStdString(info.native.registryId)},
-                {"registryClass",QString::fromStdString(info.native.registryClass)}};
+        return rhi::deviceIdentity(info);
     }
 #endif
     return {};
