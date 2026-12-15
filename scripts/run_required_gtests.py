@@ -7,6 +7,13 @@ import argparse
 import re
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
+
+try:
+    from .gtest_selection import selected_ids, selected_results, without_application_banner
+except ImportError:  # Direct script execution.
+    from gtest_selection import selected_ids, selected_results, without_application_banner
 from typing import Iterable, Sequence
 
 
@@ -76,6 +83,7 @@ def run_required_filter(
     command_prefix: Iterable[str] = (),
     timeout_seconds: int = 1800,
     required_suites: Iterable[str] = (),
+    required_ids: Iterable[str] | None = None,
 ) -> int:
     if not test_filter:
         print("ERROR: required GoogleTest filter is empty", file=sys.stderr)
@@ -113,6 +121,14 @@ def run_required_filter(
         )
         return listing.returncode if listing.returncode > 0 else 1
 
+    if required_ids is not None:
+        expected = list(required_ids)
+        try:
+            selected_ids(without_application_banner(listing.stdout.encode()), expected)
+        except ValueError as error:
+            print("ERROR: {}".format(error), file=sys.stderr)
+            return 1
+
     discovered = _discovered_count(listing.stdout)
     if discovered == 0:
         print(
@@ -138,24 +154,27 @@ def run_required_filter(
             discovered, test_filter
         )
     )
-    run_command = prefix + [
-        binary,
-        "--gtest_filter=" + test_filter,
-    ]
-    try:
-        result = _invoke(run_command, timeout_seconds)
-    except subprocess.TimeoutExpired as error:
-        _write_partial_output(error)
-        print(
-            "ERROR: required GoogleTest filter timed out after {} seconds: {}".format(
-                timeout_seconds, test_filter
-            ),
-            file=sys.stderr,
-        )
-        return 1
-    except OSError as error:
-        print("ERROR: unable to run required tests: {}".format(error), file=sys.stderr)
-        return 2
+    with tempfile.TemporaryDirectory(prefix="required-gtests-") as temporary:
+        xml = Path(temporary) / "tests.xml"
+        run_command = prefix + [binary, "--gtest_filter=" + test_filter]
+        if required_ids is not None:
+            run_command.append("--gtest_output=xml:" + str(xml))
+        try:
+            result = _invoke(run_command, timeout_seconds)
+        except subprocess.TimeoutExpired as error:
+            _write_partial_output(error)
+            print("ERROR: required GoogleTest filter timed out after {} seconds: {}".format(
+                timeout_seconds, test_filter), file=sys.stderr)
+            return 1
+        except OSError as error:
+            print("ERROR: unable to run required tests: {}".format(error), file=sys.stderr)
+            return 2
+        if required_ids is not None and result.returncode == 0:
+            try:
+                selected_results(without_application_banner(listing.stdout.encode()), xml.read_bytes(), expected)
+            except (OSError, ValueError) as error:
+                print("ERROR: {}".format(error), file=sys.stderr)
+                return 1
 
     sys.stdout.write(result.stdout)
     if result.returncode != 0:
@@ -224,6 +243,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=[],
         help="suite name (including trailing dot) that must appear in discovery; repeat as needed",
     )
+    parser.add_argument("--require-id", action="append", default=None,
+                        help="Require this exact GoogleTest ID in discovery and execution")
     parser.add_argument(
         "--command-prefix",
         action="append",
@@ -243,6 +264,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.command_prefix,
         args.timeout_seconds,
         args.require_suite,
+        args.require_id,
     )
 
 

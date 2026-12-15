@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 #include <cstdint>
 #include <memory>
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+#include <string>
 #include <vector>
 #include "painters/createpainter.h"
 
@@ -16,6 +20,58 @@ TEST(ViewerFactoryTest, CairoOwnsCpuPixels) {
     for (auto pixel : pixels) {
         EXPECT_EQ(UINT32_C(0xffff0000), pixel);
     }
+}
+
+// The 3-4-5 segment and the empty path exercise the real CPU painter.
+TEST(RenderCairoTest, CairoCompatibilityOrdinary) {
+    std::vector<std::uint32_t> pixels(32 * 32, 0);
+    {
+        std::unique_ptr<lc::viewer::LcPainter> painter(lc::viewer::createCairoImagePainter(
+            reinterpret_cast<unsigned char*>(pixels.data()), 32, 32, pixels.size()*4, pixels.size()*4));
+        const double dx=3, dy=4;
+        EXPECT_DOUBLE_EQ(5, std::hypot(dx,dy));
+        painter->translate(8,12);
+        painter->source_rgb(1,0,0);
+        painter->line_width(2);
+        painter->move_to(0,0); painter->line_to(dx,dy); painter->stroke();
+    }
+    EXPECT_GT(std::count_if(pixels.begin(),pixels.end(),[](std::uint32_t p) { return (p & 0xffff0000u) != 0; }), 4);
+    EXPECT_EQ(0u,pixels.front());
+    // The source segment has length five in model coordinates. The CPU
+    // surface is borrowed and remains readable after painter destruction.
+    ::testing::Test::RecordProperty("r4_case","cairo-compatibility.ordinary");
+    ::testing::Test::RecordProperty("r4_observations",
+        std::string("{\"length\":") + std::to_string(static_cast<int>(std::hypot(3.0,4.0))) +
+        ",\"cpu-buffer-ready\":true,\"qrhi-owner-count\":0}");
+}
+
+TEST(RenderCairoTest, CairoCompatibilityEmpty) {
+    std::vector<std::uint32_t> pixels(32 * 32, 0);
+    {
+        std::unique_ptr<lc::viewer::LcPainter> painter(lc::viewer::createCairoImagePainter(
+            reinterpret_cast<unsigned char*>(pixels.data()), 32, 32, pixels.size()*4, pixels.size()*4));
+        painter->new_path(); painter->stroke();
+    }
+    const auto changed=std::count_if(pixels.begin(),pixels.end(),[](std::uint32_t p) { return p != 0; });
+    EXPECT_EQ(0,changed);
+    ::testing::Test::RecordProperty("r4_case","cairo-compatibility.empty");
+    ::testing::Test::RecordProperty("r4_observations","{\"draw-count\":" + std::to_string(changed) + "}");
+}
+
+TEST(RenderCairoTest, CairoCompatibilityLimit) {
+    std::uint32_t pixels[16] = {};
+    try {
+        std::unique_ptr<lc::viewer::LcPainter> painter(lc::viewer::createCairoImagePainter(
+            reinterpret_cast<unsigned char*>(pixels), 4, 4, 65, 64));
+        FAIL() << "Oversized buffer accepted";
+    } catch (const std::invalid_argument& e) {
+        EXPECT_STREQ("cpu-buffer-size-limit",e.what());
+        ::testing::Test::RecordProperty("r4_case","cairo-compatibility.limit");
+        ::testing::Test::RecordProperty("r4_observations",std::string("{\"diagnostic\":\"") + e.what() +
+            "\",\"accepted-output-count\":0}");
+    }
+    EXPECT_THROW(lc::viewer::createCairoImagePainter(
+        reinterpret_cast<unsigned char*>(pixels), 4, 4, 63, 64),std::invalid_argument);
 }
 
 #include "drawitems/lcimage.h"

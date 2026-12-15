@@ -1136,7 +1136,7 @@ class HostSourceTests(unittest.TestCase):
             (where/'stdout.log').write_text(listing)
             suites=[dict(name='S',tests=2,testsuite=[dict(name=n,file=str(inventory.REPO_ROOT/'unittest/lckernel/math/code.h'),line=1) for n in ('A','B')])]
             suites.append(dict(name='CliTgaTest',tests=len(names),testsuite=[dict(name=n,file=str(inventory.REPO_ROOT/runner.TGA_TEST_SOURCE),line=1) for n in names]))
-            cairo_names=sorted(test.split('.')[1] for test in runner.CAIRO_TEST_IDS) if self.host_flags['WITH_CAIRO'] else []
+            cairo_names=sorted(test.split('.')[1] for test in runner.CAIRO_TEST_IDS if test.startswith('ViewerFactoryTest.')) if self.host_flags['WITH_CAIRO'] else []
             if getattr(self,'omit_cairo',False) and cairo_names:cairo_names.pop(0)
             if cairo_names:
                 listing+='ViewerFactoryTest.\n'+''.join('  '+name+'\n' for name in cairo_names)
@@ -1150,6 +1150,13 @@ class HostSourceTests(unittest.TestCase):
                 (where/'stdout.log').write_text(listing)
                 origin='unittest/lckernel/math/code.h' if getattr(self,'wrong_glew_origin',False) else runner.GLEW_TEST_SOURCE
                 suites.append(dict(name='CheckedGlewTest',tests=len(glew_names),testsuite=[dict(name=n,file=str(inventory.REPO_ROOT/origin),line=1) for n in glew_names]))
+            if self.host_flags['WITH_CAIRO']:
+                cairo_contracts=sorted(test.split('.')[1] for test in runner.CAIRO_TEST_IDS if test.startswith('RenderCairoTest.'))
+                listing+='RenderCairoTest.\n'+''.join('  '+name+'\n' for name in cairo_contracts)
+                (where/'stdout.log').write_text(listing)
+                suites.append(dict(name='RenderCairoTest',tests=len(cairo_contracts),testsuite=[
+                    dict(name=n,file=str(inventory.REPO_ROOT/runner.CAIRO_TEST_SOURCE),line=1) for n in cairo_contracts]))
+                cairo_names+=cairo_contracts
             lifetime_names=sorted(test.split('.')[1] for test in runner.LIFETIME_TEST_IDS)
             if getattr(self,'omit_lifetime',False):lifetime_names.pop()
             if lifetime_names:
@@ -1157,10 +1164,54 @@ class HostSourceTests(unittest.TestCase):
                 (where/'stdout.log').write_text(listing)
                 origin='unittest/lckernel/math/code.h' if getattr(self,'wrong_lifetime_origin',False) else runner.LIFETIME_TEST_SOURCE
                 suites.append(dict(name='CliLifetimeTest',tests=len(lifetime_names),testsuite=[dict(name=n,file=str(inventory.REPO_ROOT/origin),line=1) for n in lifetime_names]))
+            if self.host_flags['WITH_RHI_RENDERER']:
+                for suite,origin,names in (
+                    ('RenderReadbackTest','unittest/lcviewernoqt/testrenderframe.cpp',
+                     ['ReadbackOrdinary','ReadbackEmpty','ReadbackLimit','ReadbackOverflow','ReadbackStale']),
+                    ('RenderReadbackTest','unittest/luacmdinterface/tga_test.cpp',['ReadbackWriteError'])):
+                    # Combine the two files in one GTest suite below.
+                    if names==['ReadbackWriteError']:
+                        suites[-1]['testsuite'].append(dict(name=names[0],file=str(inventory.REPO_ROOT/origin),line=1))
+                        suites[-1]['tests']+=1
+                    else:
+                        listing+=suite+'.\n'+''.join('  '+n+'\n' for n in names+['ReadbackWriteError'])
+                        suites.append(dict(name=suite,tests=len(names),testsuite=[
+                            dict(name=n,file=str(inventory.REPO_ROOT/origin),line=1) for n in names]))
+                (where/'stdout.log').write_text(listing)
             if ui:suites.append(dict(name='UI',tests=1,testsuite=[dict(name='Unexecuted',file=str(inventory.REPO_ROOT/'unittest/ui/testtoolbar.cpp'),line=1)]))
-            (where/'compiled-tests.json').write_text(json.dumps(dict(tests=2+len(names)+len(cairo_names)+len(glew_names)+len(lifetime_names)+(1 if ui else 0),testsuites=suites)))
+            (where/'compiled-tests.json').write_text(json.dumps(dict(tests=sum(s['tests'] for s in suites),testsuites=suites)))
+        if where.name in ('selected-discovery','readback-discovery','cairo-discovery'):
+            wanted=set(next(x for x in command if x.startswith('--gtest_filter=')).split('=',1)[1].split(':'))
+            listing=(where.parent/'discovery/stdout.log').read_text().splitlines()
+            selected=[];suite=''
+            for line in listing:
+                if line.endswith('.') and not line.startswith(' '):suite=line[:-1]
+                elif line.startswith('  ') and suite+'.'+line.strip() in wanted:
+                    if not selected or selected[-1]!=suite+'.':selected.append(suite+'.')
+                    selected.append(line)
+            (where/'stdout.log').write_text('\n'.join(selected)+'\n')
+        if where.name in ('readback-contracts','cairo-contracts'):
+            import validate_renderer_inventory as inv
+            config=('cairo/LINUX-X64/cairo/cpu/none/none' if where.name=='cairo-contracts' else
+                    'source-linux/LINUX-ARM64/rhi-only/offscreen/xcb/hardware')
+            cases=inv.select_case_requirements(inv.validate_case_manifest(),'R4',config)['requirements']
+            cases=[r for r in cases if r['dataset']==('cairo-compatibility' if where.name=='cairo-contracts' else 'readback')]
+            corpus=inv.read_json(inv.REPO_ROOT/'unittest/rendering/fixtures/renderer_contracts.json')['datasets']
+            root=ET.Element('testsuites',tests=str(len(cases)),failures='0',disabled='0',errors='0')
+            for suite in sorted({r['test'].split('.')[0] for r in cases}):
+                rows=[r for r in cases if r['test'].startswith(suite+'.')]
+                group=ET.SubElement(root,'testsuite',name=suite,tests=str(len(rows)),failures='0',disabled='0',skipped='0',errors='0')
+                for row in rows:
+                    case=ET.SubElement(group,'testcase',name=row['test'].split('.')[1],classname=suite,status='run',result='completed')
+                    props=ET.SubElement(case,'properties')
+                    values={a['observed']:a['expected']['value'] for a in corpus[row['dataset']][row['variant']]['assertions']}
+                    ET.SubElement(props,'property',name='r4_case',value=row['id'])
+                    ET.SubElement(props,'property',name='r4_observations',value=json.dumps(values))
+            ET.ElementTree(root).write(where/'tests.xml')
         if where.name=='non-widget-tests':
             ids=['S.A','S.B']+sorted(runner.TGA_TEST_IDS|runner.GLEW_TEST_IDS|runner.LIFETIME_TEST_IDS)+(sorted(runner.CAIRO_TEST_IDS) if self.host_flags['WITH_CAIRO'] else [])
+            if self.host_flags['WITH_RHI_RENDERER']:
+                ids+=sorted(runner.READBACK_TEST_IDS)
             root=ET.Element('testsuites',tests=str(len(ids)),failures='0',disabled='0',errors='0')
             for group in sorted({i.split('.')[0] for i in ids}):
                 names=[i.split('.')[1] for i in ids if i.startswith(group+'.')]
@@ -1207,8 +1258,8 @@ class HostSourceTests(unittest.TestCase):
 
     def test_cairo_required_ids_match_the_owned_source(self):
         source=(inventory.REPO_ROOT/runner.CAIRO_TEST_SOURCE).read_text()
-        names=set(re.findall(r'TEST\(ViewerFactoryTest,\s*(\w+)\s*\)',source))
-        self.assertEqual(runner.CAIRO_TEST_IDS,{'ViewerFactoryTest.'+name for name in names})
+        names=set(re.findall(r'TEST\((ViewerFactoryTest|RenderCairoTest),\s*(\w+)\s*\)',source))
+        self.assertEqual(runner.CAIRO_TEST_IDS,{suite+'.'+name for suite,name in names})
 
     def test_cairo_source_must_be_owned_and_compiled_once_as_cxx(self):
         source=dict(path=runner.CAIRO_TEST_SOURCE,compileGroupIndex=0)
@@ -1262,7 +1313,7 @@ class HostSourceTests(unittest.TestCase):
                         directory=self.execute()
                     record=json.loads((directory/'host-build.json').read_text())
                     self.assertFalse(record['phase_or_platform_accepted']);self.assertFalse(record['runtime_graphics_executed'])
-                    self.assertEqual(sorted({'S.A','S.B'}|runner.TGA_TEST_IDS|runner.GLEW_TEST_IDS|runner.LIFETIME_TEST_IDS|runner.CAIRO_TEST_IDS) if tests=='ON' else [],record['executed_non_widget_ids'])
+                    self.assertEqual(sorted({'S.A','S.B'}|runner.TGA_TEST_IDS|runner.GLEW_TEST_IDS|runner.LIFETIME_TEST_IDS|runner.CAIRO_TEST_IDS|(runner.READBACK_TEST_IDS if profile.startswith('dual') else set())) if tests=='ON' else [],record['executed_non_widget_ids'])
                     self.assertEqual(['UI.Unexecuted'] if tests=='ON' else [],record['unexecuted_widget_ids'])
                     for name in ('lcui_objects','lcui_bindings_objects','lcui_widgets_objects'):self.assertIn(name,record['artifacts_sha256'])
                     self.assertEqual(1200,record['profile_budget_seconds'])
@@ -2211,7 +2262,7 @@ class SourceCheckGraphTests(unittest.TestCase):
 
     def test_tga_tests_require_all_ids_and_their_owned_source(self):
         source=(inventory.REPO_ROOT/runner.TGA_TEST_SOURCE).read_text()
-        actual={suite+'.'+name for suite,name in re.findall(r'^TEST\((\w+),\s*(\w+)\)',source,re.M)}
+        actual={suite+'.'+name for suite,name in re.findall(r'^TEST\((\w+),\s*(\w+)\)',source,re.M) if suite=='CliTgaTest'}
         self.assertEqual(runner.TGA_TEST_IDS,actual)
         origins={test:dict(path=runner.TGA_TEST_SOURCE) for test in actual}
         runner.require_tga_tests(actual,origins)

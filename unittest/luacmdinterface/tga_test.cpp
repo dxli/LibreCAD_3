@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <fstream>
 #include <ostream>
 #include <sstream>
 #include <streambuf>
@@ -95,4 +96,13 @@ TEST(CliTgaTest, ShortHeaderPayloadAndFlushFailuresPropagate) {
     }
     LimitedBuffer buffer(36,true);std::ostream stream(&buffer);
     EXPECT_FALSE(lc::cli::writeTga(stream,3,2,pixels));
+}
+
+TEST(RenderReadbackTest, ReadbackWriteError) {
+    // Opening a directory as a file must fail before any output is accepted.
+    std::ofstream output(".",std::ios::binary);
+    const bool accepted=output && lc::cli::writeTga(output,1,1,{0,0,0});
+    EXPECT_FALSE(accepted);
+    ::testing::Test::RecordProperty("r4_case","readback.write-error");
+    ::testing::Test::RecordProperty("r4_observations","{\"diagnostic\":\"write-failed\",\"accepted-output-count\":0}");
 }

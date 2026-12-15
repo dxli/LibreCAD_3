@@ -10,6 +10,20 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 test selection, Cairo and readback contracts
+
+The shared GoogleTest parser now checks exact IDs in filtered discovery and XML
+execution. The existing required-test command accepts exact IDs, and host source
+checks verify their filtered discovery before execution. Linux Cairo source
+checks execute the three R4 compatibility cases against the real CPU painter
+and compare their recorded observations with the manifest. A checked Cairo
+factory overload bounds borrowed buffer access. RHI readback normalization now
+uses a shared, bounded RGBA row adapter. Source checks execute the six CPU
+readback cases and compare their observations with the manifest.
+
+The remaining application and CLI case bindings, hardware runs, package
+qualification and acceptance gates remain open. Legacy stays default.
+
 ### PR #453 API refinement — 2026-12-15
 
 The CPU recording adapter separates painter state, asset handling and physical

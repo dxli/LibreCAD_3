@@ -1,6 +1,7 @@
 """Behavior tests for the cross-platform required GoogleTest runner."""
 
 import io
+from pathlib import Path
 import subprocess
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -76,6 +77,32 @@ class RunRequiredGoogleTests(unittest.TestCase):
             ),
             invoke.call_args_list[1],
         )
+
+    def test_exact_ids_require_matching_discovery_and_xml(self):
+        listing = "Sample/0. # type\n  First/1 # value\n"
+        expected = ["Sample/0.First/1"]
+
+        def invoke(command, timeout):
+            if "--gtest_list_tests" in command:
+                return SimpleNamespace(returncode=0, stdout=listing)
+            path = Path(command[-1].split("xml:", 1)[1])
+            path.write_text('<testsuites tests="1" failures="0" disabled="0" errors="0">'
+                '<testsuite name="Sample/0" tests="1" failures="0" disabled="0" skipped="0" errors="0">'
+                '<testcase classname="Sample/0" name="First/1" status="run" result="completed"/>'
+                '</testsuite></testsuites>')
+            return SimpleNamespace(returncode=0, stdout="[==========] 1 test from 1 test suite ran.\n")
+
+        with patch("scripts.run_required_gtests._invoke", side_effect=invoke), redirect_stdout(io.StringIO()):
+            self.assertEqual(0, run_required_filter("test", "*", required_ids=expected))
+        with patch("scripts.run_required_gtests._invoke", side_effect=invoke) as mocked, redirect_stderr(io.StringIO()):
+            self.assertEqual(1, run_required_filter("test", "*", required_ids=["Sample/0.Other"]))
+            self.assertEqual(1, mocked.call_count)
+
+    def test_exact_ids_reject_missing_xml_and_wrong_execution(self):
+        listing = SimpleNamespace(returncode=0, stdout="Sample.\n  First\n")
+        result = SimpleNamespace(returncode=0, stdout="[==========] 1 test from 1 test suite ran.\n")
+        with patch("scripts.run_required_gtests._invoke", side_effect=[listing, result]), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(1, run_required_filter("test", "Sample.*", required_ids=["Sample.First"]))
 
     def test_zero_discovered_tests_fail_without_running_binary(self):
         status, output, errors, invoke = self._run(

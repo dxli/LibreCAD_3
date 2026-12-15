@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from gtest_selection import gtest_discovery, gtest_results, selected_ids, selected_results, without_application_banner
 import zlib
 from pathlib import Path
 import validate_renderer_inventory as inventory
@@ -121,6 +122,7 @@ def validate_vulkan_validation(profile, directory):
 
 def helper_digests():
     return {"runner_sha256": sha256(Path(__file__).read_bytes()),
+            "gtest_helper_sha256": sha256((Path(__file__).parent / "gtest_selection.py").read_bytes()),
             "validator_sha256": sha256((Path(__file__).parent / "validate_renderer_inventory.py").read_bytes()),
             "wayland_helper_sha256": sha256((Path(__file__).parent / "renderer_wayland.py").read_bytes()),
             "process_helper_sha256": sha256((Path(__file__).parent / "renderer_process.py").read_bytes())}
@@ -138,57 +140,6 @@ def without_launcher(argv):
     if skip:
         raise ValueError('Missing isolated display launcher')
     return result
-
-
-def gtest_discovery(data):
-    """Parse bounded GoogleTest discovery, preserving every compiled test ID."""
-    if len(data) > 2 * 1024 * 1024:
-        raise ValueError('Oversized GTest discovery')
-    suite, tests = '', []
-    for raw in data.decode('utf-8').splitlines():
-        line = raw.split('#', 1)[0].rstrip()
-        if not line:
-            continue
-        if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_/]*\.', line):
-            suite = line
-        elif suite and re.fullmatch(r'  [A-Za-z_][A-Za-z0-9_/]*', line):
-            tests.append(suite + line.strip())
-        else:
-            raise ValueError('Malformed GTest discovery')
-    if not tests or len(tests) != len(set(tests)) or any('DISABLED_' in n for n in tests):
-        raise ValueError('Empty, duplicate or disabled GTest discovery')
-    return sorted(tests)
-
-
-def gtest_results(data, discovered):
-    if len(data) > 8 * 1024 * 1024 or b'<!' in data:
-        raise ValueError('Oversized/DTD GTest XML')
-    try:
-        root = ET.fromstring(data)
-    except ET.ParseError as error:
-        raise ValueError('Malformed GTest XML') from error
-    if (root.tag != 'testsuites' or root.get('tests') != str(len(discovered)) or
-            any(root.get(k) != '0' for k in ('failures', 'disabled', 'errors'))):
-        raise ValueError('GTest XML totals differ or report failure')
-    tests = {}
-    for suite in root:
-        if (suite.tag != 'testsuite' or suite.get('tests') != str(len(suite.findall('testcase'))) or
-                any(suite.get(k) != '0' for k in ('failures', 'disabled', 'skipped', 'errors'))):
-            raise ValueError('GTest suite failed, skipped or has inconsistent totals')
-        for test in suite.findall('testcase'):
-            name = test.get('classname', '') + '.' + test.get('name', '')
-            if (name in tests or test.get('classname') != suite.get('name') or
-                    test.get('status') != 'run' or test.get('result') != 'completed' or
-                    any(test.findall(k) for k in ('failure', 'error', 'skipped'))):
-                raise ValueError('Duplicate, failed, skipped or incomplete GTest')
-            properties = test.findall('properties/property')
-            values = {p.get('name'):p.get('value') for p in properties}
-            if len(values) != len(properties) or None in values or None in values.values():
-                raise ValueError('Duplicate/invalid GTest properties')
-            tests[name] = values
-    if sorted(tests) != discovered:
-        raise ValueError('GTest discovery/execution ID mismatch')
-    return tests
 
 
 def native_platform():
@@ -246,6 +197,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/painters/coverageboundary.cpp', 'lcviewernoqt/painters/coverageboundary.h',
     'lcviewernoqt/painters/pathfill.cpp', 'lcviewernoqt/painters/pathframe.cpp', 'lcviewernoqt/painters/pathframe.h',
     'lcviewernoqt/painters/recordingadapter.cpp', 'lcviewernoqt/painters/recordingadapter.h',
+    'lcviewernoqt/painters/readback.cpp', 'lcviewernoqt/painters/readback.h',
     'lcviewernoqt/painters/recordingassets.cpp', 'lcviewernoqt/painters/recordingframe.cpp',
     'lcviewernoqt/painters/rendererchoice.h',
     'lcviewernoqt/painters/pathcoverage.cpp', 'lcviewernoqt/painters/pathcoverage.h',
@@ -692,8 +644,12 @@ def require_tga_tests(discovered,origins=None):
         raise ValueError('Required TGA test source origin mismatch')
 
 CAIRO_TEST_SOURCE='unittest/lcviewernoqt/testcairofactory.cpp'
+READBACK_TEST_IDS={'RenderReadbackTest.'+name for name in
+    ('ReadbackOrdinary','ReadbackEmpty','ReadbackLimit','ReadbackOverflow','ReadbackStale','ReadbackWriteError')}
 CAIRO_TEST_IDS={'ViewerFactoryTest.CairoOwnsCpuPixels',
-                'ViewerFactoryTest.ImageEntityDrawsTranslatedTranslucentRowsRepeatedly'}
+                'ViewerFactoryTest.ImageEntityDrawsTranslatedTranslucentRowsRepeatedly',
+                'RenderCairoTest.CairoCompatibilityOrdinary','RenderCairoTest.CairoCompatibilityEmpty',
+                'RenderCairoTest.CairoCompatibilityLimit'}
 
 def require_cairo_tests(discovered,origins):
     if not CAIRO_TEST_IDS<=set(discovered):raise ValueError('Required Cairo tests missing')
@@ -1644,7 +1600,7 @@ def build_host_source(args):
     if tests:
         where=step([str(app('lcunittest')),'--gtest_list_tests',
             '--gtest_output=json:'+str(directory/'discovery/compiled-tests.json')],'discovery')
-        listing=re.sub(br'^LibreCAD v[^\r\n]+\r?\n',b'',(where/'stdout.log').read_bytes(),count=1)
+        listing=without_application_banner((where/'stdout.log').read_bytes())
         discovered=gtest_discovery(listing)
         selection=host_test_selection(inventory._bounded_bytes(where/'compiled-tests.json',8*1024*1024),discovered,inputs)
         require_tga_tests(discovered,selection['origins'])
@@ -1653,9 +1609,50 @@ def build_host_source(args):
         require_glew_tests(discovered,selection['origins'])
         require_lifetime_tests(discovered,selection['origins'])
         if not ui and selection['widget_ids']:raise ValueError('CLI-only build contains widget test registrations')
-        where=step([str(app('lcunittest')),'--gtest_filter='+':'.join(selection['required_ids']),
+        test_filter=':'.join(selection['required_ids'])
+        listing=step([str(app('lcunittest')),'--gtest_list_tests','--gtest_filter='+test_filter],'selected-discovery')
+        filtered=without_application_banner((listing/'stdout.log').read_bytes())
+        selected_ids(filtered,selection['required_ids'])
+        where=step([str(app('lcunittest')),'--gtest_filter='+test_filter,
             '--gtest_output=xml:'+str(directory/'non-widget-tests/tests.xml')],'non-widget-tests')
-        gtest_results((where/'tests.xml').read_bytes(),selection['required_ids'])
+        selected_results(filtered,(where/'tests.xml').read_bytes(),selection['required_ids'])
+        if flags['WITH_RHI_RENDERER']:
+            platform_id=args.platform
+            host='macos' if platform_id.startswith('MAC-') else 'windows' if platform_id=='WIN-X64' else 'linux'
+            qpa='cocoa' if host=='macos' else 'windows' if host=='windows' else 'xcb'
+            config='source-'+host+'/'+platform_id+'/rhi-only/offscreen/'+qpa+'/hardware'
+            # Readback CPU contracts run in the host's GTest binary without a device.
+            cases=inventory.select_case_requirements(inventory.validate_case_manifest(),'R4',config)
+            cases=dict(cases,requirements=[row for row in cases['requirements'] if row['dataset']=='readback'])
+            ids=[row['test'] for row in cases['requirements']]
+            if set(ids)!=READBACK_TEST_IDS:raise ValueError('Readback manifest IDs differ from required tests')
+            for name in ids:
+                if selection['origins'].get(name,{}).get('path') not in (
+                    'unittest/lcviewernoqt/testrenderframe.cpp','unittest/luacmdinterface/tga_test.cpp'):
+                    raise ValueError('Readback contract source missing or foreign: '+name)
+            test_filter=':'.join(ids)
+            listing=step([str(app('lcunittest')),'--gtest_list_tests','--gtest_filter='+test_filter],'readback-discovery')
+            filtered=without_application_banner((listing/'stdout.log').read_bytes())
+            selected_ids(filtered,ids)
+            where=step([str(app('lcunittest')),'--gtest_filter='+test_filter,
+                '--gtest_output=xml:'+str(directory/'readback-contracts/tests.xml')],'readback-contracts')
+            executed=selected_results(filtered,(where/'tests.xml').read_bytes(),ids)
+            case_observations(cases,executed,'r4')
+
+        if flags['WITH_CAIRO'] and args.platform == 'LINUX-X64':
+            cases=inventory.select_case_requirements(inventory.validate_case_manifest(),'R4',
+                'cairo/LINUX-X64/cairo/cpu/none/none')
+            ids=[row['test'] for row in cases['requirements']]
+            if any(selection['origins'].get(name,{}).get('path') != CAIRO_TEST_SOURCE for name in ids):
+                raise ValueError('Cairo contract source missing or foreign')
+            test_filter=':'.join(ids)
+            listing=step([str(app('lcunittest')),'--gtest_list_tests','--gtest_filter='+test_filter],'cairo-discovery')
+            filtered=without_application_banner((listing/'stdout.log').read_bytes())
+            selected_ids(filtered,ids)
+            where=step([str(app('lcunittest')),'--gtest_filter='+test_filter,
+                '--gtest_output=xml:'+str(directory/'cairo-contracts/tests.xml')],'cairo-contracts')
+            executed=selected_results(filtered,(where/'tests.xml').read_bytes(),ids)
+            case_observations(cases,executed,'r4')
         cpu_header_contract(build,True)
     installation=None
     if install:
@@ -1842,6 +1839,27 @@ def build_rhi_source(args):
     (directory/'source-build.json').write_text(json.dumps(record,indent=2)+'\n')
     args.build_dir=build;args.app=build/'bin'/('lcrenderertest'+('.exe' if sys.platform=='win32' else ''))
     return directory
+
+
+def case_observations(selection, tests, property_prefix):
+    """Compare recorded values with the selected fixture, preserving JSON types."""
+    corpus = inventory.read_json(inventory.REPO_ROOT / selection['fixtures']['contracts']['path'])['datasets']
+    observed = {}
+    for row in selection['requirements']:
+        props = tests.get(row['test'], {})
+        if props.get(property_prefix + '_case') != row['id']:
+            raise ValueError('Missing or misbound case: ' + row['id'])
+        actual = inventory._json_bytes(props.get(property_prefix + '_observations', '').encode())
+        assertions = corpus[row['dataset']][row['variant']]['assertions']
+        if set(actual) != {a['observed'] for a in assertions}:
+            raise ValueError('Missing/extra case observations: ' + row['id'])
+        for assertion in assertions:
+            target = assertion['expected']
+            value = selection['configuration'][target['value']] if target['type'] == 'configuration' else target['value']
+            if json.dumps(actual[assertion['observed']], sort_keys=True) != json.dumps(value, sort_keys=True):
+                raise ValueError('Case observation violates fixture: ' + row['id'] + '/' + assertion['observed'])
+        observed[row['id']] = actual
+    return observed
 
 
 def rhi_results(args, directory, selection):

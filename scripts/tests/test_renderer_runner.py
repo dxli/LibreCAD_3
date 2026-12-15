@@ -19,6 +19,24 @@ import run_renderer_checks as runner
 import validate_renderer_inventory as inventory
 
 
+class CaseObservationTests(unittest.TestCase):
+    def test_cairo_observations_require_exact_values_types_and_bindings(self):
+        selection=inventory.select_case_requirements(inventory.validate_case_manifest(),'R4',
+            'cairo/LINUX-X64/cairo/cpu/none/none')
+        values={'empty':{'draw-count':0},
+                'limit':{'diagnostic':'cpu-buffer-size-limit','accepted-output-count':0},
+                'ordinary':{'length':5,'cpu-buffer-ready':True,'qrhi-owner-count':0}}
+        tests={row['test']:{'r4_case':row['id'],'r4_observations':json.dumps(values[row['variant']])}
+               for row in selection['requirements']}
+        self.assertEqual(3,len(runner.case_observations(selection,tests,'r4')))
+        name=selection['requirements'][0]['test']
+        for props in ({},dict(tests[name],r4_case='wrong'),
+                      dict(tests[name],r4_observations='{"draw-count":false}'),
+                      dict(tests[name],r4_observations='{"draw-count":0,"extra":0}')):
+            with self.subTest(props=props),self.assertRaises(ValueError):
+                runner.case_observations(selection,dict(tests,**{name:props}),'r4')
+
+
 class RhiSourceSmokeInventoryTests(unittest.TestCase):
     def test_smoke_ids_use_the_device_fixture(self):
         self.assertTrue(runner.RHI_SOURCE_SMOKE_IDS)

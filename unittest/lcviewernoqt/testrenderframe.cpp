@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 #include "painters/framepacking_p.h"
 #include "painters/renderframe.h"
+#include "painters/readback.h"
+#include <string>
+#include <sstream>
 #include <limits>
 #include <stdexcept>
 
@@ -192,4 +195,64 @@ TEST(RenderFrameTest, OrderedRangesHaveAnAggregateReferenceBudget) {
     EXPECT_NO_THROW(validateFrame(f)); // 1,048,575 referenced vertices.
     f.draws.push_back({0,3, DrawSource::Vertices, Coverage::Triangles});
     EXPECT_THROW(validateFrame(f), std::invalid_argument);
+}
+
+TEST(RenderReadbackTest, ReadbackOrdinary) {
+    using namespace lc::viewer::render;
+    const std::uint8_t pixels[]={255,0,0,255, 0,255,0,128, 0,0,255,0, 165,165,165,165,
+                                 255,255,0,255, 0,255,255,255, 255,0,255,255, 165,165,165,165};
+    const auto output=normalizeReadback({pixels,sizeof(pixels),16,3,2,RowOrigin::TopLeft,1},1,24);
+    const std::vector<std::uint8_t> expected={255,0,0,255,0,255,0,128,0,0,255,0,
+                                              255,255,0,255,0,255,255,255,255,0,255,255};
+    EXPECT_EQ(expected,output);
+    const auto flipped=normalizeReadback({pixels,sizeof(pixels),16,3,2,RowOrigin::BottomLeft,1},1,24);
+    EXPECT_TRUE(std::equal(output.begin(),output.begin()+12,flipped.begin()+12));
+    std::ostringstream json; json << "{\"snapshot-ready\":true,\"normalized-rgba\":[";
+    for (std::size_t i=0;i<output.size();++i) json << (i?",":"") << unsigned(output[i]);
+    json << "]}";
+    ::testing::Test::RecordProperty("r4_case","readback.ordinary");
+    ::testing::Test::RecordProperty("r4_observations",json.str());
+}
+TEST(RenderReadbackTest, ReadbackEmpty) {
+    using namespace lc::viewer::render;
+    const auto output=normalizeReadback({},0,0);
+    EXPECT_TRUE(output.empty());
+    ::testing::Test::RecordProperty("r4_case","readback.empty");
+    ::testing::Test::RecordProperty("r4_observations",output.empty() ?
+        "{\"snapshot-ready\":false,\"status\":\"not-ready\"}" :
+        "{\"snapshot-ready\":true,\"status\":\"ready\"}");
+}
+TEST(RenderReadbackTest, ReadbackLimit) {
+    using namespace lc::viewer::render;
+    const std::uint8_t pixels[24]={};
+    try {
+        normalizeReadback({pixels,24,12,3,2,RowOrigin::TopLeft,1},1,16);
+        FAIL() << "Oversized readback accepted";
+    } catch (const std::invalid_argument& e) {
+        EXPECT_STREQ("readback-byte-limit",e.what());
+        ::testing::Test::RecordProperty("r4_case","readback.limit");
+        ::testing::Test::RecordProperty("r4_observations","{\"diagnostic\":\"readback-byte-limit\",\"accepted-output-count\":0}");
+    }
+}
+TEST(RenderReadbackTest, ReadbackOverflow) {
+    using namespace lc::viewer::render;
+    try {
+        normalizeReadback({nullptr,0,0,UINT32_MAX,UINT32_MAX,RowOrigin::TopLeft,0},0,64);
+        FAIL() << "Oversized dimensions accepted";
+    } catch (const std::invalid_argument& e) {
+        EXPECT_STREQ("dimension-limit",e.what());
+        ::testing::Test::RecordProperty("r4_case","readback.overflow");
+        ::testing::Test::RecordProperty("r4_observations","{\"diagnostic\":\"dimension-limit\",\"accepted-output-count\":0}");
+    }
+}
+TEST(RenderReadbackTest, ReadbackStale) {
+    using namespace lc::viewer::render;
+    const std::uint8_t pixels[4]={};
+    unsigned dropped=0;
+    try { normalizeReadback({pixels,4,4,1,1,RowOrigin::TopLeft,1},2,4); }
+    catch (const std::invalid_argument& e) { EXPECT_STREQ("stale-readback",e.what()); ++dropped; }
+    EXPECT_EQ(1u,dropped);
+    ::testing::Test::RecordProperty("r4_case","readback.stale");
+    const auto json="{\"stale-delivery-drop-count\":"+std::to_string(dropped)+",\"snapshot-ready\":false}";
+    ::testing::Test::RecordProperty("r4_observations",json);
 }

@@ -1,6 +1,7 @@
 #include "renderer.h"
 #include "executor_p.h"
 #include "device_p.h"
+#include "painters/readback.h"
 #ifdef LC_RHI_TEST_FAULTS
 #include "tests/faults_p.h"
 #endif
@@ -176,14 +177,16 @@ struct OffscreenRenderer::Impl {
             require(status == QRhi::FrameOpSuccess, "RHI submit failed");
             require(completed && readback.format == QRhiTexture::RGBA8 && readback.pixelSize == QSize(f.width, f.height) &&
                     readback.data.size() == qsizetype(f.width) * f.height * 4, "Incomplete or invalid RHI readback");
-            Snapshot result{f.width, f.height, std::vector<std::uint8_t>(std::size_t(f.width) * f.height * 4)};
+            Snapshot result;
+            result.width = f.width; result.height = f.height;
             result.drawCount = counts.draws; result.indexedDrawCount = counts.indexed;
             result.targetReady = bool(target.renderTarget());
+            const auto* data = reinterpret_cast<const std::uint8_t*>(readback.data.constData());
             const std::size_t stride = std::size_t(f.width) * 4;
-            for (int y = 0; y < f.height; ++y) {
-                const int source = device->isYUpInFramebuffer() ? f.height - 1 - y : y;
-                std::memcpy(result.rgba.data() + y * stride, readback.data.constData() + source * stride, stride);
-            }
+            result.rgba = viewer::render::normalizeReadback(
+                {data, std::size_t(readback.data.size()), stride, std::uint64_t(f.width), std::uint64_t(f.height),
+                 device->isYUpInFramebuffer() ? viewer::render::RowOrigin::BottomLeft : viewer::render::RowOrigin::TopLeft, 0},
+                0, viewer::render::MaxFramePixels * 4);
             return result;
         } catch (...) { failed = true; throw; }
     }
