@@ -904,6 +904,22 @@ TEST(RenderImageTest, DecodeOwnsPremultipliedRowsAndEnforcesBudget) {
     EXPECT_THROW(lc::rhi::detail::imageCorners(asset, {{0, 0}, {1, 1}, {2, 2}}), std::invalid_argument);
     bytes.clear(); EXPECT_EQ(100, asset.rgba[0]);
 }
+TEST_F(RenderBuildTest, TexturedDrawsPreserveOrientationAlphaAndOrder) {
+    auto image = std::make_shared<lc::viewer::render::ImagePixels>();
+    image->width = image->height = 2;
+    image->rgba = {255,0,0,255, 0,128,0,128, 0,0,255,255, 128,128,128,128};
+    lc::viewer::render::PreparedFrameBuilder builder(16,12,{{0,0,0,0}});
+    builder.appendImage(image,{0,0},{8,0},{0,8});
+    builder.appendImage(image,{16,0},{-8,0},{0,8});
+    auto frame = std::move(builder).finish();
+    ASSERT_EQ(1u,frame.images.size()); ASSERT_EQ(2u,frame.draws.size());
+    const auto result = renderer->render(frame);
+    pixel(result,0,0,{{255,0,0,255}}); pixel(result,7,0,{{0,128,0,128}});
+    pixel(result,0,7,{{0,0,255,255}}); pixel(result,15,0,{{255,0,0,255}});
+    pixel(result,8,7,{{128,128,128,128}});
+    frame.draws[0].image = 1;
+    EXPECT_THROW(lc::viewer::render::validateFrame(frame),std::invalid_argument);
+}
 TEST(RenderFontTest, ExplicitFontMetricsAndOwnedAtlas) {
     if (!app) app.reset(new QGuiApplication(appArgc, appArgv));
     QFile file(QString::fromUtf8(LC_RENDERER_FONT_PATH));
@@ -955,6 +971,10 @@ TEST(RenderShaderTest, EmbeddedVariantsAndRegistration) {
         lc::rhi::detail::ShaderLayout::CoverageBoundary));
     EXPECT_NO_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/coverage_boundary.frag.qsb", QShader::FragmentStage,
         lc::rhi::detail::ShaderLayout::CoverageBoundary));
+    EXPECT_NO_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/image.vert.qsb", QShader::VertexStage,
+        lc::rhi::detail::ShaderLayout::Image));
+    EXPECT_NO_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/image.frag.qsb", QShader::FragmentStage,
+        lc::rhi::detail::ShaderLayout::Image));
 }
 TEST(RenderShaderTest, MissingAndCorrupt) {
     EXPECT_THROW(lc::rhi::detail::resourceShader(":/librecad/rhi/missing.qsb", QShader::VertexStage), std::runtime_error);

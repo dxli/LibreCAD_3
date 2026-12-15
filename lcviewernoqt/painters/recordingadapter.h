@@ -5,12 +5,15 @@
 #include "pathrecorder.h"
 #include <map>
 #include <memory>
+#include <functional>
 
 namespace lc { namespace viewer { namespace render {
 // Provisional CPU path adapter. Coordinates are target pixels after the current
 // transform. Asset and readback operations require a host and fail explicitly.
 class RecordingAdapter final : public LcPainter {
 public:
+    using ImageResolver = std::function<std::shared_ptr<const ImagePixels>(const std::string&)>;
+    explicit RecordingAdapter(ImageResolver resolver = {}) : imageResolver_(std::move(resolver)) {}
     void create_resources() override {}
     void new_device_size(unsigned int width, unsigned int height) override;
     Frame prepareFrame() const; // repeatable; retains recorded commands
@@ -89,6 +92,17 @@ private:
     GradientPtr source_;
     std::vector<std::shared_ptr<const LinearGradient>> sources_;
     std::vector<GradientPtr> saved_;
+    struct ImageCommand {
+        std::size_t before;
+        std::shared_ptr<const ImagePixels> image;
+        Point origin, u, v;
+    };
+    ImageResolver imageResolver_;
+    std::map<long,std::shared_ptr<const ImagePixels>> images_;
+    std::map<std::string,long> imageNames_;
+    std::size_t imageBytes_ = 0;
+    std::vector<ImageCommand> imageCommands_;
+    long nextImage_ = 0;
     long nextPattern_ = 0;
 };
 }}}

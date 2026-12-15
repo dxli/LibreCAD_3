@@ -42,6 +42,14 @@ all60 source tuples (12 per architecture). This is latest-per-tuple proof across
 attempts1/2:59 initial successes plus one unchanged-budget Intel CLI retry, not
 sixty fresh second-attempt executions or pristine first-attempt success.
 
+### Provisional ordered image draws — 2026-12-15
+
+Owned premultiplied images now enter ordered frame draws through a bounded
+resolver and affine placement. The RHI image shader and per-frame texture
+bindings preserve orientation, alpha and order; QRhi retires bindings and
+textures after recording. The native Metal pixel check covers reflected axes.
+Texture reuse and document asset resolution remain open.
+
 ### Provisional painter path adapter — 2026-12-15
 
 `RecordingAdapter` maps the existing `LcPainter` path, transform, style and

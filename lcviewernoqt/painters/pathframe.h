@@ -1,5 +1,6 @@
 #pragma once
 #include "renderframe.h"
+#include "pathpoint.h"
 #include <array>
 
 namespace lc { namespace viewer { namespace render {
@@ -23,6 +24,7 @@ public:
     void append(const PreparedFill& fill, const std::array<double,4>& rgba);
     void append(const PreparedGradientFill& fill);
     void append(const PreparedTiledHatch& hatch);
+    void appendImage(std::shared_ptr<const ImagePixels> image, Point origin, Point u, Point v);
     Frame finish() &&;
 private:
     Frame frame_;

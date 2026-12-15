@@ -27,7 +27,10 @@ private:
     QRhi* device = nullptr;
     std::unique_ptr<PipelineCache> pipelines;
     std::unique_ptr<UploadCache> uploads;
-    std::unique_ptr<QRhiBuffer> vertices, analyticLines, coverageBoundaries, indices, uniforms;
+    std::unique_ptr<QRhiBuffer> vertices, analyticLines, coverageBoundaries, indices, uniforms, imageVertices;
+    std::unique_ptr<QRhiSampler> sampler;
+    std::unique_ptr<QRhiTexture> imageLayoutTexture;
+    std::unique_ptr<QRhiShaderResourceBindings> imageLayoutBindings;
     std::unique_ptr<QRhiShaderResourceBindings> bindings;
 };
 }}}

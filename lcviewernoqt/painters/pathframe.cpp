@@ -215,6 +215,45 @@ void PreparedFrameBuilder::append(const PreparedTiledHatch& hatch) {
     appendHatch(frame_, hatch);
 }
 
+void PreparedFrameBuilder::appendImage(std::shared_ptr<const ImagePixels> image, Point origin, Point u, Point v) {
+    check(image && image->width > 0 && image->height > 0 && image->width <= 16384 && image->height <= 16384 &&
+          std::size_t(image->width) <= 64u*1024u*1024u / 4 / std::size_t(image->height) &&
+          image->rgba.size() == std::size_t(image->width)*std::size_t(image->height)*4, "invalid-image-asset");
+    const double scale = std::max({std::abs(u.x),std::abs(u.y),std::abs(v.x),std::abs(v.y)});
+    check(std::isfinite(scale) && scale > 0 && (u.x/scale)*(v.y/scale) != (u.y/scale)*(v.x/scale),
+          "invalid-image-placement");
+    check(frame_.width && frame_.height && frame_.draws.size() < MaxFrameElements &&
+          frame_.imageVertices.size() <= MaxFrameElements-6, "vertex-limit");
+    const Point corners[] = {origin,{origin.x+u.x,origin.y+u.y},
+        {origin.x+u.x+v.x,origin.y+u.y+v.y},{origin.x+v.x,origin.y+v.y}};
+    const float uv[][2] = {{0,0},{1,0},{1,1},{0,1}};
+    ImageVertex vertices[6];
+    const int order[] = {0,1,2,0,2,3};
+    for (int i=0;i<6;++i) {
+        const auto p = corners[order[i]];
+        check(std::isfinite(p.x) && std::isfinite(p.y) && std::abs(p.x)<=1e8 && std::abs(p.y)<=1e8 &&
+              std::hypot(double(float(p.x))-p.x,double(float(p.y))-p.y)<=1.0/64, "precision-limit");
+        vertices[i] = {float(p.x),float(p.y),uv[order[i]][0],uv[order[i]][1]};
+    }
+    auto it = std::find(frame_.images.begin(),frame_.images.end(),image);
+    const auto index = std::size_t(it-frame_.images.begin());
+    if (it == frame_.images.end()) {
+        check(frame_.images.size() < 4096, "image-budget-limit");
+        std::size_t total = 0;
+        for (const auto& item : frame_.images) total += item->rgba.size();
+        check(image->rgba.size() <= 256u*1024u*1024u-total, "image-budget-limit");
+    }
+    if (frame_.imageVertices.capacity()-frame_.imageVertices.size() < 6)
+        frame_.imageVertices.reserve(std::min(MaxFrameElements,std::max<std::size_t>(6,frame_.imageVertices.size()*2)));
+    if (frame_.draws.size() == frame_.draws.capacity())
+        frame_.draws.reserve(std::max<std::size_t>(1,frame_.draws.size()*2));
+    if (it == frame_.images.end()) frame_.images.push_back(image);
+    const auto first = frame_.imageVertices.size();
+    frame_.imageVertices.insert(frame_.imageVertices.end(),vertices,vertices+6);
+    DrawRange draw{first,6,DrawSource::Image,Coverage::Triangles,ColorEncoding::Premultiplied,{}};
+    draw.image = index; frame_.draws.push_back(draw);
+}
+
 Frame PreparedFrameBuilder::finish() && {
     validateFrame(frame_);
     return std::move(frame_);

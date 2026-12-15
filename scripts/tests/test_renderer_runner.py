@@ -43,7 +43,8 @@ class RhiRunnerTests(unittest.TestCase):
                           ('triangles_straight.frag.qsb',b'straight'),
                           ('analytic_line.vert.qsb',b'analytic-vert'),('analytic_line.frag.qsb',b'analytic-frag'),
                           ('coverage_boundary.vert.qsb',b'coverage-vert'),
-                          ('coverage_boundary.frag.qsb',b'coverage-frag')):
+                          ('coverage_boundary.frag.qsb',b'coverage-frag'),
+                          ('image.vert.qsb',b'image-vert'),('image.frag.qsb',b'image-frag')):
             (self.shaders/name).write_bytes(data)
         self.qt = {}
         for n in ('Qt6Core.so','Qt6Gui.so'):
@@ -73,7 +74,7 @@ class RhiRunnerTests(unittest.TestCase):
                 rhi_build=json.dumps(self.metadata),rhi_qt_modules=json.dumps(self.qt),
                 rhi_fixture_sha256=self.selection['fixtures']['contracts']['sha256'],
                 rhi_shader_sha256=inventory.sha256(
-                    b'vertfragstraightanalytic-vertanalytic-fragcoverage-vertcoverage-frag'),rhi_indexed_draw_count='1',
+                    b'vertfragstraightanalytic-vertanalytic-fragcoverage-vertcoverage-fragimage-vertimage-frag'),rhi_indexed_draw_count='1',
                 rhi_texture_limit='4',rhi_texture_size_max='16384',rhi_observations=json.dumps(observed))
         common=dict(self.props['RenderBuildTest.RhiOrdinary'])
         common.pop('rhi_case');common.pop('rhi_observations')
@@ -319,6 +320,9 @@ class RhiRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'identity mismatch'):self.result()
         (self.shaders/'analytic_line.frag.qsb').write_bytes(b'analytic-frag')
         (self.shaders/'coverage_boundary.vert.qsb').write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError,'identity mismatch'):self.result()
+        (self.shaders/'coverage_boundary.vert.qsb').write_bytes(b'coverage-vert')
+        (self.shaders/'image.frag.qsb').write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError,'identity mismatch'):self.result()
 
     def test_private_header_bytes_are_bound(self):

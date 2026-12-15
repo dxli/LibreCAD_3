@@ -10,12 +10,14 @@ void validateFrame(const Frame& f) {
         std::uint64_t(f.width) * std::uint64_t(f.height) > MaxFramePixels ||
         f.vertices.size() > MaxFrameElements || f.analyticLines.size() > MaxFrameElements - f.vertices.size() ||
         f.coverageBoundaries.size() > MaxFrameElements - f.vertices.size() - f.analyticLines.size() ||
-        f.indices.size() > MaxFrameElements ||
+        f.indices.size() > MaxFrameElements || f.imageVertices.size() > MaxFrameElements ||
+        f.images.size() > 4096 ||
         f.draws.size() > MaxFrameElements ||
         (f.draws.empty() && (!f.analyticLines.empty() || !f.coverageBoundaries.empty() ||
          (f.indices.empty() ? f.vertices.size() % 3 != 0 : f.indices.size() % 3 != 0))) ||
         ((f.width == 0 || f.height == 0) && (!f.vertices.empty() || !f.analyticLines.empty() ||
-         !f.coverageBoundaries.empty() || !f.indices.empty() || !f.draws.empty())))
+         !f.coverageBoundaries.empty() || !f.indices.empty() || !f.draws.empty() ||
+         !f.imageVertices.empty() || !f.images.empty())))
         throw std::invalid_argument("Invalid frame dimensions or resource limit");
     const auto color = [](float r, float g, float b, float a, bool premultiplied) {
         return std::isfinite(r) && std::isfinite(g) && std::isfinite(b) && std::isfinite(a) &&
@@ -33,6 +35,22 @@ void validateFrame(const Frame& f) {
     for (const auto& v : f.coverageBoundaries)
         if (!validCoverageBoundary(v))
             throw std::invalid_argument("Frame coverage boundary is invalid");
+    std::size_t imageBytes = 0;
+    for (const auto& image : f.images) {
+        if (!image || image->width <= 0 || image->height <= 0 || image->width > 16384 || image->height > 16384 ||
+            std::size_t(image->width) > (64u*1024u*1024u)/4/std::size_t(image->height) ||
+            image->rgba.size() != std::size_t(image->width)*std::size_t(image->height)*4 ||
+            image->rgba.size() > 256u*1024u*1024u-imageBytes)
+            throw std::invalid_argument("Invalid frame image");
+        imageBytes += image->rgba.size();
+        for (std::size_t i=0;i<image->rgba.size();i+=4)
+            if (image->rgba[i] > image->rgba[i+3] || image->rgba[i+1] > image->rgba[i+3] ||
+                image->rgba[i+2] > image->rgba[i+3]) throw std::invalid_argument("Invalid image alpha");
+    }
+    for (const auto& v : f.imageVertices)
+        if (!std::isfinite(v.x) || !std::isfinite(v.y) || std::abs(v.x)>1e8f || std::abs(v.y)>1e8f ||
+            !std::isfinite(v.u) || !std::isfinite(v.v) || v.u<0 || v.u>1 || v.v<0 || v.v>1)
+            throw std::invalid_argument("Invalid image vertex");
     if (f.draws.empty()) for (const auto& v : f.vertices)
         if (!color(v.r, v.g, v.b, v.a, true))
             throw std::invalid_argument("Implicit frame draw requires premultiplied RGBA");
@@ -40,10 +58,13 @@ void validateFrame(const Frame& f) {
     std::size_t referenced = 0, boundaryReferenced = 0;
     for (const auto& draw : f.draws) {
         const bool lines = draw.source == DrawSource::AnalyticLines;
+        const bool image = draw.source == DrawSource::Image;
         const bool indexed = draw.source == DrawSource::Indices;
-        const std::size_t size = lines ? f.analyticLines.size() : indexed ? f.indices.size() : f.vertices.size();
+        const std::size_t size = image ? f.imageVertices.size() : lines ? f.analyticLines.size() : indexed ? f.indices.size() : f.vertices.size();
         const std::size_t boundaryCount = draw.boundary.count;
-        if ((draw.source != DrawSource::Vertices && !indexed && !lines) ||
+        if ((draw.source != DrawSource::Vertices && !indexed && !lines && !image) ||
+            (image ? (draw.image >= f.images.size() || draw.coverage != Coverage::Triangles ||
+                       draw.colorEncoding != ColorEncoding::Premultiplied || draw.hasStencilMask()) : draw.image != 0) ||
             (draw.coverage != Coverage::Triangles && draw.coverage != Coverage::Union &&
              draw.coverage != Coverage::PartitionedUnion) ||
             (draw.colorEncoding != ColorEncoding::Premultiplied && draw.colorEncoding != ColorEncoding::Straight) ||
@@ -74,6 +95,7 @@ void validateFrame(const Frame& f) {
         if (draw.hasBoundaryCoverage()) {
             boundaryReferenced += boundaryCount;
         }
+        if (image) continue;
         if (lines) {
             if (draw.coverage != Coverage::Triangles || draw.colorEncoding != ColorEncoding::Premultiplied ||
                 draw.hasStencilMask())

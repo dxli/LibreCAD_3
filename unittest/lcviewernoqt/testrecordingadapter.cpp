@@ -55,3 +55,22 @@ TEST(RecordingAdapter, ClearAndUnsupportedOperationsFailSafely) {
     EXPECT_THROW(p.set_dash(nullptr,1,0,false),std::invalid_argument);
     EXPECT_EQ(1u,p.prepareFrame().draws.size());
 }
+
+TEST(RecordingAdapter, ImageResolverRetainsPlacementAndOrderAfterDestroy) {
+    auto pixels = std::make_shared<ImagePixels>();
+    pixels->width=2; pixels->height=3; pixels->rgba.resize(24,0);
+    int loads=0;
+    RecordingAdapter p([&](const std::string& name) -> std::shared_ptr<const ImagePixels> {
+        ++loads; return name == "ok" ? pixels : nullptr;
+    });
+    p.new_device_size(50,50);
+    EXPECT_EQ(-1,p.image_create("missing"));
+    const long id=p.image_create("ok"); EXPECT_EQ(id,p.image_create("ok")); EXPECT_EQ(2,loads);
+    p.rectangle(1,1,4,4); p.fill(); p.translate(2,3);
+    p.image(id,2,0,0,2,4,5); p.image_destroy(id);
+    p.source_rgb(1,0,0); p.rectangle(20,20,4,4); p.fill();
+    const auto frame=p.prepareFrame();
+    ASSERT_EQ(3u,frame.draws.size()); EXPECT_EQ(DrawSource::Image,frame.draws[1].source);
+    EXPECT_FLOAT_EQ(6,frame.imageVertices[0].x); EXPECT_FLOAT_EQ(14,frame.imageVertices[0].y);
+    EXPECT_THROW(p.image(id,1,0,0,1,0,0),std::invalid_argument);
+}

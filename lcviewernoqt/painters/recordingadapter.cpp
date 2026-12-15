@@ -32,7 +32,7 @@ void RecordingAdapter::clear(double r,double g,double b,double a) {
     for (double c : {r,g,b,a}) require(std::isfinite(c) && c >= 0 && c <= 1, "invalid-color");
     // A full target clear replaces all preceding draws, even for transparent alpha.
     clear_ = {{float(r*a),float(g*a),float(b*a),float(a)}};
-    recorder_.clearCommands(); sources_.clear();
+    recorder_.clearCommands(); sources_.clear(); imageCommands_.clear();
 }
 void RecordingAdapter::source_rgba(double r,double g,double b,double a) {
     recorder_.source(r,g,b,a); source_.reset();
@@ -122,7 +122,13 @@ Frame RecordingAdapter::prepareFrame() const {
     PreparedFrameBuilder builder(width_,height_,clear_);
     const auto& commands = recorder_.commands();
     require(commands.size() == sources_.size(), "invalid-command-state");
-    for (std::size_t i = 0; i < commands.size(); ++i) {
+    std::size_t imageIndex = 0;
+    for (std::size_t i = 0; i <= commands.size(); ++i) {
+        while (imageIndex < imageCommands_.size() && imageCommands_[imageIndex].before == i) {
+            const auto& image = imageCommands_[imageIndex++];
+            builder.appendImage(image.image,image.origin,image.u,image.v);
+        }
+        if (i == commands.size()) break;
         const auto& c = commands[i];
         if (sources_[i]) builder.append(prepareGradientFill(c,*sources_[i]));
         else if (c.operation == PaintOperation::Fill) builder.append(prepareFill(c));
@@ -135,9 +141,39 @@ void RecordingAdapter::select_font_face(const char*,const char*) { unavailable()
 void RecordingAdapter::text(const char*) { unavailable(); }
 TextExtends RecordingAdapter::text_extends(const char*) { unavailable(); }
 unsigned char* RecordingAdapter::data() { unavailable(); }
-long RecordingAdapter::image_create(const std::string&) { unavailable(); }
-void RecordingAdapter::image_destroy(long) { unavailable(); }
-void RecordingAdapter::image(long,double,double,double,double,double,double) { unavailable(); }
+long RecordingAdapter::image_create(const std::string& name) {
+    if (!imageResolver_) unavailable();
+    auto existing = imageNames_.find(name);
+    if (existing != imageNames_.end()) return existing->second;
+    require(images_.size() < 4096 && nextImage_ < std::numeric_limits<long>::max(), "image-budget-limit");
+    auto image = imageResolver_(name);
+    if (!image) return -1;
+    require(image->width > 0 && image->height > 0 && image->width <= 16384 && image->height <= 16384 &&
+            std::size_t(image->width) <= 64u*1024u*1024u/4/std::size_t(image->height) &&
+            image->rgba.size() == std::size_t(image->width)*image->height*4, "invalid-image-asset");
+    require(image->rgba.size() <= 256u*1024u*1024u-imageBytes_, "image-budget-limit");
+    const long id = ++nextImage_;
+    images_.emplace(id,image);
+    try { imageNames_.emplace(name,id); } catch (...) { images_.erase(id); throw; }
+    imageBytes_ += image->rgba.size(); return id;
+}
+void RecordingAdapter::image_destroy(long id) {
+    auto it = images_.find(id); require(it != images_.end(), "invalid-image-handle");
+    imageBytes_ -= it->second->rgba.size(); images_.erase(it);
+    for (auto name = imageNames_.begin(); name != imageNames_.end(); ++name)
+        if (name->second == id) { imageNames_.erase(name); break; }
+}
+void RecordingAdapter::image(long id,double ux,double uy,double vx,double vy,double x,double y) {
+    auto it = images_.find(id); require(it != images_.end(), "invalid-image-handle");
+    require(imageCommands_.size() < MaxFrameElements/6, "vertex-limit");
+    const auto& t = recorder_.state().transform;
+    const double w = it->second->width, h = it->second->height;
+    // CAD base is the lower left; stored pixels start at the upper left.
+    const auto origin = t.point({x+vx*h,y+vy*h});
+    const auto u = t.distance({ux*w,uy*w}), v = t.distance({-vx*h,-vy*h});
+    require(u.x*v.y != u.y*v.x, "invalid-image-placement");
+    imageCommands_.push_back({recorder_.commands().size(),it->second,origin,u,v});
+}
 void RecordingAdapter::startcaching() { unavailable(); }
 void RecordingAdapter::finishcaching(unsigned long) { unavailable(); }
 void RecordingAdapter::renderEntityCached(unsigned long) { unavailable(); }

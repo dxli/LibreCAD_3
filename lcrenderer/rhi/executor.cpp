@@ -11,6 +11,7 @@ using viewer::render::AnalyticLine;
 using viewer::render::CoverageBoundary;
 using viewer::render::DrawSource;
 using viewer::render::Frame;
+using viewer::render::ImageVertex;
 using viewer::render::Vertex;
 using viewer::render::resolvesCoverage;
 
@@ -32,6 +33,16 @@ std::unique_ptr<QRhiBuffer> immutableBuffer(QRhi* rhi, QRhiBuffer::UsageFlags us
     require(buffer && buffer->create(), "RHI cached buffer allocation failed");
     return buffer;
 }
+
+// Per-frame texture bindings survive command recording through QRhi retirement.
+struct ImageResources {
+    QRhiTexture* texture = nullptr;
+    QRhiShaderResourceBindings* bindings = nullptr;
+    ~ImageResources() {
+        if (bindings) bindings->deleteLater();
+        if (texture) texture->deleteLater();
+    }
+};
 }
 
 // A cache belongs to exactly one executor/device. Qt keeps native resources
@@ -107,7 +118,31 @@ void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame, bo
             QRhiShaderResourceBinding::VertexStage, uniforms.get())});
         require(bindings->create(), "RHI bindings creation failed");
     }
-    pipelines->prepare(target, bindings.get(), frame);
+    if (!frame.images.empty()) {
+        require(frame.imageVertices.size() <= std::size_t(std::numeric_limits<int>::max()) / sizeof(ImageVertex),
+                "RHI image vertex limit");
+        ensureBuffer(imageVertices, rhi, QRhiBuffer::VertexBuffer,
+                     std::max(int(sizeof(ImageVertex)), int(frame.imageVertices.size()*sizeof(ImageVertex))),
+                     "RHI image vertex allocation failed");
+        if (!sampler) {
+            sampler.reset(rhi->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None,
+                                          QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
+            require(sampler && sampler->create(), "RHI sampler creation failed");
+        }
+        if (!imageLayoutBindings) {
+            // Pipelines retain their layout owner across frames; actual textures
+            // use compatible bindings with independently retired lifetimes.
+            imageLayoutTexture.reset(rhi->newTexture(QRhiTexture::RGBA8,QSize(1,1)));
+            require(imageLayoutTexture && imageLayoutTexture->create(), "RHI image layout texture failed");
+            auto layout = std::unique_ptr<QRhiShaderResourceBindings>(rhi->newShaderResourceBindings());
+            require(bool(layout), "RHI image layout allocation failed");
+            layout->setBindings({QRhiShaderResourceBinding::uniformBuffer(0,QRhiShaderResourceBinding::VertexStage,uniforms.get()),
+                QRhiShaderResourceBinding::sampledTexture(1,QRhiShaderResourceBinding::FragmentStage,imageLayoutTexture.get(),sampler.get())});
+            require(layout->create(), "RHI image layout creation failed");
+            imageLayoutBindings = std::move(layout);
+        }
+    }
+    pipelines->prepare(target, bindings.get(), frame, imageLayoutBindings.get());
 }
 
 Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, QRhiCommandBuffer* cb,
@@ -142,7 +177,33 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
     auto* lineBuffer = cached ? cached->lines.get() : analyticLines.get();
     auto* boundaryBuffer = cached ? cached->boundaries.get() : coverageBoundaries.get();
     auto* indexBuffer = cached ? cached->indices.get() : indices.get();
-    auto* updates = device->nextResourceUpdateBatch();
+    struct UpdateBatch {
+        QRhiResourceUpdateBatch* batch;
+        ~UpdateBatch() { if (batch) batch->release(); }
+    } pending{device->nextResourceUpdateBatch()};
+    auto* updates = pending.batch;
+    std::vector<std::unique_ptr<ImageResources>> imageResources;
+    if (!frame.images.empty()) {
+        imageResources.reserve(frame.images.size());
+        for (const auto& image : frame.images) {
+            auto resource = std::make_unique<ImageResources>();
+            resource->texture = device->newTexture(QRhiTexture::RGBA8, QSize(image->width,image->height));
+            require(resource->texture && resource->texture->create(), "RHI image texture creation failed");
+            resource->bindings = device->newShaderResourceBindings();
+            require(resource->bindings, "RHI image bindings allocation failed");
+            resource->bindings->setBindings({QRhiShaderResourceBinding::uniformBuffer(0,
+                QRhiShaderResourceBinding::VertexStage, uniforms.get()),
+                QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage,
+                                                          resource->texture, sampler.get())});
+            require(resource->bindings->create(), "RHI image bindings creation failed");
+            const QImage pixels(image->rgba.data(), image->width, image->height, image->width*4,
+                                QImage::Format_RGBA8888_Premultiplied);
+            updates->uploadTexture(resource->texture, pixels.copy()); // batch owns its upload bytes
+            imageResources.push_back(std::move(resource));
+        }
+        if (!frame.imageVertices.empty()) updates->updateDynamicBuffer(imageVertices.get(), 0,
+            int(frame.imageVertices.size()*sizeof(ImageVertex)), frame.imageVertices.data());
+    }
     if (upload) {
         updates->uploadStaticBuffer(vertexBuffer, packed.data());
         if (lineBuffer) updates->uploadStaticBuffer(lineBuffer, frame.analyticLines.data());
@@ -169,9 +230,10 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
     if (!cached && !frame.indices.empty())
         updates->updateDynamicBuffer(indices.get(), 0, int(frame.indices.size() * sizeof(std::uint32_t)), frame.indices.data());
     cb->beginPass(target, QColor::fromRgbF(frame.clear[0], frame.clear[1], frame.clear[2], frame.clear[3]), {1, 0}, updates);
+    pending.batch = nullptr;
     cb->setGraphicsPipeline(pipelines->base()); cb->setShaderResources(bindings.get());
     cb->setViewport({0, 0, float(frame.width), float(frame.height)});
-    if (!frame.vertices.empty() || !frame.analyticLines.empty() || !frame.coverageBoundaries.empty()) {
+    if (!frame.vertices.empty() || !frame.analyticLines.empty() || !frame.coverageBoundaries.empty() || !frame.imageVertices.empty()) {
         const QRhiCommandBuffer::VertexInput baseInput(vertexBuffer, 0);
         cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : indexBuffer, 0,
                            QRhiCommandBuffer::IndexUInt32);
@@ -182,6 +244,14 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
         } else {
             unsigned reference = 0;
             for (const auto& draw : frame.draws) {
+                if (draw.source == DrawSource::Image) {
+                    const QRhiCommandBuffer::VertexInput input(imageVertices.get(), 0);
+                    cb->setGraphicsPipeline(pipelines->image());
+                    cb->setShaderResources(imageResources[draw.image]->bindings);
+                    cb->setVertexInput(0, 1, &input);
+                    cb->draw(quint32(draw.count), 1, quint32(draw.first)); ++counts.draws;
+                    continue;
+                }
                 cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : indexBuffer, 0,
                                    QRhiCommandBuffer::IndexUInt32);
                 const bool unionDraw = resolvesCoverage(draw.coverage);

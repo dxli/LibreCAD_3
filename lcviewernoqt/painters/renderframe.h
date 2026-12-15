@@ -2,9 +2,11 @@
 #include "coverageboundary.h"
 #include "pathcap.h"
 #include "renderlimits.h"
+#include "imagepixels.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace lc { namespace viewer { namespace render {
@@ -18,7 +20,8 @@ enum class Coverage { Triangles, Union, PartitionedUnion };
 constexpr bool resolvesCoverage(Coverage coverage) noexcept {
     return coverage == Coverage::Union || coverage == Coverage::PartitionedUnion;
 }
-enum class DrawSource { Vertices, Indices, AnalyticLines };
+enum class DrawSource { Vertices, Indices, AnalyticLines, Image };
+struct ImageVertex { float x, y, u, v; };
 // Straight channels are interpolated first, then premultiplied by the RHI shader.
 enum class ColorEncoding { Premultiplied, Straight };
 // One record carries one capped line; the vertex shader expands its quad.
@@ -36,6 +39,7 @@ struct DrawRange {
     VertexRange stencilMask;
     // Optional fill boundary coverage, separate from its interior triangles.
     CoverageBoundaryRange boundary;
+    std::size_t image = 0; // index into Frame::images for Image draws
     bool hasStencilMask() const noexcept { return stencilMask.count != 0; }
     bool hasBoundaryCoverage() const noexcept { return !boundary.empty(); }
 };
@@ -51,6 +55,8 @@ struct Frame {
     // Empty preserves the single-batch behavior above. Otherwise ranges are
     // drawn in order and may mix indexed and non-indexed triangle lists.
     std::vector<DrawRange> draws;
+    std::vector<ImageVertex> imageVertices;
+    std::vector<std::shared_ptr<const ImagePixels>> images;
 };
 // Either zero dimension suspends the target; suspended frames contain no mesh.
 void validateFrame(const Frame& frame);
