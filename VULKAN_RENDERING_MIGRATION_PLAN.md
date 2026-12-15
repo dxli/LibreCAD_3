@@ -42,6 +42,15 @@ all60 source tuples (12 per architecture). This is latest-per-tuple proof across
 attempts1/2:59 initial successes plus one unchanged-budget Intel CLI retry, not
 sixty fresh second-attempt executions or pristine first-attempt success.
 
+### Provisional R3.1 font and atlas boundary — 2026-12-15
+
+An explicit Qt raw-font adapter maps decoded scalars to design advances and
+owned grayscale atlas pages. It uses bounded font bytes, pixel size, glyph
+metadata and page storage. Atlas handles carry owner and generation identity.
+The pinned ABeeZee local metric/bitmap test passes on Metal host Qt; malformed
+font and text inputs reject. This is scalar mapping only: font selection,
+shaping, fallback, GPU atlas upload and text placement remain open.
+
 ### Provisional R3.1 Unicode input — 2026-12-15
 
 The CPU text boundary decodes UTF-8 into Unicode scalars without relying on

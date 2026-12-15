@@ -35,7 +35,7 @@ endif()
 
 # Static by design: the resource initializer is referenced explicitly so shader
 # objects survive archive extraction and linker dead stripping.
-add_library(lcrenderer_rhi STATIC renderer.cpp device.cpp executor.cpp pipelinecache.cpp shader.cpp)
+add_library(lcrenderer_rhi STATIC renderer.cpp device.cpp executor.cpp pipelinecache.cpp shader.cpp fontface.cpp)
 set_target_properties(lcrenderer_rhi PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_features(lcrenderer_rhi PRIVATE cxx_std_17)
 target_include_directories(lcrenderer_rhi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -64,7 +64,8 @@ if(WITH_RENDERER_TESTS)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_contracts}")
     target_compile_definitions(lcrenderertest PRIVATE
         "LC_RENDERER_CONTRACT_PATH=\"${_contracts}\""
-        "LC_RENDERER_CONTRACT_SHA256=\"${_contracts_sha256}\"")
+        "LC_RENDERER_CONTRACT_SHA256=\"${_contracts_sha256}\""
+        "LC_RENDERER_FONT_PATH=\"${CMAKE_SOURCE_DIR}/lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf\"")
     target_compile_features(lcrenderertest PRIVATE cxx_std_17)
     target_link_libraries(lcrenderertest PRIVATE lcrenderer_rhi Qt6::Gui Qt6::GuiPrivate GTest::gtest)
     # Bind the test executable to its selected RHI/frame inputs, including dirty
@@ -91,6 +92,7 @@ if(WITH_RENDERER_TESTS)
         lcviewernoqt/painters/geometrycache.h lcviewernoqt/painters/geometrycache.cpp
         lcviewernoqt/painters/textunicode.h lcviewernoqt/painters/textunicode.cpp
         lcviewernoqt/painters/glyphatlas.h lcviewernoqt/painters/glyphatlas.cpp
+        lcrenderer/rhi/fontface.cpp lcrenderer/rhi/fontface_p.h
         lcviewernoqt/painters/pathhatchtile.h lcviewernoqt/painters/hatchtiler.cpp lcrenderer/rhi/CMakeLists.txt
         lcrenderer/rhi/renderer.cpp lcrenderer/rhi/renderer.h lcrenderer/rhi/device.cpp lcrenderer/rhi/device_p.h
         lcrenderer/rhi/executor.cpp lcrenderer/rhi/executor_p.h

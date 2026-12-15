@@ -1,0 +1,65 @@
+#include "fontface_p.h"
+#include "painters/textunicode.h"
+#include <QImage>
+#include <QRawFont>
+#include <QString>
+#include <cmath>
+#include <stdexcept>
+#include <thread>
+#include <unordered_map>
+
+namespace lc { namespace rhi { namespace detail {
+struct FontFace::Impl {
+    QRawFont font;
+    viewer::render::GlyphAtlas atlas;
+    std::unordered_map<std::uint32_t, Glyph> glyphs;
+    const std::thread::id owner = std::this_thread::get_id();
+    Impl(const QByteArray& bytes, double size, int side, std::size_t limit) : atlas(side, limit) {
+        if (bytes.isEmpty() || bytes.size() > 32 * 1024 * 1024 || !std::isfinite(size) || size < 1 || size > 1024)
+            throw std::invalid_argument("invalid-font-input");
+        font = QRawFont(bytes, size, QFont::PreferNoHinting);
+        if (!font.isValid()) throw std::invalid_argument("font-unavailable");
+    }
+    void checkOwner() const {
+        if (owner != std::this_thread::get_id()) throw std::logic_error("font-owner-thread");
+    }
+    Glyph glyph(std::uint32_t index) {
+        auto found = glyphs.find(index);
+        if (found != glyphs.end()) return found->second;
+        if (glyphs.size() >= 65536) throw std::invalid_argument("glyph-budget-limit");
+        const quint32 id = index;
+        QPointF advance;
+        if (!font.advancesForGlyphIndexes(&id, &advance, 1, QRawFont::UseDesignMetrics))
+            throw std::runtime_error("glyph-metrics-unavailable");
+        const auto bounds = font.boundingRect(id);
+        Glyph result{index, advance.x(), advance.y(), bounds.left(), bounds.top(), {}, false};
+        if (!bounds.isEmpty()) {
+            const QImage image = font.alphaMapForGlyph(id, QRawFont::PixelAntialiasing);
+            if (image.isNull()) throw std::runtime_error("glyph-bitmap-unavailable");
+            if (image.format() != QImage::Format_Alpha8 && image.format() != QImage::Format_Grayscale8)
+                throw std::runtime_error("unsupported-glyph-bitmap");
+            std::vector<std::uint8_t> pixels(image.constBits(), image.constBits() + image.sizeInBytes());
+            result.bitmap = atlas.append(image.width(), image.height(), image.bytesPerLine(), pixels);
+            result.hasBitmap = true;
+        }
+        glyphs.emplace(index, result);
+        return result;
+    }
+};
+FontFace::FontFace(const QByteArray& font, double size, int side, std::size_t limit)
+    : impl_(new Impl(font, size, side, limit)) {}
+FontFace::~FontFace() = default;
+std::vector<Glyph> FontFace::layout(const std::string& text) {
+    impl_->checkOwner();
+    const auto scalars = viewer::render::decodeText(text);
+    std::vector<Glyph> result; result.reserve(scalars.size());
+    for (auto scalar : scalars) {
+        const char32_t code = scalar;
+        const auto indexes = impl_->font.glyphIndexesForString(QString::fromUcs4(&code, 1));
+        if (indexes.size() != 1) throw std::runtime_error("glyph-mapping-unavailable");
+        result.push_back(impl_->glyph(indexes[0])); // Glyph zero is the font's .notdef.
+    }
+    return result;
+}
+const viewer::render::GlyphAtlas& FontFace::atlas() const { impl_->checkOwner(); return impl_->atlas; }
+}}}

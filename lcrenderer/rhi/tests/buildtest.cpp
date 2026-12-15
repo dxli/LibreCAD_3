@@ -2,6 +2,7 @@
 #include "executor_p.h"
 #include "shader_p.h"
 #include "device_p.h"
+#include "fontface_p.h"
 #include "faults_p.h"
 #include "painters/pathrecorder.h"
 #include "painters/pathfill.h"
@@ -884,6 +885,21 @@ TEST(RenderDeviceClassificationTest, RequiresVerifiedPlatformAndIdentity) {
     }
     EXPECT_EQ("unknown", deviceClass(D::CpuDevice, MetalPlatform::Intel, verified));
     EXPECT_EQ("software", deviceClass(D::CpuDevice, MetalPlatform::Intel, {}));
+}
+TEST(RenderFontTest, ExplicitFontMetricsAndOwnedAtlas) {
+    if (!app) app.reset(new QGuiApplication(appArgc, appArgv));
+    QFile file(QString::fromUtf8(LC_RENDERER_FONT_PATH));
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    const auto bytes = file.readAll();
+    EXPECT_THROW(lc::rhi::detail::FontFace(QByteArray("bad"), 32, 128, 16384), std::invalid_argument);
+    lc::rhi::detail::FontFace font(bytes, 32, 128, 32768);
+    auto glyphs = font.layout("H\xc3\xa9 H");
+    ASSERT_EQ(4u, glyphs.size());
+    EXPECT_TRUE(glyphs[0].hasBitmap); EXPECT_FALSE(glyphs[2].hasBitmap);
+    EXPECT_GT(glyphs[0].advanceX, 0);
+    EXPECT_EQ(glyphs[0].index, glyphs[3].index);
+    EXPECT_EQ(font.atlas().page(glyphs[0].bitmap), font.atlas().page(glyphs[3].bitmap));
+    EXPECT_THROW(font.layout("\xff"), std::invalid_argument);
 }
 TEST(RenderFactoryTest, RejectsInvalidTexturePolicyBeforeDeviceCreation) {
     for (int limit : {-1, 0, lc::viewer::render::MaxFrameDimension + 1})
