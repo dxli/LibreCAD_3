@@ -13,7 +13,8 @@ this checkout's unrelated changes; distinguish it from published candidates.
 ### PR #453 RHI API boundaries — 2026-12-15
 
 Shared device identity and backend selection now live in a Qt-free header.
-Widget rendering no longer imports the offscreen host API. Existing callers
+Widget rendering and the executor no longer import the offscreen host API.
+Statistics have a separate Qt-free header. Existing callers
 can continue including the offscreen header. The standalone header check and
 all 80 native Metal renderer tests pass locally. Legacy remains the default
 and acceptance gates remain open.

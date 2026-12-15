@@ -1,6 +1,7 @@
 #pragma once
 #include "painters/renderframe.h"
 #include "deviceinfo.h"
+#include "renderstats.h"
 #include "painters/rendersnapshot.h"
 #include <cstddef>
 #include <memory>
@@ -16,9 +17,6 @@ public:
 private:
     const viewer::render::Frame frame_;
 };
-struct FrameCacheStats { std::size_t uploads = 0, hits = 0; };
-// Counts device-local image allocations owned by the executor and retained frames.
-struct ImageCacheStats { std::size_t uploads = 0, hits = 0, evictions = 0, live = 0, peak = 0, cachedBytes = 0; };
 struct OffscreenOptions {
     int textureLimit = viewer::render::MaxFrameDimension;
     std::size_t imageCacheEntries = 4096;

@@ -1,5 +1,6 @@
 #include "widgetrenderer.h"
 #include "deviceinfo.h"
+#include "renderstats.h"
 #include "renderer.h"
 #include <type_traits>
 static_assert(std::is_destructible<lc::viewer::render::Snapshot>::value, "Owned CPU snapshots");

@@ -1,6 +1,6 @@
 #pragma once
 #include "painters/renderframe.h"
-#include "renderer.h"
+#include "renderstats.h"
 #include <rhi/qrhi.h>
 #include <memory>
 #include <list>
