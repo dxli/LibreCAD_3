@@ -1,0 +1,117 @@
+#include "renderersmoke.h"
+#include "lcadviewer.h"
+#include "rendererselection.h"
+#include <cad/storage/documentimpl.h>
+#include <cad/storage/storagemanagerimpl.h>
+#include <cad/primitive/line.h>
+#include <cad/primitive/circle.h>
+#include <cad/primitive/text.h>
+#include <cad/primitive/image.h>
+#include <cad/primitive/hatch.h>
+#include <cad/primitive/lwpolyline.h>
+#include <cad/primitive/dimlinear.h>
+#include <cad/operations/entitybuilder.h>
+#include <QEventLoop>
+#include <QFile>
+#include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRect>
+#include <QTimer>
+#include <QTemporaryDir>
+#include <QApplication>
+#include <stdexcept>
+
+namespace lc { namespace ui {
+int runRendererWidgetSmoke(const QStringList& args) {
+    if (rendererChoice() == RendererChoice::Legacy)
+        throw std::invalid_argument("widget smoke requires an explicit RHI renderer");
+    auto option = [&](const QString& prefix) {
+        QString value;
+        for (const auto& arg : args) if (arg.startsWith(prefix)) {
+            if (!value.isEmpty()) throw std::invalid_argument("duplicate smoke option");
+            value=arg.mid(prefix.size());
+        }
+        if (value.isEmpty()) throw std::invalid_argument("missing smoke output option");
+        return value;
+    };
+    const auto report=option("--renderer-report="), output=option("--render-output=");
+    QTemporaryDir assets;
+    QImage asset(5,5,QImage::Format_RGBA8888);
+    asset.fill(QColor(235,235,235));
+    if (!assets.isValid() || !asset.save(assets.filePath("smoke.png"),"PNG"))
+        throw std::runtime_error("widget fixture image write failed");
+    auto storage=std::make_shared<storage::StorageManagerImpl>();
+    auto document=std::make_shared<storage::DocumentImpl>(storage);
+    const auto layer=document->layerByName("0");
+    auto builder=std::make_shared<operation::EntityBuilder>(document);
+    builder->appendEntity(std::make_shared<entity::Line>(geo::Coordinate(-20,-10),geo::Coordinate(20,10),layer));
+    builder->appendEntity(std::make_shared<entity::Circle>(geo::Coordinate(0,4),3,layer));
+    builder->appendEntity(std::make_shared<entity::Text>(geo::Coordinate(-18,12),"LibreCAD",5,0,"STANDARD",
+        TextConst::DrawingDirection::None,TextConst::HAlign::HALeft,TextConst::VAlign::VABaseline,layer));
+    builder->appendEntity(std::make_shared<entity::Image>("smoke.png",geo::Coordinate(12,10),
+        geo::Coordinate(1,0),geo::Coordinate(0,1),5,5,50,50,0,layer));
+    std::vector<entity::LWVertex2D> vertices{{geo::Coordinate(-18,-12)},{geo::Coordinate(-10,-12)},
+        {geo::Coordinate(-10,-7)},{geo::Coordinate(-18,-7)}};
+    auto boundary=std::make_shared<entity::LWPolyline>(vertices,0,0,0,true,geo::Coordinate(0,0,1),layer);
+    auto hatch=std::make_shared<entity::Hatch>(layer);
+    geo::Region region; region.addLoop(geo::Loop({boundary}));
+    hatch->setRegion(region); hatch->setPatternName("SOLID"); hatch->setSolid(1);
+    // Hatch is appended after the other fixture entities.
+    builder->appendEntity(std::make_shared<entity::DimLinear>(geo::Coordinate(-5,-14),geo::Coordinate(4,-9),
+        TextConst::AttachmentPoint::Middle_center,0,1,TextConst::LineSpacingStyle::Exact,"",
+        geo::Coordinate(-5,-12),geo::Coordinate(12,-12),0,0,layer));
+    builder->appendEntity(hatch);
+    builder->execute();
+    LCADViewer viewer; viewer.resize(320,240);
+    viewer.setImageDirectory(assets.path().toStdString()); viewer.setDocument(document);
+    QEventLoop loop;
+    QTimer timeout; timeout.setSingleShot(true);
+    bool submitted=false, failed=false;
+    QObject::connect(&viewer,&LCADViewer::rendererFrameSubmitted,&loop,[&] { submitted=true; loop.quit(); });
+    QObject::connect(&viewer,&LCADViewer::rendererFailed,&loop,[&] { failed=true; loop.quit(); });
+    QObject::connect(&timeout,&QTimer::timeout,&loop,&QEventLoop::quit);
+    viewer.show(); timeout.start(10000);
+    if (!submitted && !failed) loop.exec();
+    if (!submitted || failed) throw std::runtime_error("widget frame submission failed or timed out");
+    const QImage image=viewer.captureRendererFrame().convertToFormat(QImage::Format_RGBA8888);
+    if (image.isNull()) throw std::runtime_error("widget capture failed");
+    const auto background=image.pixelColor(0,0);
+    std::size_t different=0, bright=0;
+    // Regions are in logical pixels and scale with the target's DPR.
+    const auto countRegion=[&](QRect logical) {
+        int count=0;
+        const double sx=double(image.width())/320, sy=double(image.height())/240;
+        for (int y=int(logical.top()*sy);y<int((logical.bottom()+1)*sy);++y)
+            for (int x=int(logical.left()*sx);x<int((logical.right()+1)*sx);++x) {
+                const auto c=image.pixelColor(x,y);
+                if (c.red()>160 && c.green()>160 && c.blue()>160) ++count;
+            }
+        return count;
+    };
+    QJsonObject regions;
+    for (const auto& item : {std::make_pair("text",QRect(20,15,180,50)),
+                             std::make_pair("image",QRect(235,25,45,50)),
+                             std::make_pair("hatch",QRect(30,180,65,48))}) {
+        const int count=countRegion(item.second);
+        if (count < 20) throw std::runtime_error(std::string("missing widget fixture: ")+item.first);
+        regions.insert(item.first,count);
+    }
+    for (int y=0;y<image.height();++y) for (int x=0;x<image.width();++x)
+        if (image.pixelColor(x,y) != background) {
+            ++different;
+            const auto c=image.pixelColor(x,y);
+            if (c.red()>160 && c.green()>160 && c.blue()>160) ++bright;
+        }
+    if (different < 20 || bright < 20) throw std::runtime_error("widget capture has no document geometry");
+    if (!image.save(output,"PNG")) throw std::runtime_error("widget image write failed");
+    QJsonObject data{{"schema",1},{"kind","widget-smoke"},{"renderer",rendererName(rendererChoice())},
+        {"width",image.width()},{"height",image.height()},{"nonBackgroundPixels",qint64(different)},
+        {"geometryPixels",qint64(bright)},{"regions",regions},{"device",viewer.rendererDiagnostics()}};
+    QFile file(report);
+    const auto json=QJsonDocument(data).toJson();
+    if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.flush())
+        throw std::runtime_error("widget report write failed");
+    return 0;
+}
+}}

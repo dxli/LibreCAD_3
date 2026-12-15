@@ -43,6 +43,8 @@ painters/pathtransform.cpp
 painters/pathgeometry.cpp
 painters/pathdash.cpp
 painters/pathstroke.cpp
+painters/pathoutline.cpp
+painters/pathoutline.h
 painters/pathantialias.cpp
 painters/pathcoverage.cpp
 painters/pathfill.cpp
@@ -259,9 +261,9 @@ if(WITH_UNITTESTS)
     foreach(LC_CPU_HEADER painters/lcpainter.h painters/createpainter.h
             painters/renderlimits.h painters/coverageboundary.h painters/renderframe.h painters/imagepixels.h painters/rendersnapshot.h painters/pathtransform.h painters/pathcommand.h painters/pathrecordinglimits.h painters/pathrecorder.h painters/pathgeometry.h
             painters/pathgeometry_curve.h painters/pathcap.h painters/pathdash.h painters/pathstroke.h painters/pathantialias.h painters/pathfill.h
-            painters/pathcoverage.h
+            painters/pathcoverage.h painters/pathoutline.h
             painters/pathhatch.h painters/pathhatchtile.h painters/regiongeometry.h painters/regiongradient.h painters/regionhatch.h painters/pathpoint.h painters/pathgradient.h
-            painters/pathframe.h painters/recordingadapter.h painters/textunicode.h painters/glyphatlas.h documentcanvas.h lcdrawoptions.h)
+            painters/pathframe.h painters/recordingadapter.h painters/rendererchoice.h painters/textunicode.h painters/glyphatlas.h documentcanvas.h lcdrawoptions.h)
         string(MAKE_C_IDENTIFIER "${LC_CPU_HEADER}" _cpu_header_name)
         set(_cpu_header_source "${CMAKE_CURRENT_BINARY_DIR}/cpu-headers/${_cpu_header_name}.cpp")
         configure_file("${CMAKE_SOURCE_DIR}/unittest/lcviewernoqt/cpu_headercheck.cpp.in"
@@ -314,6 +316,11 @@ if(WITH_LEGACY_OPENGL_RENDERER)
         LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
     collect_lib("lcviewer_opengl")
+endif()
+
+if(WITH_RHI_RENDERER AND NOT WITH_LEGACY_OPENGL_RENDERER)
+    install(FILES "${CMAKE_SOURCE_DIR}/unittest/rendering/fixtures/ABeeZee-OFL.txt"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/librecad/rhi/fonts")
 endif()
 
 # INSTALLATION

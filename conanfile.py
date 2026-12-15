@@ -26,8 +26,8 @@ class LibreCAD3(ConanFile):
 
     def validate(self):
         o = self.options
-        if (o.with_qt_ui or o.with_luacmdinterface) and not o.with_legacy_opengl_renderer:
-            raise ConanInvalidConfiguration("Current UI/CLI hosts require the legacy OpenGL renderer")
+        if (o.with_qt_ui or o.with_luacmdinterface) and not (o.with_legacy_opengl_renderer or o.with_rhi_renderer):
+            raise ConanInvalidConfiguration("UI/CLI hosts require a renderer")
         if o.with_rendering_unittests and not (o.with_legacy_opengl_renderer and o.with_unittests):
             raise ConanInvalidConfiguration("Legacy rendering tests require legacy OpenGL and unit tests")
         if o.with_renderer_tests and not (o.with_rhi_renderer and o.with_unittests):

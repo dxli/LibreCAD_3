@@ -17,7 +17,11 @@ extern "C"
 #include "lualib.h"
 #include "lauxlib.h"
 }
-#include <GL/glew.h>
+#include "../rendererselection.h"
+#ifdef LC_WITH_LEGACY_RENDERER
+#include <QOpenGLContext>
+#include <QSurfaceFormat>
+#endif
 
 // Phase 6 PR-6.2 — Python version display alongside Lua's.  `Py_GetVersion()`
 // is a stable C API that returns the runtime interpreter's version string
@@ -186,12 +190,13 @@ QString getPythonVersion() {
 }
 
 QString getGLVersion() {
-    //Assume init is already called
-    int gl_major = 0;
-    int gl_minor = 0;
-    glGetIntegerv(GL_MAJOR_VERSION, &gl_major);
-    glGetIntegerv(GL_MINOR_VERSION, &gl_minor);
-    return QString("%1.%2").arg(gl_major).arg(gl_minor);
+#ifdef LC_WITH_LEGACY_RENDERER
+    if (auto* context=QOpenGLContext::currentContext()) {
+        const auto version=context->format().version();
+        return QString("%1.%2").arg(version.first).arg(version.second);
+    }
+#endif
+    return QStringLiteral("Unavailable");
 }
 
 QString getExtInfo(outputConfig& oc) {
@@ -203,7 +208,9 @@ QString getExtInfo(outputConfig& oc) {
         // Phase 6 PR-6.2 — new Python row.
         oc.lineFormat.arg("Python Version").arg(getPythonVersion()) +
         oc.lineFormat.arg("libdxfrw Version").arg(LIBDXFRW_BUILD_VERSION) +
-        oc.lineFormat.arg("OpenGL Version").arg(getGLVersion()) +
+        oc.lineFormat.arg("Renderer").arg(lc::ui::rendererName(lc::ui::rendererChoice())) +
+        (lc::ui::rendererChoice() == lc::ui::RendererChoice::Legacy ?
+            oc.lineFormat.arg("OpenGL Version").arg(getGLVersion()) : QString()) +
         oc.lineFormat.arg("CMake Version").arg(CMAKE_VERSION)
         ;
 }

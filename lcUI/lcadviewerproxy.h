@@ -14,6 +14,7 @@ class LCADViewerProxy: public QWidget {
 public:
     LCADViewerProxy(QWidget* parent);
     void setDocument(std::shared_ptr<lc::storage::Document> document);
+    void setImageDirectory(const std::string& directory);
     std::shared_ptr<lc::storage::Document> document() {
         return _isModel?_modelViewerImpl->document():_paperViewers->document();
     };

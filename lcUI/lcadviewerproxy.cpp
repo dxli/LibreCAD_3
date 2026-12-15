@@ -66,6 +66,11 @@ void LCADViewerProxy::setDocument(std::shared_ptr<lc::storage::Document> documen
     _tabWidget->addTab(x,tr("Paper 2"));
 }
 
+void LCADViewerProxy::setImageDirectory(const std::string& directory) {
+    _modelViewerImpl->setImageDirectory(directory);
+    _paperViewers->setImageDirectory(directory);
+}
+
 void LCADViewerProxy::setActive(LCADViewer* view,bool isModel) {
     if(view!=_activeView) {
         _isModel = isModel;

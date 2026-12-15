@@ -2,6 +2,7 @@
 #include <rhi/qrhi.h>
 #include <cstdint>
 #include <string>
+#include "renderer.h"
 
 namespace lc { namespace rhi { namespace detail {
 // Private diagnostic policy. A name or unknown QRhi type never attests a device.
@@ -11,6 +12,7 @@ struct MetalIdentity {
     std::string registryClass;
 };
 MetalIdentity selectedMetalIdentity(QRhi* device);
+DeviceInfo describeDevice(QRhi* device, Api api, TextureSizeLimits limits, std::string shaderHash);
 inline std::string deviceClass(QRhiDriverInfo::DeviceType type, MetalPlatform platform,
                                const MetalIdentity& identity) {
     if (identity.registryClass == "AppleParavirtGPU")

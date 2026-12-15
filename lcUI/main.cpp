@@ -7,6 +7,8 @@
 #include <QSettings>
 #include "cad/logger/logger.h"
 #include "windowmanager.h"
+#include "rendererselection.h"
+#include "renderersmoke.h"
 #include <iostream>
 #include <patternLoader/patternProvider.h>
 #include <build_constants.h>
@@ -66,13 +68,18 @@ void configureMacOSAppBundleResources() {
 } // namespace
 
 int main2(int argc, char* argv[]) {
+    const auto renderer = lc::ui::selectRenderer(argc,argv);
+    std::cerr << "Renderer: " << lc::ui::rendererName(renderer) << '\n';
     // The guard this used to carry asked for Qt 5.4 or newer. lcUI requires
     // Qt6, so it was always taken -- and the last place in the tree that still
     // spoke of Qt5.
-    QApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+    if (renderer == lc::ui::RendererChoice::Legacy)
+        QApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
 
     QApplication a(argc, argv);
     configureMacOSAppBundleResources();
+    if (a.arguments().contains("--render-smoke=widget"))
+        return lc::ui::runRendererWidgetSmoke(a.arguments());
 
 #ifdef LC_WITH_PYTHONSCRIPT
     // Select the build's Python before any window/plugin setup can initialize

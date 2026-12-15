@@ -1,8 +1,15 @@
 #include "textpainter_p.h"
+#include "documentpainter.h"
+#include "imageasset_p.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <QFile>
+#include <QDir>
+#include <QRawFont>
+
+static void initFontResource() { Q_INIT_RESOURCE(lc_rhi_fonts); }
 
 namespace lc { namespace rhi { namespace detail {
 namespace {
@@ -15,9 +22,9 @@ FontStyle styleOf(const std::string& style) {
 }
 }
 TextPainter::TextPainter(std::shared_ptr<const FontRegistry> fonts, std::string family, ImageResolver images)
-    : RecordingAdapter(std::move(images)), fonts_(std::move(fonts)) {
+    : RecordingAdapter(std::move(images),true), fonts_(std::move(fonts)) {
     if (!fonts_ || family.empty()) throw std::invalid_argument("invalid-font-input");
-    state_.family = std::move(family);
+    defaultFamily_ = state_.family = std::move(family);
 }
 void TextPainter::font_size(double size,bool device) {
     if (!std::isfinite(size) || size <= 0) throw std::invalid_argument("invalid-font-size");
@@ -29,13 +36,22 @@ void TextPainter::select_font_face(const char* family,const char* style) {
     state_.family = family; state_.style = selected;
 }
 double TextPainter::pixelSize() const { return state_.device ? state_.size : state_.size*recorder().state().transform.scale(); }
+double TextPainter::layoutScale() const {
+    const double size=pixelSize();
+    if (!std::isfinite(size) || size <= 0) throw std::invalid_argument("invalid-font-size");
+    return size/std::clamp(size,1.0,1024.0);
+}
 TextPainter::Face& TextPainter::face() {
     const double size = pixelSize();
-    if (!std::isfinite(size) || size < 1 || size > 1024) throw std::invalid_argument("invalid-font-size");
-    const auto key = std::make_tuple(state_.family,state_.style,size);
+    if (!std::isfinite(size) || size <= 0) throw std::invalid_argument("invalid-font-size");
+    const double rasterSize=std::clamp(size,1.0,1024.0);
+    const auto family = fonts_->contains(state_.family,state_.style) ||
+        fonts_->contains(state_.family,FontStyle::Regular) ? state_.family : defaultFamily_;
+    const auto style = fonts_->contains(family,state_.style) ? state_.style : FontStyle::Regular;
+    const auto key = std::make_tuple(family,style,rasterSize);
     auto it = faces_.find(key);
     if (it == faces_.end()) {
-        auto font = fonts_->open(state_.family,state_.style,size,1024,4u*1024u*1024u);
+        auto font = fonts_->open(family,style,rasterSize,1024,4u*1024u*1024u);
         if (faces_.size() >= 16) faces_.clear();
         it = faces_.emplace(key,Face{std::move(font),{},0}).first;
     }
@@ -72,23 +88,25 @@ void TextPainter::text(const char* value) {
     const auto layout = font.font->layoutLines(value);
     const auto& t = recorder().state().transform;
     const auto scale = t.scale();
+    const double layoutFactor=layoutScale();
     const auto u = t.distance({1,0}), v = t.distance({0,1});
     const auto color = recorder().state().rgba;
     for (const auto& g : layout.glyphs) if (g.glyph.hasBitmap) {
         const auto& h = g.glyph.bitmap;
         drawImage(glyphImage(font,g.glyph,color),
-            {baseline.x+(u.x*g.x+v.x*g.y)/scale,baseline.y+(u.y*g.x+v.y*g.y)/scale},
-            {u.x*h.width/scale,u.y*h.width/scale},{v.x*h.height/scale,v.y*h.height/scale});
+            {baseline.x+(u.x*g.x+v.x*g.y)*layoutFactor/scale,baseline.y+(u.y*g.x+v.y*g.y)*layoutFactor/scale},
+            {u.x*h.width*layoutFactor/scale,u.y*h.width*layoutFactor/scale},
+            {v.x*h.height*layoutFactor/scale,v.y*h.height*layoutFactor/scale});
     }
     // Advance the current point in user coordinates, keeping the path intact.
-    const auto user = t.inversePoint(baseline);
+    const auto user = input(t.inversePoint(baseline));
     const auto lines = layout.lineWidths.size();
-    move_to(user.x+layout.lineWidths.back()/scale,user.y+(lines-1)*layout.lineHeight/scale);
+    move_to(user.x+layout.lineWidths.back()*layoutFactor/scale,user.y-(lines-1)*layout.lineHeight*layoutFactor/scale);
 }
 viewer::TextExtends TextPainter::text_extends(const char* value) {
     if (!value) throw std::invalid_argument("invalid-text");
     const auto layout = face().font->layoutLines(value);
-    const double scale = recorder().state().transform.scale();
+    const double scale = recorder().state().transform.scale()/layoutScale();
     double left=std::numeric_limits<double>::infinity(), top=left, right=-left, bottom=-left;
     for (const auto& g : layout.glyphs) if (g.glyph.hasBitmap) {
         left=std::min(left,g.x); top=std::min(top,g.y);
@@ -112,4 +130,43 @@ void TextPainter::restore() {
     RecordingAdapter::restore(); state_=std::move(stack_.back()); stack_.pop_back();
 }
 std::vector<std::string> TextPainter::getFontList() const { return fonts_->families(); }
+void TextPainter::addFontsFromPath(const std::vector<std::string>& paths) {
+    // Publish a new registry only after all usable files have been read.
+    auto next = std::make_shared<FontRegistry>(*fonts_);
+    for (const auto& path : paths) {
+        const QDir dir(QString::fromStdString(path));
+        for (const auto& name : dir.entryList({"*.otf","*.ttf"},QDir::Files,QDir::Name)) {
+            QFile file(dir.filePath(name));
+            if (!file.open(QIODevice::ReadOnly) || file.size() <= 0 || file.size() > 32*1024*1024) continue;
+            const auto bytes=file.readAll();
+            const QRawFont font(bytes,16,QFont::PreferNoHinting);
+            if (!font.isValid() || font.familyName().isEmpty()) continue;
+            const bool bold=font.weight() >= QFont::DemiBold, italic=font.style() != QFont::StyleNormal;
+            const auto style=bold ? (italic ? FontStyle::BoldItalic : FontStyle::Bold) :
+                                    (italic ? FontStyle::Italic : FontStyle::Regular);
+            next->add(font.familyName().toStdString(),style,bytes);
+        }
+    }
+    fonts_=std::move(next); faces_.clear();
+}
 }}}
+
+namespace lc { namespace rhi {
+std::unique_ptr<viewer::render::RecordingAdapter> createDocumentPainter(std::function<std::string()> imageDirectory) {
+    static const bool initialized = [] { initFontResource(); return true; }();
+    (void)initialized;
+    QFile font(":/librecad/rhi/ABeeZee-Regular.otf");
+    if (!font.open(QIODevice::ReadOnly)) throw std::runtime_error("default-font-unavailable");
+    auto fonts=std::make_shared<detail::FontRegistry>();
+    fonts->add("ABeeZee-Regular",detail::FontStyle::Regular,font.readAll());
+    return std::make_unique<detail::TextPainter>(fonts,"ABeeZee-Regular",[imageDirectory=std::move(imageDirectory)](const std::string& path)
+        -> std::shared_ptr<const viewer::render::ImagePixels> {
+        const QString name=QString::fromStdString(path);
+        const QDir base(imageDirectory ? QString::fromStdString(imageDirectory()) : QString());
+        QFile file(QDir::isAbsolutePath(name) ? name : base.filePath(name));
+        if (!file.open(QIODevice::ReadOnly) || file.size() <= 0 || file.size() > 32*1024*1024) return {};
+        try { return std::make_shared<const viewer::render::ImagePixels>(detail::decodeImage(file.readAll())); }
+        catch (const std::invalid_argument&) { return {}; }
+    });
+}
+}}

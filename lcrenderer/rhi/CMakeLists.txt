@@ -35,12 +35,15 @@ endif()
 
 # Static by design: the resource initializer is referenced explicitly so shader
 # objects survive archive extraction and linker dead stripping.
-add_library(lcrenderer_rhi STATIC renderer.cpp device.cpp executor.cpp pipelinecache.cpp shader.cpp fontface.cpp imageasset.cpp textpainter.cpp)
+add_library(lcrenderer_rhi STATIC renderer.cpp device.cpp executor.cpp pipelinecache.cpp shader.cpp fontface.cpp imageasset.cpp textpainter.cpp widgetrenderer.cpp)
 set_target_properties(lcrenderer_rhi PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_features(lcrenderer_rhi PRIVATE cxx_std_17)
 target_include_directories(lcrenderer_rhi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/lcviewernoqt")
 target_link_libraries(lcrenderer_rhi PRIVATE lcviewernoqt Qt6::Gui Qt6::GuiPrivate)
+qt_add_resources(lcrenderer_rhi lc_rhi_fonts PREFIX "/librecad/rhi"
+    BASE "${CMAKE_SOURCE_DIR}/lcviewernoqt/painters/opengl/resources/fonts"
+    FILES "${CMAKE_SOURCE_DIR}/lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf")
 if(APPLE)
     find_library(_rhi_iokit IOKit REQUIRED)
     find_library(_rhi_objc objc REQUIRED)
@@ -74,6 +77,7 @@ if(WITH_RENDERER_TESTS)
         lcviewernoqt/cmake/RendererOptions.cmake lcviewernoqt/painters/renderframe.cpp
         lcviewernoqt/painters/renderframe.h lcviewernoqt/painters/rendersnapshot.h lcviewernoqt/painters/imagepixels.h
         lcviewernoqt/painters/recordingadapter.cpp lcviewernoqt/painters/recordingadapter.h
+        lcviewernoqt/painters/rendererchoice.h
         lcviewernoqt/painters/coverageboundary.cpp lcviewernoqt/painters/coverageboundary.h
         lcviewernoqt/painters/pathfill.cpp lcviewernoqt/painters/pathframe.cpp lcviewernoqt/painters/pathframe.h
         lcviewernoqt/painters/pathgradient.cpp lcviewernoqt/painters/pathgradient.h
@@ -90,11 +94,14 @@ if(WITH_RENDERER_TESTS)
         lcviewernoqt/painters/pathrecordinglimits.h
         lcviewernoqt/painters/pathrecorder.h lcviewernoqt/painters/pathpoint.h
         lcviewernoqt/painters/renderlimits.h lcviewernoqt/painters/pathstroke.cpp
+        lcviewernoqt/painters/pathoutline.cpp lcviewernoqt/painters/pathoutline.h
         lcviewernoqt/painters/geometrycache.h lcviewernoqt/painters/geometrycache.cpp
         lcviewernoqt/painters/textunicode.h lcviewernoqt/painters/textunicode.cpp
         lcviewernoqt/painters/glyphatlas.h lcviewernoqt/painters/glyphatlas.cpp
         lcrenderer/rhi/fontface.cpp lcrenderer/rhi/fontface_p.h
         lcrenderer/rhi/textpainter.cpp lcrenderer/rhi/textpainter_p.h
+        lcrenderer/rhi/widgetrenderer.cpp lcrenderer/rhi/widgetrenderer.h lcrenderer/rhi/documentpainter.h
+        lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf
         lcrenderer/rhi/imageasset.cpp lcrenderer/rhi/imageasset_p.h
         lcviewernoqt/painters/pathhatchtile.h lcviewernoqt/painters/hatchtiler.cpp lcrenderer/rhi/CMakeLists.txt
         lcrenderer/rhi/renderer.cpp lcrenderer/rhi/renderer.h lcrenderer/rhi/device.cpp lcrenderer/rhi/device_p.h

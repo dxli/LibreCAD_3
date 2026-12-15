@@ -1,20 +1,12 @@
 #pragma once
-#define GL_GLEXT_PROTOTYPES
 
-// No GL/GLEW includes here.  This header uses no GL type or function -- only
-// Qt's QOpenGLWidget/QOpenGLContext -- and pulling glew.h in ahead of them made
-// Qt warn, once per translation unit that includes this header:
-//
-//   qopenglfunctions.h is not compatible with GLEW, GLEW defines will be undefined
-//   To use GLEW with Qt, do not include <qopengl.h> or <QOpenGLFunctions> after glew.h
-//
-// which is not merely noise: Qt undefines GLEW's macros when it wins the race.
-// Code that genuinely needs GLEW uses glewsupport.h, which keeps it in a
-// translation unit free of Qt's OpenGL headers.
-
-#include <map>
-#include <QOpenGLWidget>
-#include <QOpenGLContext>
+#include <memory>
+#include <QImage>
+#include <QJsonObject>
+#include <QWidget>
+class QOpenGLContext;
+#include "rendererselection.h"
+namespace lc { namespace viewer { namespace render { class RecordingAdapter; } } }
 
 #include "cad/storage/document.h"
 #include "cad/storage/entitycontainer.h"
@@ -36,7 +28,6 @@
 
 #include "painters/createpainter.h"
 
-#include <QOpenGLDebugMessage>
 
 namespace lc {
 namespace ui {
@@ -76,7 +67,7 @@ struct MouseEvent {
 
 // Retained documents/previews may outlive the Qt view. Disconnect their Nano
 // subscriptions automatically instead of leaving callbacks to deleted widgets.
-class LCADViewer : public QOpenGLWidget, public Nano::Observer
+class LCADViewer : public QWidget, public Nano::Observer
 {
     Q_OBJECT
 
@@ -86,6 +77,7 @@ public:
     ~LCADViewer();
 
     void setDocument(std::shared_ptr<lc::storage::Document> document, meta::Block_CSPtr viewport=nullptr);
+    void setImageDirectory(const std::string& directory);
 
     void setSnapManager(std::shared_ptr<lc::viewer::manager::SnapManager> snapmanager);
 
@@ -106,6 +98,9 @@ public:
     const std::shared_ptr<lc::viewer::DocumentCanvas>& docCanvas() const;
 
     void updateHelper();
+    QOpenGLContext* context() const; // legacy surface diagnostic
+    QImage captureRendererFrame(); // Explicit smoke capture; never creates a legacy surface.
+    QJsonObject rendererDiagnostics() const;
 
     void setContextMenuManagerId(int contextMenuManagerId);
 
@@ -127,8 +122,11 @@ protected:
     void resizeGL(int w, int h);
 
     void contextMenuEvent(QContextMenuEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 signals:
+    void rendererFrameSubmitted();
+    void rendererFailed();
     void mouseMoveEvent();
 
     void mousePressEvent();
@@ -143,10 +141,18 @@ signals:
 
     void selectedItemsEvent(const lc::viewer::event::SelectedItemsEvent&);
 
-public slots:
-    void messageLogged(const QOpenGLDebugMessage &msg);
-
 private:
+    class LegacySurface;
+    class RhiSurface;
+    QWidget* _surface = nullptr; // QWidget owns the surface
+    LegacySurface* _legacySurface = nullptr;
+    QWidget* _rendererError = nullptr;
+    void showRendererError(const QString& message);
+    void clearRendererError();
+    void positionRendererError();
+    void updateSurface();
+    bool makeSurfaceCurrent();
+    void doneSurfaceCurrent();
     void _selectionChanged();
 
     bool dragHandler(lc::ui::HookEvent&);
@@ -174,8 +180,6 @@ private:
 
     bool _operationActive;
 
-    std::map<lc::viewer::LcPainter*, QImage*> imagemaps;
-
     double _scale;
     double _zoomMin;
     double _zoomMax;
@@ -191,9 +195,9 @@ private:
     lc::viewer::manager::DragManager_SPtr _dragManager;
     lc::ui::HookManager _hookManager;
 
-    lc::viewer::LcPainter* _backgroundPainter;
-    lc::viewer::LcPainter* _documentPainter;
-    lc::viewer::LcPainter* _foregroundPainter;
+    std::unique_ptr<lc::viewer::LcPainter> _documentPainter;
+    lc::viewer::render::RecordingAdapter* _rhiPainter = nullptr; // borrowed from _documentPainter
+    std::string _imageDirectory;
 
     int _contextMenuManagerId;
 };

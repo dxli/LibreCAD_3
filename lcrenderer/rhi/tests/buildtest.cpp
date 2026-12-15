@@ -969,8 +969,8 @@ TEST_F(RenderBuildTest, TextPainterRendersRetainedGlyphsInOrder) {
     p.new_device_size(80,60); p.clear(0,0,0,0); p.font_size(24,true);
     const auto metrics=p.text_extends("HH");
     EXPECT_GT(metrics.width,0); EXPECT_GT(metrics.x_advance,0);
-    p.source_rgb(1,0,0); p.move_to(4,30); p.text("HH");
-    p.source_rgb(0,1,0); p.rectangle(0,40,10,10); p.fill();
+    p.source_rgb(1,0,0); p.move_to(4,-30); p.text("HH");
+    p.source_rgb(0,1,0); p.rectangle(0,-40,10,-10); p.fill();
     const auto frame=p.prepareFrame();
     ASSERT_EQ(3u,frame.draws.size()); ASSERT_EQ(1u,frame.images.size());
     const auto result=renderer->render(frame);

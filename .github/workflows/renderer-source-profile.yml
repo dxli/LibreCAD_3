@@ -284,6 +284,13 @@ jobs:
               command=base+['--host-builds','--platform',platform,'--host-profile',profile,
                   '--host-kind',kind,'--host-tests',os.environ['R1_TESTS'],
                   '--report-dir',str(Path('build-r1/hosts').resolve()),'--timeout','300']
+              if kind in ('ui','both') and profile.startswith('dual'):
+                  command+=['--host-widget-smoke']
+              if kind in ('cli','both') and profile.startswith('dual'):
+                  command+=['--host-cli-smoke']
+              if profile.startswith('dual'):
+                  if platform=='WIN-X64':
+                      os.environ['PATH']=os.environ['R1_VULKAN_ROOT']+os.pathsep+str(Path(os.environ['QT_ROOT_DIR'])/'bin')+os.pathsep+os.environ['PATH']
               if kind=='cli':command+=['--host-install']
               if profile.endswith('-python'):command+=[
                   '--cmake-option','Python_EXECUTABLE='+sys.executable]
@@ -406,6 +413,8 @@ jobs:
             build-r1/aqt-logging.ini
             build-r1/conan/empty/conanvcvars.bat
             build-r1/**/*.xml
+            build-r1/**/widget-smoke.png
+            build-r1/**/cli-smoke.tga
             build-r1/**/discovery.txt
             build-r1/**/vk_layer_settings.txt
             build-r1/**/modules.txt

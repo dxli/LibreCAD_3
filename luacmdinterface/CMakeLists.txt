@@ -10,6 +10,7 @@ find_package(CURL REQUIRED)
 include_directories(${CURL_INCLUDE_DIRS})
 link_directories(${CURL_LIBRARY_DIRS})
 
+if(WITH_LEGACY_OPENGL_RENDERER)
 find_package(glfw3 3.2 REQUIRED)
 if(TARGET glfw AND NOT TARGET glfw3::glfw)
     add_library(glfw3::glfw ALIAS glfw)
@@ -19,6 +20,7 @@ if(NOT TARGET glfw3::glfw)
 endif()
 find_package(OpenGL REQUIRED)
 find_package(GLEW REQUIRED)
+endif()
 
 # Eigen 3
 find_package(Eigen3 REQUIRED)
@@ -96,16 +98,24 @@ target_include_directories(luacmdinterface PRIVATE "${CMAKE_CURRENT_BINARY_DIR}"
 # compilation, where forcing a C++ header is a hard error.
 target_compile_options(luacmdinterface PRIVATE ${LIBDXFRW_KAGUYA_CSTDINT})
 target_include_directories(luacmdinterface PRIVATE "${CMAKE_SOURCE_DIR}")
-target_link_libraries(luacmdinterface
+target_link_libraries(luacmdinterface PRIVATE
         ${CMAKE_THREAD_LIBS_INIT}
         ${Boost_LIBRARIES}
         ${CURL_LIBRARIES}
         ${APR_LIBRARIES}
         ${LUA_LIBRARIES}
-        lcluascript lckernel lcluascript lcviewernoqt lcviewer_opengl ${Boost_LIBRARIES}
-        glfw3::glfw OpenGL::GL GLEW::GLEW
+        lcluascript lckernel lcviewernoqt ${Boost_LIBRARIES}
 
 )
+if(WITH_LEGACY_OPENGL_RENDERER)
+    target_compile_definitions(luacmdinterface PRIVATE LC_WITH_LEGACY_RENDERER)
+    target_link_libraries(luacmdinterface PRIVATE lcviewer_opengl glfw3::glfw OpenGL::GL GLEW::GLEW)
+endif()
+if(WITH_RHI_RENDERER)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Gui)
+    target_compile_definitions(luacmdinterface PRIVATE LC_WITH_RHI_RENDERER)
+    target_link_libraries(luacmdinterface PRIVATE lcrenderer_rhi Qt6::Gui)
+endif()
 
 # Phase 2 slice 2.1 — link + include the Python facade so `.py` inputs
 # dispatch through LCPython. The WITH_PYTHONSCRIPT option lives at the

@@ -18,8 +18,11 @@ set(CMAKE_AUTOUIC ON)
 # QtWidgets into its own module, and lcadviewer.h derives from it. It has been
 # resolving through another component's transitive link, which is luck rather
 # than a dependency.
-find_package(Qt6 REQUIRED COMPONENTS Core Gui OpenGL OpenGLWidgets Svg UiTools Widgets)
-find_package(OpenGL REQUIRED)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Svg UiTools Widgets)
+if(WITH_LEGACY_OPENGL_RENDERER)
+    find_package(Qt6 REQUIRED COMPONENTS OpenGL OpenGLWidgets)
+    find_package(OpenGL REQUIRED)
+endif()
 
 # HEADERS
 set(UI_hdrs
@@ -27,6 +30,8 @@ cadmdichild.h
 const.h
 luainterface.h
 lcadviewer.h
+rendererselection.h
+renderersmoke.h
 glewsupport.h
 lcadviewerproxy.h
 lcadmodelviewerimpl.h
@@ -105,6 +110,8 @@ managers/uisettings.cpp
 managers/contextmenumanager.cpp
 cadmdichild.cpp
 main.cpp
+rendererselection.cpp
+renderersmoke.cpp
 luainterface.cpp
 lcadviewer.cpp
 glewsupport.cpp
@@ -259,7 +266,11 @@ set(SEPARATE_BUILD OFF)
 # GLEW library-------------------------
 
 #cmake_policy(SET CMP0074 OLD)
-find_package(GLEW REQUIRED)
+if(WITH_LEGACY_OPENGL_RENDERER)
+    find_package(GLEW REQUIRED)
+else()
+    list(REMOVE_ITEM UI_srcs glewsupport.cpp)
+endif()
 
 include_directories(
     ${GLEW_INCLUDE_DIR})
@@ -292,9 +303,6 @@ link_directories(${PANGO_LIBRARY_DIRS})
 set(EXTRA_LIBS
         lcluascript
         lcviewernoqt
-        lcviewer_opengl
-        OpenGL::GL
-        GLEW::GLEW
         persistence
         lckernel
         ${LUA_LIBRARIES}
@@ -302,10 +310,17 @@ set(EXTRA_LIBS
         Qt6::Gui
         Qt6::Widgets
         Qt6::UiTools
-        Qt6::OpenGL
-        Qt6::OpenGLWidgets
 		Qt6::Svg
         ${APR_LIBRARIES})
+
+if(WITH_LEGACY_OPENGL_RENDERER)
+    list(APPEND EXTRA_LIBS lcviewer_opengl OpenGL::GL GLEW::GLEW Qt6::OpenGL Qt6::OpenGLWidgets)
+endif()
+
+if(WITH_RHI_RENDERER)
+    find_package(Qt6 ${Qt6_VERSION} EXACT REQUIRED COMPONENTS GuiPrivate)
+    list(APPEND EXTRA_LIBS lcrenderer_rhi Qt6::GuiPrivate)
+endif()
 
 # Phase 3 PR-3.1 — ScriptDock's Python leg needs lcpythonscript +
 # pybind11::embed on WITH_PYTHONSCRIPT=ON builds. The lcpythonscript target
@@ -340,6 +355,12 @@ add_library(lcui_widgets_objects OBJECT ${UI_WIDGET_srcs})
 set_target_properties(lcui_bindings_objects lcui_widgets_objects PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_dependencies(lcui_widgets_objects lcui_objects) # UIC headers exist before widget compilation.
 foreach(ui_objects lcui_objects lcui_bindings_objects lcui_widgets_objects)
+    if(WITH_LEGACY_OPENGL_RENDERER)
+        target_compile_definitions(${ui_objects} PRIVATE LC_WITH_LEGACY_RENDERER)
+    endif()
+    if(WITH_RHI_RENDERER)
+        target_compile_definitions(${ui_objects} PRIVATE LC_WITH_RHI_RENDERER)
+    endif()
     set_target_properties(${ui_objects} PROPERTIES POSITION_INDEPENDENT_CODE ON)
     # These objects are lcui's own (and librecad's), so they compile as the
     # exporting side of lcui_api.h; lcui's consumers see only LC_UI_SHARED.
@@ -390,11 +411,10 @@ if(TARGET Boost::system)
 endif()
 
 if (MSVC)
-    target_link_libraries(librecad Boost::log Boost::system GLEW::GLEW)
-endif()
-
-if (MSVC)
-    target_link_libraries(librecad Boost::log Boost::system GLEW::GLEW)
+    target_link_libraries(librecad Boost::log)
+    if(WITH_LEGACY_OPENGL_RENDERER)
+        target_link_libraries(librecad GLEW::GLEW)
+    endif()
     message(CMAKE_INSTALL_BINDIR="${CMAKE_INSTALL_BINDIR}")
 endif()
 

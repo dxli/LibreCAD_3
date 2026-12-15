@@ -13,18 +13,26 @@
 #include <managers/pluginmanager.h>
 #include <managers/luacustomentitymanager.h>
 #include <painters/createpainter.h>
+#include <painters/rendererchoice.h>
+#ifdef LC_WITH_LEGACY_RENDERER
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
+#include "glreadback.h"
+#include <painters/opengl/checkedfactory_p.h>
+#endif
+#ifdef LC_WITH_RHI_RENDERER
+#include <QGuiApplication>
+#include <documentpainter.h>
+#include <renderer.h>
+#endif
 
 #include "dispatch.h"
 #include "curlwrite.h"
 #include "lifetime.h"
-#include "glreadback.h"
-#include <painters/opengl/checkedfactory_p.h>
 #include "moduleinventory.h"
 #include "tga.h"
 
-#if defined(__linux__) || defined(__APPLE__)
+#if defined(LC_WITH_LEGACY_RENDERER) && (defined(__linux__) || defined(__APPLE__))
 #include "resourcepaths.h"
 #include <viewersettings.h>
 #ifdef __APPLE__
@@ -84,7 +92,7 @@ static FILE* openFileDialog(bool isOpening, const char* description, const char*
     return fopen(path.c_str(), mode);
 }
 
-#if defined(__linux__) || defined(__APPLE__)
+#if defined(LC_WITH_LEGACY_RENDERER) && (defined(__linux__) || defined(__APPLE__))
 // Keep build-tree defaults and caller overrides, but never fall back to the
 // original checkout when an installed executable is missing its own assets.
 static bool configureInstalledResources() {
@@ -149,10 +157,12 @@ static int runCli(int argc, char** argv) {
     std::string fIn;
     std::string fOut = DEFAULT_OUT_FILENAME;
     std::string fType;
+    std::string renderer;
 
     // Read CMD options
     po::options_description desc("Allowed options");
     desc.add_options()
+    ("renderer", po::value<std::string>(&renderer)->default_value("auto"), "Renderer: auto, legacy-opengl, vulkan or metal")
     ("help", "produce help message")
     ("width,w", po::value<int>(&width), "(optional) Set output image width, example -w 350")
     ("height,h", po::value<int>(&height), "(optional) Set output image height, example -h 200")
@@ -192,9 +202,7 @@ static int runCli(int argc, char** argv) {
         std::cout << desc << "\n";
         return 1;
     }
-#if defined(__linux__) || defined(__APPLE__)
-    if (!configureInstalledResources()) return 1;
-#endif
+
 
     // Create Librecad document
     auto _storageManager = std::make_shared<lc::storage::StorageManagerImpl>();
@@ -206,83 +214,123 @@ static int runCli(int argc, char** argv) {
                                lc::Color(0x00, 0x00, 0x00));
     _canvas->background().connect<lc::viewer::drawable::GradientBackground, &lc::viewer::drawable::GradientBackground::draw>(_gradientBackground.get());
 
-    if(!glfwInit()) {
-        LOG_ERROR << "Failed to initialize GLFW";
-        return -1;
-    }
-    auto terminateGlfw=lc::cli::onScopeExit([] { glfwTerminate(); });
-
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-#ifdef __APPLE__
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-#else
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+    // The host owns the device; the canvas borrows the painter only while rendering.
+    using namespace lc::viewer::render;
+    const auto choice=selectRenderer(renderer,compiledRendererOptions());
+    const bool useRhi=choice != RendererChoice::Legacy;
+#ifdef LC_WITH_LEGACY_RENDERER
+    GLFWwindow* window=nullptr;
+    bool glfwStarted=false;
+    auto closeGl=lc::cli::onScopeExit([&] {
+        if (window) glfwDestroyWindow(window);
+        if (glfwStarted) glfwTerminate();
+    });
 #endif
-    glfwWindowHint(GLFW_DOUBLEBUFFER, GLFW_TRUE);
-    glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, true);
-    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
-
-    GLFWwindow* window;
-    window = glfwCreateWindow(width, height, "LibreCAD", nullptr, nullptr);
-    if(window == nullptr) {
-        const char* description;
-        glfwGetError(&description);
-        LOG_ERROR << "Failed opening GLFW: " << description << std::endl;
-        return -1;
-    }
-    auto destroyWindow=lc::cli::onScopeExit([window] { glfwDestroyWindow(window); });
+#ifdef LC_WITH_RHI_RENDERER
+    int qtArgc=1;
+    char* qtArgv[]={argv[0],nullptr};
+    std::unique_ptr<QGuiApplication> app;
+    std::unique_ptr<lc::rhi::OffscreenRenderer> rhi;
+    lc::viewer::render::RecordingAdapter* rhiPainter=nullptr;
+#endif
     std::unique_ptr<LcPainter> lcPainter;
-    bool painterAttached=false;
-    auto detachPainter=lc::cli::onScopeExit([&] { if (painterAttached) _canvas->setPainter(nullptr); });
+    auto detachPainter=lc::cli::onScopeExit([&] { _canvas->setPainter(nullptr); });
+    if (!useRhi) {
+#ifdef LC_WITH_LEGACY_RENDERER
+#if defined(__linux__) || defined(__APPLE__)
+        if (!configureInstalledResources()) return 1;
+#endif
+        if(!glfwInit()) {
+            LOG_ERROR << "Failed to initialize GLFW";
+            return -1;
+        }
 
-    glfwMakeContextCurrent(window);
 
-    glewExperimental = GL_TRUE;
-    GLenum err = glewInit();
+        glfwStarted=true;
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+#ifdef __APPLE__
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+#else
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+#endif
+        glfwWindowHint(GLFW_DOUBLEBUFFER, GLFW_TRUE);
+        glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, true);
+        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 
-    if (err != GLEW_OK) {
-        LOG_ERROR << "GLEW Error: " << glewGetErrorString(err) << std::endl;
-        return 1;
-    }
-    // GLEW may leave GL_INVALID_ENUM after probing extensions in a core
-    // context. Clear that known probe error here, before painter work; do not
-    // discard unrelated initialization or later rendering errors.
-    if (!lc::cli::clearGlewProbeError()) {
-        LOG_ERROR << "Unexpected OpenGL error after GLEW initialization";
-        return 1;
-    }
-    if (!GLEW_VERSION_2_1) {
-        LOG_ERROR << "OpenGL version 2.1 is not available" << std::endl;
-        return 1;
-    }
+        window = glfwCreateWindow(width, height, "LibreCAD", nullptr, nullptr);
+        if(window == nullptr) {
+            const char* description;
+            glfwGetError(&description);
+            LOG_ERROR << "Failed opening GLFW: " << description << std::endl;
+            return -1;
+        }
 
-    GLboolean doubleBuffered=GL_FALSE;
-    glGetBooleanv(GL_DOUBLEBUFFER, &doubleBuffered);
-    if (glGetError()!=GL_NO_ERROR || doubleBuffered!=GL_TRUE) {
-        std::cerr << "A double-buffered OpenGL context is required" << std::endl;
-        return 1;
-    }
 
-    GLint viewportLimit[2]={0,0};
-    glGetIntegerv(GL_MAX_VIEWPORT_DIMS, viewportLimit);
-    if (glGetError()!=GL_NO_ERROR ||
-            !lc::cli::framebufferFits(width,height,viewportLimit[0],viewportLimit[1])) {
-        std::cerr << "Requested image exceeds OpenGL viewport limits" << std::endl;
-        return 1;
-    }
+        glfwMakeContextCurrent(window);
 
-    LOG_INFO << (char*) glGetString(GL_VERSION) << std::endl;
+        glewExperimental = GL_TRUE;
+        GLenum err = glewInit();
 
-    try {
-        lcPainter.reset(lc::viewer::createCheckedOpenGLPainter(width, height));
-        lcPainter->create_resources();
-    } catch (const std::exception& error) {
-        std::cerr << "Could not initialize OpenGL painter: " << error.what() << std::endl;
-        return 1;
+        if (err != GLEW_OK) {
+            LOG_ERROR << "GLEW Error: " << glewGetErrorString(err) << std::endl;
+            return 1;
+        }
+        // GLEW may leave GL_INVALID_ENUM after probing extensions in a core
+        // context. Clear that known probe error here, before painter work; do not
+        // discard unrelated initialization or later rendering errors.
+        if (!lc::cli::clearGlewProbeError()) {
+            LOG_ERROR << "Unexpected OpenGL error after GLEW initialization";
+            return 1;
+        }
+        if (!GLEW_VERSION_2_1) {
+            LOG_ERROR << "OpenGL version 2.1 is not available" << std::endl;
+            return 1;
+        }
+
+        GLboolean doubleBuffered=GL_FALSE;
+        glGetBooleanv(GL_DOUBLEBUFFER, &doubleBuffered);
+        if (glGetError()!=GL_NO_ERROR || doubleBuffered!=GL_TRUE) {
+            std::cerr << "A double-buffered OpenGL context is required" << std::endl;
+            return 1;
+        }
+
+        GLint viewportLimit[2]={0,0};
+        glGetIntegerv(GL_MAX_VIEWPORT_DIMS, viewportLimit);
+        if (glGetError()!=GL_NO_ERROR ||
+                !lc::cli::framebufferFits(width,height,viewportLimit[0],viewportLimit[1])) {
+            std::cerr << "Requested image exceeds OpenGL viewport limits" << std::endl;
+            return 1;
+        }
+
+        LOG_INFO << (char*) glGetString(GL_VERSION) << std::endl;
+
+        try {
+            lcPainter.reset(lc::viewer::createCheckedOpenGLPainter(width, height));
+            lcPainter->create_resources();
+        } catch (const std::exception& error) {
+            std::cerr << "Could not initialize OpenGL painter: " << error.what() << std::endl;
+            return 1;
+        }
+
+
+#endif
+    } else {
+#ifdef LC_WITH_RHI_RENDERER
+        // Qt receives only the program name; Boost owns the CLI arguments.
+        app=std::make_unique<QGuiApplication>(qtArgc,qtArgv);
+#ifdef __APPLE__
+        constexpr auto api=lc::rhi::Api::Metal;
+#else
+        constexpr auto api=lc::rhi::Api::Vulkan;
+#endif
+        rhi=lc::rhi::createOffscreenRenderer(api);
+        auto painter=lc::rhi::createDocumentPainter();
+        rhiPainter=painter.get();
+        lcPainter=std::move(painter);
+#endif
     }
     _canvas->setPainter(lcPainter.get());
-    painterAttached=true;
 
     // Set device width/height
     _canvas->newDeviceSize(width, height);
@@ -364,28 +412,39 @@ static int runCli(int argc, char** argv) {
 
     int result=0;
     try {
-        int framebufferWidth=0, framebufferHeight=0;
-        glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
-        if (!lc::cli::framebufferFits(width,height,framebufferWidth,framebufferHeight)) {
-            std::cerr << "OpenGL framebuffer is smaller than the requested image" << std::endl;
-            result=1;
-        } else {
-            std::vector<std::uint8_t> pixels(pixelBytes);
-            if (!lc::cli::readTightBgr(width,height,pixels.data(),GL_BACK)) {
-                std::cerr << "Could not read the OpenGL framebuffer" << std::endl;
-                result=1;
-            } else {
-                std::ofstream out(fOut,std::ios::binary);
-                if (!out || !lc::cli::writeTga(out,width,height,pixels)) result=1;
-                if (out.is_open()) { out.close(); if (!out) result=1; }
-                if (result) std::cerr << "Could not write TGA output: " << fOut << std::endl;
+        std::vector<std::uint8_t> pixels(pixelBytes);
+        if (useRhi) {
+#ifdef LC_WITH_RHI_RENDERER
+            const auto image=rhi->render(rhiPainter->prepareFrame());
+            if (!image.targetReady || image.width!=width || image.height!=height ||
+                    image.rgba.size()!=std::size_t(width)*height*4)
+                throw std::runtime_error("Invalid RHI readback");
+            for (int y=0;y<height;++y) for (int x=0;x<width;++x) {
+                const auto src=(std::size_t(height-1-y)*width+x)*4;
+                const auto dst=(std::size_t(y)*width+x)*3;
+                pixels[dst]=image.rgba[src+2]; pixels[dst+1]=image.rgba[src+1]; pixels[dst+2]=image.rgba[src];
             }
+#endif
+        } else {
+#ifdef LC_WITH_LEGACY_RENDERER
+            int framebufferWidth=0, framebufferHeight=0;
+            glfwGetFramebufferSize(window,&framebufferWidth,&framebufferHeight);
+            if (!lc::cli::framebufferFits(width,height,framebufferWidth,framebufferHeight) ||
+                    !lc::cli::readTightBgr(width,height,pixels.data(),GL_BACK))
+                throw std::runtime_error("Could not read the OpenGL framebuffer");
+#endif
         }
+        std::ofstream out(fOut,std::ios::binary);
+        if (!out || !lc::cli::writeTga(out,width,height,pixels)) result=1;
+        if (out.is_open()) { out.close(); if (!out) result=1; }
+        if (result) std::cerr << "Could not write TGA output: " << fOut << std::endl;
     } catch (const std::exception& error) {
         std::cerr << "Could not produce TGA output: " << error.what() << std::endl;
         result=1;
     }
-    glfwSwapBuffers(window);
+#ifdef LC_WITH_LEGACY_RENDERER
+    if (!useRhi) glfwSwapBuffers(window);
+#endif
 
     // Phase 6 PR-6.1 — was `LuaCustomEntityManager::getInstance().removePlugins()`.
     // In luacmdinterface this call happened at process exit (single-shot

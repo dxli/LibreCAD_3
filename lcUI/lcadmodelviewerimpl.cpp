@@ -32,8 +32,14 @@ void LCADModelViewerImpl::setDocument(std::shared_ptr<lc::storage::Document> doc
     };
 }
 
+void LCADModelViewerImpl::setImageDirectory(const std::string& directory) {
+    _imageDirectory=directory;
+    for (auto* viewer : _viewers) viewer->setImageDirectory(directory);
+}
+
 LCADModelViewer* LCADModelViewerImpl::getViewer() {
     auto viewer = new LCADModelViewer(this,_viewers.size());
+    viewer->setImageDirectory(_imageDirectory);
     _viewers.push_back(viewer);
     if(_document) {
         viewer->setDocument(_document);

@@ -13,6 +13,7 @@ class LCADModelViewerImpl: public QWidget {
 public:
     LCADModelViewerImpl(QWidget* parent);
     void setDocument(std::shared_ptr<lc::storage::Document> document);
+    void setImageDirectory(const std::string& directory);
     LCADModelViewer* getViewer();
     std::shared_ptr<lc::storage::Document> document() {
         return _document;
@@ -49,6 +50,7 @@ private:
     std::vector<LCADModelViewer*> _viewers;//Store all viewers
     storage::StorageManager_SPtr _storageManager;
     int _activeView = 0;
+    std::string _imageDirectory;
 signals:
     void setActiveView(LCADViewer*,bool);
 public slots:

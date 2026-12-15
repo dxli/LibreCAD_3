@@ -66,11 +66,13 @@ class RendererBuildOptionsTests(unittest.TestCase):
         self.succeeds(WITH_LEGACY_OPENGL_RENDERER='OFF', WITH_CAIRO='ON',
                       WITH_QT_UI='OFF', WITH_LUACMDINTERFACE='OFF', WITH_UNITTESTS='ON')
 
-    def test_unmigrated_hosts_require_legacy(self):
-        for host in ('WITH_QT_UI', 'WITH_LUACMDINTERFACE'):
-            with self.subTest(host=host):
-                self.rejects('current UI/CLI hosts require', WITH_LEGACY_OPENGL_RENDERER='OFF',
-                             **{host: 'ON'})
+    def test_hosts_require_a_renderer(self):
+        self.rejects('UI and CLI hosts require a renderer', WITH_LEGACY_OPENGL_RENDERER='OFF',
+                     WITH_RHI_RENDERER='OFF', WITH_QT_UI='ON', WITH_LUACMDINTERFACE='OFF')
+        self.succeeds(WITH_LEGACY_OPENGL_RENDERER='OFF', WITH_RHI_RENDERER='ON',
+                      WITH_LUACMDINTERFACE='ON', WITH_QT_UI='OFF')
+        self.succeeds(WITH_LEGACY_OPENGL_RENDERER='OFF', WITH_RHI_RENDERER='ON',
+                      WITH_QT_UI='ON', WITH_LUACMDINTERFACE='OFF')
 
     def test_explicit_or_cached_legacy_tests_are_not_forced_off(self):
         self.rejects('WITH_RENDERING_UNITTESTS requires', WITH_LEGACY_OPENGL_RENDERER='OFF',
@@ -546,7 +548,7 @@ class ConanRendererRecipeTests(unittest.TestCase):
         for values in itertools.product((False, True), repeat=len(names)):
             options = dict(zip(names, values))
             o = types.SimpleNamespace(**options)
-            valid = ((not (o.with_qt_ui or o.with_luacmdinterface) or o.with_legacy_opengl_renderer)
+            valid = ((not (o.with_qt_ui or o.with_luacmdinterface) or o.with_legacy_opengl_renderer or o.with_rhi_renderer)
                 and (not o.with_rendering_unittests or (o.with_legacy_opengl_renderer and o.with_unittests))
                 and (not o.with_renderer_tests or (o.with_rhi_renderer and o.with_unittests)))
             with self.subTest(options=options):

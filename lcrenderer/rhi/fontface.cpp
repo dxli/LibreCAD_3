@@ -108,6 +108,9 @@ std::vector<std::string> FontRegistry::families() const {
         if (result.empty() || result.back() != item.first.first) result.push_back(item.first.first);
     return result;
 }
+bool FontRegistry::contains(const std::string& family, FontStyle style) const {
+    return fonts_.find({family,style}) != fonts_.end();
+}
 std::unique_ptr<FontFace> FontRegistry::open(const std::string& family, FontStyle style, double size,
                                              int side, std::size_t limit) const {
     const auto it = fonts_.find({family, style});

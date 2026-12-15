@@ -17,6 +17,10 @@ lcdemo*
 .idea
 build
 /build-r1/
+/build-ui/
+/build-ui-rhi/
+/build-cli-rhi/
+/build-cli-dual/
 install
 release
 CMakeLists.txt.user

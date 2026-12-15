@@ -37,4 +37,18 @@ MetalIdentity selectedMetalIdentity(QRhi* device) {
 #endif
     return result;
 }
+DeviceInfo describeDevice(QRhi* device, Api api, TextureSizeLimits limits, std::string shaderHash) {
+    const auto native=device->driverInfo();
+    const auto identity=selectedMetalIdentity(device);
+#if defined(Q_OS_MACOS) && defined(Q_PROCESSOR_X86_64)
+    constexpr auto platform=MetalPlatform::Intel;
+#elif defined(Q_OS_MACOS) && defined(Q_PROCESSOR_ARM_64)
+    constexpr auto platform=MetalPlatform::Arm64;
+#else
+    constexpr auto platform=MetalPlatform::None;
+#endif
+    return {api,QString::fromUtf8(native.deviceName).toStdString(),deviceClass(native.deviceType,platform,identity),
+            qVersion(),std::move(shaderHash),limits,
+            {int(native.deviceType),identity.registryId ? std::to_string(identity.registryId) : "",identity.registryClass}};
+}
 }}}

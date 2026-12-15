@@ -1,6 +1,7 @@
 #include "recordingadapter.h"
 #include "pathfill.h"
 #include "pathstroke.h"
+#include "pathoutline.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -21,6 +22,7 @@ template<class T> void room(std::vector<T>& values) {
     if (values.size() == values.capacity())
         values.reserve(std::max<std::size_t>(1,values.size()*2));
 }
+
 }
 
 void RecordingAdapter::new_device_size(unsigned int width,unsigned int height) {
@@ -38,16 +40,16 @@ void RecordingAdapter::source_rgba(double r,double g,double b,double a) {
     recorder_.source(r,g,b,a); source_.reset();
 }
 void RecordingAdapter::user_to_device(double* x,double* y) {
-    convert(x,y,[&](Point p){ return recorder_.state().transform.point(p); });
+    convert(x,y,[&](Point p){ return recorder_.state().transform.point(input(p)); });
 }
 void RecordingAdapter::device_to_user(double* x,double* y) {
-    convert(x,y,[&](Point p){ return recorder_.state().transform.inversePoint(p); });
+    convert(x,y,[&](Point p){ return input(recorder_.state().transform.inversePoint(p)); });
 }
 void RecordingAdapter::user_to_device_distance(double* x,double* y) {
-    convert(x,y,[&](Point p){ return recorder_.state().transform.distance(p); });
+    convert(x,y,[&](Point p){ return recorder_.state().transform.distance(input(p)); });
 }
 void RecordingAdapter::device_to_user_distance(double* x,double* y) {
-    convert(x,y,[&](Point p){ return recorder_.state().transform.inverseDistance(p); });
+    convert(x,y,[&](Point p){ return input(recorder_.state().transform.inverseDistance(p)); });
 }
 void RecordingAdapter::getTranslate(double* x,double* y) {
     require(x && y, "invalid-point");
@@ -64,7 +66,9 @@ void RecordingAdapter::restore() {
 long RecordingAdapter::pattern_create_linear(double x,double y,double u,double v) {
     const auto& t = recorder_.state().transform;
     auto gradient = std::make_shared<LinearGradient>();
-    gradient->start = t.point({x,y});
+    gradient->start = t.point(input({x,y}));
+    const auto a=input({x,y}), b=input({u,v});
+    x=a.x; y=a.y; u=b.x; v=b.y;
     // A gradient is a scalar field: transform its normal by the inverse
     // transpose, which also handles reflection and nonuniform scale.
     const double dx = u-x, dy = v-y, length = std::hypot(dx,dy);
@@ -87,7 +91,7 @@ void RecordingAdapter::pattern_add_color_stop_rgba(long id,double offset,double 
     auto& stops = it->second->stops;
     require(stops.size() < 1024, "gradient-limit");
     // Copy on write preserves saved sources and already selected snapshots.
-    if (!it->second.unique()) it->second = std::make_shared<LinearGradient>(*it->second);
+    if (it->second.use_count() != 1) it->second = std::make_shared<LinearGradient>(*it->second);
     it->second->stops.push_back({offset,{{r,g,b,a}}});
 }
 void RecordingAdapter::set_pattern_source(long id) {
@@ -109,7 +113,7 @@ void RecordingAdapter::fill() { paint(true); }
 void RecordingAdapter::point(double x,double y,double size,bool device) {
     if (source_) unavailable();
     room(sources_);
-    recorder_.point({x,y},size,device ? PointUnits::Physical : PointUnits::Model);
+    recorder_.point(input({x,y}),size,device ? PointUnits::Physical : PointUnits::Model);
     sources_.push_back({});
 }
 void RecordingAdapter::set_dash(const double* values,int count,double offset,bool scaled) {
@@ -118,21 +122,63 @@ void RecordingAdapter::set_dash(const double* values,int count,double offset,boo
     if (count) dash.assign(values,values+count);
     recorder_.dash(dash,offset,scaled);
 }
-Frame RecordingAdapter::prepareFrame() const {
-    PreparedFrameBuilder builder(width_,height_,clear_);
+Frame RecordingAdapter::prepareFrame(double pixelRatio) const {
+    require(std::isfinite(pixelRatio) && pixelRatio > 0 &&
+            width_*pixelRatio <= std::numeric_limits<int>::max() &&
+            height_*pixelRatio <= std::numeric_limits<int>::max(), "invalid-pixel-ratio");
+    PreparedFrameBuilder builder(int(std::lround(width_*pixelRatio)),
+                                 int(std::lround(height_*pixelRatio)),clear_);
+    const auto scaled = [pixelRatio](Point p) -> Point { return {p.x*pixelRatio,p.y*pixelRatio}; };
     const auto& commands = recorder_.commands();
     require(commands.size() == sources_.size(), "invalid-command-state");
     std::size_t imageIndex = 0;
     for (std::size_t i = 0; i <= commands.size(); ++i) {
         while (imageIndex < imageCommands_.size() && imageCommands_[imageIndex].before == i) {
             const auto& image = imageCommands_[imageIndex++];
-            builder.appendImage(image.image,image.origin,image.u,image.v);
+            builder.appendImage(image.image,scaled(image.origin),scaled(image.u),scaled(image.v));
         }
         if (i == commands.size()) break;
-        const auto& c = commands[i];
-        if (sources_[i]) builder.append(prepareGradientFill(c,*sources_[i]));
-        else if (c.operation == PaintOperation::Fill) builder.append(prepareFill(c));
-        else builder.append(prepareStroke(c));
+        // The recording stays in logical coordinates so input and CAD transforms
+        // remain independent of the screen. Prepare geometry at physical scale.
+        const auto append = [&](const PathCommand& c, const LinearGradient* gradient) {
+            try {
+                if (gradient) builder.append(prepareGradientFill(c,*gradient));
+                else if (c.operation == PaintOperation::Fill) builder.append(prepareFill(c));
+                else {
+                    PathCommand ring;
+                    if (prepareLinearStrokeOutline(c,ring))
+                        builder.append(prepareFill(ring,FillRule::NonZero));
+                    else builder.append(prepareStroke(c));
+                }
+            } catch (const std::exception& e) {
+                throw std::runtime_error("draw " + std::to_string(i) + " (" +
+                    std::to_string(c.path.size()) + " path elements, operation " +
+                    std::to_string(int(c.operation)) +
+                    "): " + e.what());
+            }
+        };
+        if (pixelRatio == 1) {
+            append(commands[i],sources_[i].get());
+        } else {
+            PathCommand c = commands[i];
+            for (auto& e : c.path) {
+                e.point=scaled(e.point); e.control1=scaled(e.control1); e.control2=scaled(e.control2);
+            }
+            auto& t=c.state.transform;
+            t.xx*=pixelRatio; t.xy*=pixelRatio; t.yx*=pixelRatio; t.yy*=pixelRatio;
+            t.tx*=pixelRatio; t.ty*=pixelRatio;
+            c.state.lineWidth*=pixelRatio; c.state.lineWidthCompensation*=pixelRatio;
+            if (c.state.dashScaled) {
+                for (auto& d : c.state.dash) d*=pixelRatio;
+                c.state.dashOffset*=pixelRatio;
+            }
+            if (c.pointUnits == PointUnits::Physical) c.pointDiameter*=pixelRatio;
+            if (sources_[i]) {
+                LinearGradient gradient=*sources_[i];
+                gradient.start=scaled(gradient.start); gradient.end=scaled(gradient.end);
+                append(c,&gradient);
+            } else append(c,nullptr);
+        }
     }
     return std::move(builder).finish();
 }
@@ -163,14 +209,17 @@ void RecordingAdapter::image_destroy(long id) {
     for (auto name = imageNames_.begin(); name != imageNames_.end(); ++name)
         if (name->second == id) { imageNames_.erase(name); break; }
 }
+void RecordingAdapter::clearImageCache() {
+    images_.clear(); imageNames_.clear(); imageBytes_=0;
+}
 void RecordingAdapter::image(long id,double ux,double uy,double vx,double vy,double x,double y) {
     auto it = images_.find(id); require(it != images_.end(), "invalid-image-handle");
     require(imageCommands_.size() < MaxFrameElements/6, "vertex-limit");
     const auto& t = recorder_.state().transform;
     const double w = it->second->width, h = it->second->height;
     // CAD base is the lower left; stored pixels start at the upper left.
-    const auto origin = t.point({x+vx*h,y+vy*h});
-    const auto u = t.distance({ux*w,uy*w}), v = t.distance({-vx*h,-vy*h});
+    const auto origin = t.point(input({x+vx*h,y+vy*h}));
+    const auto u = t.distance(input({ux*w,uy*w})), v = t.distance(input({-vx*h,-vy*h}));
     require(u.x*v.y != u.y*v.x, "invalid-image-placement");
     drawImage(it->second,origin,u,v);
 }

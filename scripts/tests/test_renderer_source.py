@@ -12,6 +12,8 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import struct
+import zlib
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
@@ -19,6 +21,62 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import run_renderer_checks as runner
 import validate_renderer_inventory as inventory
 import restore_renderer_macos_source_deps as macos_deps
+
+
+class ProductionSmokeEvidenceTests(unittest.TestCase):
+    @staticmethod
+    def png(geometry=True, corrupt=False):
+        def chunk(kind, data):
+            crc=zlib.crc32(kind+data) & 0xffffffff
+            return struct.pack('>I',len(data))+kind+data+struct.pack('>I',crc)
+        rows=[]
+        for y in range(240):
+            row=bytearray([40,40,40]*320)
+            if geometry:
+                for x,top in ((25,20),(240,30),(35,185)):
+                    if top<=y<top+4:row[x*3:(x+20)*3]=bytes([220,220,220])*20
+            mode=y%5
+            previous=bytes(960) if not rows else prior
+            encoded=bytearray()
+            for i,value in enumerate(row):
+                a=row[i-3] if i>=3 else 0
+                b=previous[i];c=previous[i-3] if i>=3 else 0
+                p=a+b-c;dist=(abs(p-a),abs(p-b),abs(p-c))
+                predict=(0,a,b,(a+b)//2,(a,b,c)[dist.index(min(dist))])[mode]
+                encoded.append((value-predict)&255)
+            rows.append(bytes([mode])+encoded);prior=row
+        raw=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',320,240,8,2,0,0,0))
+        raw+=chunk(b'IDAT',zlib.compress(b''.join(rows)))+chunk(b'IEND',b'')
+        return raw[:-1]+bytes([raw[-1]^1]) if corrupt else raw
+
+    def test_widget_checks_pixels_and_native_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);png=root/'frame.png';report=root/'report.json'
+            device=dict(api='metal',device='virtual',name='virtual GPU',shaderHash='a'*64,
+                        registryClass='AppleParavirtGPU',nativeType=1,registryId='123')
+            data=dict(schema=1,kind='widget-smoke',renderer='metal',width=320,height=240,
+                      geometryPixels=240,regions=dict(text=80,image=80,hatch=80),device=device)
+            png.write_bytes(self.png());report.write_text(json.dumps(data))
+            runner.validate_widget_smoke(report,png,'MAC-ARM64')
+            for key,value in [('registryClass','Other'),('nativeType',0),('registryId','0'),
+                              ('registryId',str(2**64)),('device','hardware'),('shaderHash','bad')]:
+                with self.subTest(key=key,value=value):
+                    data['device']={**device,key:value};report.write_text(json.dumps(data))
+                    with self.assertRaises(ValueError):runner.validate_widget_smoke(report,png,'MAC-ARM64')
+            data['device']=device;report.write_text(json.dumps(data))
+            for image in (self.png(False),self.png(corrupt=True),self.png()[:-8]):
+                png.write_bytes(image)
+                with self.assertRaises(ValueError):runner.validate_widget_smoke(report,png,'MAC-ARM64')
+
+    def test_cli_requires_complete_pixels_and_dimensions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'frame.tga'
+            header=bytearray(18);header[2]=2;header[12:16]=struct.pack('<HH',321,239);header[16]=24
+            raw=header+bytearray([220,220,220])*(321*239)
+            path.write_bytes(raw);runner.validate_cli_smoke(path)
+            for data in (raw[:-1],header+bytearray([40,40,40])*(321*239),bytes(18)+raw[18:]):
+                path.write_bytes(data)
+                with self.assertRaises(ValueError):runner.validate_cli_smoke(path)
 
 
 class CairoFixtureInputsTests(unittest.TestCase):
@@ -864,6 +922,8 @@ def host_graph(build,flags):
             if name=='lcui_widgets_objects':data['dependencies'].append(dict(id='lcui_objects::fixture'))
         if name in ('librecad','luacmdinterface','lcui'):
             data['dependencies']=[dict(id='lcviewer_opengl::fixture')]
+            if flags['WITH_RHI_RENDERER']:
+                data['dependencies'].append(dict(id='lcrenderer_rhi::fixture'))
             if name!='luacmdinterface':
                 data['dependencies'] += [dict(id=n+'::fixture') for n in ('lcui_objects','lcui_bindings_objects','lcui_widgets_objects')]
                 data['sources']=[dict(path=str(build/p),isGenerated=True) for p in object_paths+binding_paths+widget_paths]
@@ -2826,7 +2886,8 @@ class SourceWorkflowTests(unittest.TestCase):
                 profile='dual-python' if tests=='ON' else 'legacy'
                 env=dict(R1_SCOPE='cli',R1_PLATFORM=platform,R1_TESTS=tests,R1_LUA_INCLUDE='/lua/include',
                          R1_LUA_LIBRARY='/lua/lib',R1_MAC_PREFIX='/brew',R1_BOOST_ROOT='/conan-boost',
-                         R1_HOST_PROFILE=profile,QT_ROOT_DIR='/qt',PATH=os.environ.get('PATH',''))
+                         R1_HOST_PROFILE=profile,QT_ROOT_DIR='/qt',R1_VULKAN_ROOT='/vulkan',
+                         PATH=os.environ.get('PATH',''))
                 with self.subTest(platform=platform,tests=tests),patch.dict(os.environ,env,clear=True),patch.object(subprocess,'run') as run:
                     with self.assertRaises(SystemExit) as ended:exec(compile(code,'CLI source scope','exec'),{})
                     self.assertEqual(0,ended.exception.code);self.assertEqual(1,run.call_count)
@@ -2902,7 +2963,8 @@ class SourceWorkflowTests(unittest.TestCase):
                 env=dict(R1_SCOPE=scope,R1_PLATFORM=platform,R1_TESTS=tests,
                     R1_HOST_PROFILE='dual-python' if tests=='ON' else 'legacy',QT_ROOT_DIR='/qt',
                     R1_MAC_PREFIX='/brew',R1_BOOST_ROOT='/conan-boost',
-                    R1_LUA_INCLUDE='/lua/include',R1_LUA_LIBRARY='/lua/lib')
+                    R1_LUA_INCLUDE='/lua/include',R1_LUA_LIBRARY='/lua/lib',
+                    R1_VULKAN_ROOT='/vulkan',PATH=os.environ.get('PATH',''))
                 with self.subTest(platform=platform,scope=scope,tests=tests),patch.dict(os.environ,env), \
                         patch.object(subprocess,'run') as run:
                     with self.assertRaises(SystemExit) as stopped:exec(compile(code,'source persistence CLI step','exec'),{})

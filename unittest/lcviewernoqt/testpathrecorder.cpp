@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 #include "painters/pathrecorder.h"
+#include "painters/recordingadapter.h"
+#include "painters/rendererchoice.h"
 #include "painters/pathgeometry_curve.h"
 #include "painters/pathstroke.h"
 #include "painters/pathantialias.h"
@@ -26,6 +28,80 @@
 
 namespace {
 using namespace lc::viewer::render;
+TEST(RendererChoiceTest, RequiresCompiledNativeBackend) {
+    for (auto native : {RendererChoice::Metal,RendererChoice::Vulkan}) {
+        const auto other=native == RendererChoice::Metal ? RendererChoice::Vulkan : RendererChoice::Metal;
+        EXPECT_EQ(RendererChoice::Legacy,selectRenderer("auto",{true,true,native}));
+        EXPECT_EQ(native,selectRenderer("auto",{false,true,native}));
+        EXPECT_EQ(native,selectRenderer(rendererName(native),{false,true,native}));
+        EXPECT_THROW(selectRenderer(rendererName(other),{true,true,native}),std::invalid_argument);
+        EXPECT_THROW(selectRenderer(rendererName(native),{true,false,native}),std::invalid_argument);
+        EXPECT_THROW(selectRenderer("legacy-opengl",{false,true,native}),std::invalid_argument);
+        EXPECT_THROW(selectRenderer("auto",{false,false,native}),std::invalid_argument);
+    }
+}
+TEST(RecordingAdapterTest, CadCoordinatesMatchLegacyTransformAndArcDirection) {
+    RecordingAdapter p({},true);
+    p.scale(2); p.translate(3,4);
+    double x=5,y=6;
+    p.user_to_device(&x,&y);
+    EXPECT_DOUBLE_EQ(16,x); EXPECT_DOUBLE_EQ(-4,y);
+    p.device_to_user(&x,&y);
+    EXPECT_DOUBLE_EQ(5,x); EXPECT_DOUBLE_EQ(6,y);
+    p.new_path(); p.arcNegative(0,0,2,0,1.5707963267948966);
+    const auto& path=p.recorder().path();
+    ASSERT_GE(path.size(),2u);
+    EXPECT_NEAR(6,path.back().point.x,1e-12);
+    EXPECT_DOUBLE_EQ(4,path.back().point.y);
+}
+TEST(RecordingAdapterTest, PhysicalScalePreservesRecordingAndImagePlacement) {
+    RecordingAdapter p;
+    p.new_device_size(100,80);
+    auto image=std::make_shared<ImagePixels>();
+    image->width=1; image->height=1; image->rgba={255,255,255,255};
+    p.drawImage(image,{4,6},{8,0},{0,10});
+    const auto normal=p.prepareFrame(), scaled=p.prepareFrame(1.25);
+    EXPECT_EQ(125,scaled.width); EXPECT_EQ(100,scaled.height);
+    ASSERT_EQ(normal.imageVertices.size(),scaled.imageVertices.size());
+    ASSERT_FALSE(normal.imageVertices.empty());
+    for (std::size_t i=0;i<normal.imageVertices.size();++i) {
+        EXPECT_FLOAT_EQ(normal.imageVertices[i].x*1.25f,scaled.imageVertices[i].x);
+        EXPECT_FLOAT_EQ(normal.imageVertices[i].y*1.25f,scaled.imageVertices[i].y);
+    }
+    EXPECT_EQ(100,p.prepareFrame().width);
+    EXPECT_THROW(p.prepareFrame(0),std::invalid_argument);
+    EXPECT_THROW(p.prepareFrame(std::numeric_limits<double>::infinity()),std::invalid_argument);
+}
+TEST(RecordingAdapterTest, AntialiasedRectangleStrokeUsesDisjointBoundary) {
+    RecordingAdapter p;
+    p.new_device_size(100,80);
+    p.line_width(4); p.rectangle(10,10,30,20); p.stroke();
+    for (double ratio : {1.,1.25,2.}) {
+        const auto frame=p.prepareFrame(ratio);
+        ASSERT_EQ(1u,frame.draws.size());
+        EXPECT_TRUE(frame.draws[0].hasBoundaryCoverage());
+        EXPECT_EQ(int(100*ratio),frame.width);
+    }
+    // The rectangle conversion must not change subsequent recordings.
+    ASSERT_EQ(1u,p.recorder().commands().size());
+    EXPECT_EQ(PaintOperation::Stroke,p.recorder().commands()[0].operation);
+}
+TEST(RecordingAdapterTest, AntialiasedPolylineUsesDisjointBoundary) {
+    RecordingAdapter p; p.new_device_size(100,80); p.line_width(2);
+    p.move_to(10,10); p.line_to(50,10); p.line_to(50,50); p.stroke();
+    const auto frame=p.prepareFrame();
+    ASSERT_EQ(1u,frame.draws.size());
+    EXPECT_TRUE(frame.draws[0].hasBoundaryCoverage());
+}
+TEST(RecordingAdapterTest, CircularOutlineAndDisconnectedLinesPrepareWithCoverage) {
+    RecordingAdapter p; p.new_device_size(100,80); p.line_width(2);
+    p.circle(25,25,10); p.stroke();
+    p.move_to(10,50); p.line_to(40,50); p.move_to(60,50); p.line_to(90,50); p.stroke();
+    const auto frame=p.prepareFrame(1.25);
+    ASSERT_EQ(2u,frame.draws.size());
+    EXPECT_TRUE(frame.draws[0].hasBoundaryCoverage());
+    EXPECT_TRUE(frame.draws[1].hasBoundaryCoverage());
+}
 namespace json = rapidjson;
 // Lvalue accessors expose const views; snapshot copies, takeSnapshot transfers.
 static_assert(std::is_same<decltype(std::declval<PathRecorder&>().state()), const PaintState&>::value, "mutable lvalue view");

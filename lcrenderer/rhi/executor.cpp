@@ -261,7 +261,8 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
     cb->beginPass(target, QColor::fromRgbF(frame.clear[0], frame.clear[1], frame.clear[2], frame.clear[3]), {1, 0}, updates);
     pending.batch = nullptr;
     cb->setGraphicsPipeline(pipelines->base()); cb->setShaderResources(bindings.get());
-    cb->setViewport({0, 0, float(frame.width), float(frame.height)});
+    const auto targetSize = target->pixelSize();
+    cb->setViewport({0, 0, float(targetSize.width()), float(targetSize.height())});
     if (!frame.vertices.empty() || !frame.analyticLines.empty() || !frame.coverageBoundaries.empty() || !frame.imageVertices.empty()) {
         const QRhiCommandBuffer::VertexInput baseInput(vertexBuffer, 0);
         cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : indexBuffer, 0,

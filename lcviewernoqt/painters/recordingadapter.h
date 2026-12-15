@@ -13,10 +13,14 @@ namespace lc { namespace viewer { namespace render {
 class RecordingAdapter : public LcPainter {
 public:
     using ImageResolver = std::function<std::shared_ptr<const ImagePixels>(const std::string&)>;
-    explicit RecordingAdapter(ImageResolver resolver = {}) : imageResolver_(std::move(resolver)) {}
+    explicit RecordingAdapter(ImageResolver resolver = {}, bool cad = false)
+        : imageResolver_(std::move(resolver)), cad_(cad) {}
     void create_resources() override {}
     void new_device_size(unsigned int width, unsigned int height) override;
-    Frame prepareFrame() const; // repeatable; retains recorded commands
+    // Record in logical pixels; prepare in target pixels for the current display.
+    Frame prepareFrame(double pixelRatio = 1) const;
+    // Drop lookup handles when the document's asset directory changes.
+    void clearImageCache();
     // Append an owned image in target coordinates without changing the path.
     void drawImage(std::shared_ptr<const ImagePixels> image, Point origin, Point u, Point v);
     const PathRecorder& recorder() const & { return recorder_; }
@@ -27,20 +31,20 @@ public:
     void new_sub_path() override { recorder_.newSubPath(); }
     void clear(double r, double g, double b) override { clear(r,g,b,1); }
     void clear(double r, double g, double b, double a) override;
-    void move_to(double x, double y) override { recorder_.moveTo({x,y}); }
-    void line_to(double x, double y) override { recorder_.lineTo({x,y}); }
+    void move_to(double x, double y) override { recorder_.moveTo(input({x,y})); }
+    void line_to(double x, double y) override { recorder_.lineTo(input({x,y})); }
     void lineWidthCompensation(double v) override { recorder_.lineWidthCompensation(v); }
     void line_width(double v) override { recorder_.lineWidth(v); }
     double scale() override { return recorder_.state().transform.scale(); }
     void scale(double s) override { recorder_.scale(s); }
     void rotate(double r) override { recorder_.rotate(r); }
-    void arc(double x,double y,double r,double s,double e) override { recorder_.arc({x,y},r,s,e); }
-    void arcNegative(double x,double y,double r,double s,double e) override { recorder_.arc({x,y},r,s,e,true); }
-    void circle(double x,double y,double r) override { recorder_.circle({x,y},r); }
+    void arc(double x,double y,double r,double s,double e) override { recorder_.arc(input({x,y}),r,cad_?-s:s,cad_?-e:e); }
+    void arcNegative(double x,double y,double r,double s,double e) override { recorder_.arc(input({x,y}),r,cad_?-s:s,cad_?-e:e,true); }
+    void circle(double x,double y,double r) override { recorder_.circle(input({x,y}),r); }
     void ellipse(double x,double y,double rx,double ry,double s,double e,double r=0) override {
-        recorder_.ellipse({x,y},rx,ry,s,e,r);
+        recorder_.ellipse(input({x,y}),rx,ry,cad_?-s:s,cad_?-e:e,cad_?-r:r,cad_);
     }
-    void rectangle(double x,double y,double w,double h) override { recorder_.rectangle({x,y},w,h); }
+    void rectangle(double x,double y,double w,double h) override { recorder_.rectangle(input({x,y}),w,cad_?-h:h); }
     void stroke() override;
     void source_rgb(double r,double g,double b) override { source_rgba(r,g,b,1); }
     void source_rgba(double r,double g,double b,double a) override;
@@ -53,9 +57,9 @@ public:
     void select_font_face(const char*,const char*) override;
     void text(const char*) override;
     TextExtends text_extends(const char*) override;
-    void quadratic_curve_to(double a,double b,double x,double y) override { recorder_.quadraticTo({a,b},{x,y}); }
+    void quadratic_curve_to(double a,double b,double x,double y) override { recorder_.quadraticTo(input({a,b}),input({x,y})); }
     void curve_to(double a,double b,double c,double d,double x,double y) override {
-        recorder_.cubicTo({a,b},{c,d},{x,y});
+        recorder_.cubicTo(input({a,b}),input({c,d}),input({x,y}));
     }
     void save() override;
     void restore() override;
@@ -84,6 +88,8 @@ public:
     void deleteEntityCached(unsigned long) override {}
     std::vector<std::string> getFontList() const override;
     void addFontsFromPath(const std::vector<std::string>&) override;
+protected:
+    Point input(Point p) const { if (cad_) p.y=-p.y; return p; }
 private:
     void paint(bool fill);
     PathRecorder recorder_;
@@ -100,6 +106,7 @@ private:
         Point origin, u, v;
     };
     ImageResolver imageResolver_;
+    bool cad_;
     std::map<long,std::shared_ptr<const ImagePixels>> images_;
     std::map<std::string,long> imageNames_;
     std::size_t imageBytes_ = 0;

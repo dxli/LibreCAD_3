@@ -40,6 +40,7 @@ class FontRegistry {
 public:
     void add(std::string family, FontStyle style, QByteArray bytes);
     std::vector<std::string> families() const;
+    bool contains(const std::string& family, FontStyle style) const;
     std::unique_ptr<FontFace> open(const std::string& family, FontStyle style, double size,
                                    int pageSide, std::size_t atlasBytes) const;
 private:

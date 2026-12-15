@@ -17,6 +17,7 @@ public:
     void save() override;
     void restore() override;
     std::vector<std::string> getFontList() const override;
+    void addFontsFromPath(const std::vector<std::string>& paths) override;
 private:
     struct State { std::string family; FontStyle style = FontStyle::Regular; double size = 1; bool device = false; };
     struct Face {
@@ -26,9 +27,11 @@ private:
     };
     Face& face();
     double pixelSize() const;
+    double layoutScale() const;
     std::shared_ptr<const viewer::render::ImagePixels> glyphImage(Face& face, const Glyph& glyph,
                                                                  const std::array<double,4>& color);
     std::shared_ptr<const FontRegistry> fonts_;
+    std::string defaultFamily_;
     State state_;
     std::vector<State> stack_;
     std::map<std::tuple<std::string,FontStyle,double>,Face> faces_;

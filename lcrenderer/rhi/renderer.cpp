@@ -126,20 +126,8 @@ struct OffscreenRenderer::Impl {
         const int maximum = device->resourceLimit(QRhi::TextureSizeMax);
         require(minimum > 0 && maximum >= minimum, "Unavailable RHI texture capability limits");
         if (policyLimit < minimum) throw std::invalid_argument("Texture policy is below the device minimum");
-        const auto native = device->driverInfo();
-        const auto identity = detail::selectedMetalIdentity(device.get());
-#if defined(Q_OS_MACOS) && defined(Q_PROCESSOR_X86_64)
-        const auto metalPlatform = api == Api::Metal ? detail::MetalPlatform::Intel : detail::MetalPlatform::None;
-#elif defined(Q_OS_MACOS) && defined(Q_PROCESSOR_ARM_64)
-        const auto metalPlatform = api == Api::Metal ? detail::MetalPlatform::Arm64 : detail::MetalPlatform::None;
-#else
-        constexpr auto metalPlatform = detail::MetalPlatform::None;
-#endif
-        const auto kind = detail::deviceClass(native.deviceType, metalPlatform, identity);
-        info = {api, QString::fromUtf8(native.deviceName).toStdString(), kind, qVersion(),
-                executor.shaderIdentity().toStdString(), {minimum, maximum, std::min(policyLimit, maximum)},
-                {int(native.deviceType), identity.registryId ? std::to_string(identity.registryId) : "",
-                 identity.registryClass}};
+        info=detail::describeDevice(device.get(),api,{minimum,maximum,std::min(policyLimit,maximum)},
+                                    executor.shaderIdentity().toStdString());
     }
     void checkOwner() const {
         if (std::this_thread::get_id() != owner) throw std::logic_error("RHI access requires its owner thread");

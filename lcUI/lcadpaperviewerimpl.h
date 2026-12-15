@@ -12,6 +12,7 @@ class LCADPaperViewerImpl: public QObject {
 public:
     LCADPaperViewerImpl(QWidget* parent);
     void setDocument(std::shared_ptr<lc::storage::Document> document);
+    void setImageDirectory(const std::string& directory);
     LCADPaperViewer* getViewer();
     std::shared_ptr<lc::storage::Document> document() {
         return _document;
@@ -51,6 +52,7 @@ private:
     std::vector<LCADPaperViewer*> _viewers;//Store all viewers
     storage::StorageManager_SPtr _storageManager;
     int _activeView = 0;
+    std::string _imageDirectory;
     QWidget* _parent;
 signals:
     void setActiveView(LCADViewer*,bool);

@@ -10,6 +10,23 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### Provisional application integration — 2026-12-14
+
+The viewer owns a single CPU painter and a private GL or QRhi surface. Backend
+selection is shared with the CLI; auto selects legacy when compiled. QRhi uses
+the widget's device and prepares geometry at the display pixel ratio. The CLI
+uses the offscreen executor and writes bottom-up TGA. Document image paths and
+the embedded font are resolved on the CPU. A failed widget retains its document
+and offers a retry.
+
+The source smoke now captures a real widget with text, an image, a solid hatch,
+a circle and a dimension. Independent PNG decoding checks the fixture regions
+and native device identity; CLI smoke checks the real TGA. Native hardware and
+five-platform source results must be recorded against the exact candidate.
+These checks do not close R3/R4, package, hardware, release or D1–D6 gates.
+Remaining work includes broader drawable and interaction coverage, asset and
+font fidelity, loss/reparent tests, installed provenance and package qualification.
+
 On 2026-10-22 the user explicitly approved provisional R1 build/factory/test
 integration using QRhi, Vulkan on Windows/Linux and Metal on macOS, with legacy
 remaining the default and all native-platform, D1–D6 and release gates open.

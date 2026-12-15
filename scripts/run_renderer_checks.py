@@ -244,6 +244,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/painters/coverageboundary.cpp', 'lcviewernoqt/painters/coverageboundary.h',
     'lcviewernoqt/painters/pathfill.cpp', 'lcviewernoqt/painters/pathframe.cpp', 'lcviewernoqt/painters/pathframe.h',
     'lcviewernoqt/painters/recordingadapter.cpp', 'lcviewernoqt/painters/recordingadapter.h',
+    'lcviewernoqt/painters/rendererchoice.h',
     'lcviewernoqt/painters/pathcoverage.cpp', 'lcviewernoqt/painters/pathcoverage.h',
     'lcviewernoqt/painters/pathgradient.cpp', 'lcviewernoqt/painters/pathgradient.h',
     'lcviewernoqt/painters/pathgeometry.cpp', 'lcviewernoqt/painters/pathgeometry_curve.h',
@@ -259,11 +260,15 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/painters/pathrecorder.h', 'lcviewernoqt/painters/pathpoint.h',
     'lcviewernoqt/painters/renderlimits.h',
     'lcviewernoqt/painters/pathstroke.cpp',
+    'lcviewernoqt/painters/pathoutline.cpp', 'lcviewernoqt/painters/pathoutline.h',
     'lcviewernoqt/painters/geometrycache.h', 'lcviewernoqt/painters/geometrycache.cpp',
     'lcviewernoqt/painters/textunicode.h', 'lcviewernoqt/painters/textunicode.cpp',
     'lcviewernoqt/painters/glyphatlas.h', 'lcviewernoqt/painters/glyphatlas.cpp',
     'lcrenderer/rhi/fontface.cpp', 'lcrenderer/rhi/fontface_p.h',
     'lcrenderer/rhi/textpainter.cpp', 'lcrenderer/rhi/textpainter_p.h',
+    'lcrenderer/rhi/widgetrenderer.cpp', 'lcrenderer/rhi/widgetrenderer.h',
+    'lcrenderer/rhi/documentpainter.h',
+    'lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf',
     'lcrenderer/rhi/imageasset.cpp', 'lcrenderer/rhi/imageasset_p.h',
     'lcviewernoqt/painters/pathhatchtile.h', 'lcviewernoqt/painters/hatchtiler.cpp',
 })
@@ -774,9 +779,9 @@ CPU_PUBLIC_HEADERS=('painters/lcpainter.h','painters/createpainter.h','painters/
     'painters/coverageboundary.h','painters/renderframe.h','painters/imagepixels.h','painters/rendersnapshot.h',
     'painters/pathtransform.h','painters/pathcommand.h','painters/pathrecordinglimits.h','painters/pathrecorder.h','painters/pathgeometry.h',
     'painters/pathpoint.h','painters/pathgradient.h','painters/textunicode.h','painters/glyphatlas.h',
-    'painters/pathcoverage.h',
+    'painters/pathcoverage.h','painters/pathoutline.h',
     'painters/pathgeometry_curve.h','painters/pathcap.h','painters/pathdash.h','painters/pathstroke.h','painters/pathantialias.h','painters/pathfill.h','painters/pathhatch.h','painters/pathhatchtile.h',
-    'painters/regiongeometry.h','painters/regiongradient.h','painters/regionhatch.h','painters/pathframe.h','painters/recordingadapter.h','documentcanvas.h','lcdrawoptions.h')
+    'painters/regiongeometry.h','painters/regiongradient.h','painters/regionhatch.h','painters/pathframe.h','painters/recordingadapter.h','painters/rendererchoice.h','documentcanvas.h','lcdrawoptions.h')
 CPU_HEADER_TEMPLATE='unittest/lcviewernoqt/cpu_headercheck.cpp.in'
 
 
@@ -1127,7 +1132,9 @@ def production_inputs(hosts=False):
     paths=subprocess.check_output(['git','ls-files','--cached','--others','--exclude-standard','-z'],
         cwd=inventory.REPO_ROOT).decode().split('\0')
     result = {p:sha256((inventory.REPO_ROOT/p).read_bytes()) for p in sorted(set(paths)) if p and
-        (p == CAIRO_IMAGE_FIXTURE or Path(p).suffix in ('.c','.cpp','.h','.hpp','.in','.cmake','.vert','.frag') or Path(p).name in ('CMakeLists.txt','conanfile.py')
+        (p == CAIRO_IMAGE_FIXTURE or (hosts and p == 'scripts/tests/fixtures/cli-resource-text.lua') or
+         p == 'lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf' or
+         Path(p).suffix in ('.c','.cpp','.h','.hpp','.in','.cmake','.vert','.frag') or Path(p).name in ('CMakeLists.txt','conanfile.py')
          or (hosts and p.startswith(('lcUI/','res/','lcUIPy/'))))
         and (inventory.REPO_ROOT/p).is_file()}
     if CAIRO_IMAGE_FIXTURE not in result:raise ValueError('Missing Cairo image fixture')
@@ -1181,8 +1188,9 @@ def host_object_graph(build,flags):
         if target.get('type')!=('SHARED_LIBRARY' if name=='lcui' else 'EXECUTABLE'):
             raise ValueError('Wrong host artifact type: '+name)
         deps={d['id'] for d in target.get('dependencies',[])}
-        if targets['lcviewer_opengl']['id'] not in deps or (flags['WITH_RHI_RENDERER'] and targets['lcrenderer_rhi']['id'] in deps):
-            raise ValueError('Host must retain its legacy, not RHI, factory dependency')
+        if (targets['lcviewer_opengl']['id'] not in deps or
+                (flags['WITH_RHI_RENDERER'] and targets['lcrenderer_rhi']['id'] not in deps)):
+            raise ValueError('Host is missing a selected renderer dependency')
         if name=='luacmdinterface':continue
         # File API source paths are relative to the top-level source tree,
         # including generated objects when CI builds inside the checkout.
@@ -1309,6 +1317,101 @@ def installed_cli_loads(raw,prefix,installed,macos,windows=False):
     return dict(libraries=loaded,loader_log_sha256=sha256(raw))
 
 
+SMOKE_REGIONS={'text':(20,15,180,50),'image':(235,25,45,50),'hatch':(30,180,65,48)}
+
+
+def png_geometry_pixels(raw, regions=None):
+    """Decode the bounded 8-bit RGB(A) PNG emitted by the widget smoke."""
+    import struct
+    if raw[:8]!=b'\x89PNG\r\n\x1a\n':raise ValueError('Invalid PNG signature')
+    pos=8;compressed=bytearray();header=None;ended=False
+    while pos+12<=len(raw):
+        size=int.from_bytes(raw[pos:pos+4],'big');kind=raw[pos+4:pos+8]
+        if size>len(raw)-pos-12:raise ValueError('Truncated PNG chunk')
+        payload=raw[pos+8:pos+8+size];crc=int.from_bytes(raw[pos+8+size:pos+12+size],'big')
+        if zlib.crc32(kind+payload)&0xffffffff!=crc:raise ValueError('Invalid PNG CRC')
+        if kind==b'IHDR':
+            if header or pos!=8 or size!=13:raise ValueError('Invalid PNG header')
+            header=struct.unpack('>IIBBBBB',payload)
+        elif kind==b'IDAT':compressed.extend(payload)
+        elif kind==b'IEND':
+            if size or pos+12!=len(raw):raise ValueError('Invalid PNG end')
+            ended=True;break
+        pos+=12+size
+    if not header or not ended:raise ValueError('Incomplete PNG')
+    w,h,depth,color,compression,filtering,interlace=header
+    if not (320<=w<=1280 and 240<=h<=960 and abs(w/320-h/240)<0.01) or depth!=8 or color not in (2,6) or (compression,filtering,interlace)!=(0,0,0):
+        raise ValueError('Unsupported widget PNG')
+    channels=3 if color==2 else 4;stride=w*channels;expected=(stride+1)*h
+    decoder=zlib.decompressobj()
+    data=decoder.decompress(compressed,expected+1)
+    if len(data)!=expected or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+        raise ValueError('Invalid PNG payload')
+    previous=bytearray(stride);bright=0
+    counts={name:0 for name in (regions or {})}
+    for y in range(h):
+        start=y*(stride+1);mode=data[start];row=bytearray(data[start+1:start+1+stride])
+        if mode>4:raise ValueError('Invalid PNG filter')
+        for i in range(stride):
+            a=row[i-channels] if i>=channels else 0;b=previous[i]
+            c=previous[i-channels] if i>=channels else 0
+            if mode==1:predict=a
+            elif mode==2:predict=b
+            elif mode==3:predict=(a+b)//2
+            elif mode==4:
+                p=a+b-c;pa,pb,pc=abs(p-a),abs(p-b),abs(p-c)
+                predict=a if pa<=pb and pa<=pc else b if pb<=pc else c
+            else:predict=0
+            row[i]=(row[i]+predict)&255
+        for i in range(0,stride,channels):
+            if min(row[i:i+3])<=160:continue
+            bright+=1
+            x=i//channels
+            for name,(left,top,width,height) in (regions or {}).items():
+                if int(left*w/320)<=x<int((left+width)*w/320) and int(top*h/240)<=y<int((top+height)*h/240):
+                    counts[name]+=1
+        previous=row
+    return (bright,counts) if regions is not None else bright
+
+
+def validate_widget_smoke(report, png, platform):
+    """Check the real widget's backend and native device evidence."""
+    data=read_json(report)
+    raw=inventory._bounded_bytes(png,16*1024*1024)
+    api='metal' if platform.startswith('MAC-') else 'vulkan'
+    device=data.get('device',{})
+    expected='virtual' if platform.startswith('MAC-') else 'software'
+    if (data.get('schema')!=1 or data.get('kind')!='widget-smoke' or data.get('renderer')!=api or
+            device.get('api')!=api or device.get('device')!=expected or not device.get('name') or
+            not re.fullmatch(r'[0-9a-f]{64}',device.get('shaderHash','')) or
+            not isinstance(data.get('geometryPixels'),int) or data['geometryPixels']<20 or
+            raw[:8]!=b'\x89PNG\r\n\x1a\n' or len(raw)<33 or raw[12:16]!=b'IHDR' or
+            int.from_bytes(raw[16:20],'big')!=data.get('width') or
+            int.from_bytes(raw[20:24],'big')!=data.get('height')):
+        raise ValueError('Invalid widget smoke evidence')
+    bright,regions=png_geometry_pixels(raw,SMOKE_REGIONS)
+    if bright<20 or any(count<20 for count in regions.values()) or data.get('regions')!=regions:
+        raise ValueError('Widget PNG is missing fixture geometry')
+    if platform.startswith('MAC-'):
+        identity=(device.get('registryClass'),device.get('nativeType'))
+        allowed={('MAC-X64','AppleParavirtAccelerator',0),('MAC-X64','AppleParavirtAccelerator',4),
+                 ('MAC-ARM64','AppleParavirtGPU',1)}
+        registry=device.get('registryId','')
+        if ((platform,*identity) not in allowed or not re.fullmatch(r'[1-9][0-9]{0,19}',registry)
+                or int(registry)>2**64-1):
+            raise ValueError('Invalid virtual Metal widget identity')
+    return dict(report_sha256=sha256(report.read_bytes()),image_sha256=sha256(raw),device=device)
+
+
+def validate_cli_smoke(path, width=321, height=239):
+    raw=inventory._bounded_bytes(path,18+width*height*3)
+    if (len(raw)!=18+width*height*3 or raw[2]!=2 or raw[16]!=24 or raw[17]!=0 or
+            int.from_bytes(raw[12:14],'little')!=width or int.from_bytes(raw[14:16],'little')!=height or
+            sum(1 for i in range(18,len(raw),3) if min(raw[i:i+3])>180)<20):
+        raise ValueError('Invalid CLI smoke output or missing document geometry')
+    return dict(image_sha256=sha256(raw),width=width,height=height)
+
+
 def build_host_source(args):
     """Fresh real UI/CLI host build using installed SDKs, never a GUI-less alias."""
     if args.platform!=native_platform():raise ValueError('Host builds require the matching native platform')
@@ -1431,6 +1534,39 @@ def build_host_source(args):
     artifacts=library_artifacts(build,libraries+(['lcui_bindings_objects','lcui_objects','lcui_widgets_objects'] if ui else [])+host_names+(['lcunittest'] if tests else []),
         types=('STATIC_LIBRARY','SHARED_LIBRARY','OBJECT_LIBRARY','EXECUTABLE'))
     app=lambda name:build/'bin'/(name+('.exe' if sys.platform=='win32' else ''))
+    widget_smoke=None
+    if getattr(args,'host_widget_smoke',False):
+        if not ui or not flags['WITH_RHI_RENDERER']:
+            raise ValueError('Widget smoke requires a dual UI host')
+        api='metal' if args.platform.startswith('MAC-') else 'vulkan'
+        report=directory/'widget-smoke.json';png=directory/'widget-smoke.png'
+        command=[str(app('librecad')),'--renderer='+api,'--render-smoke=widget',
+                 '--renderer-report='+str(report),'--render-output='+str(png)]
+        smoke_env=dict(env,QT_QPA_PLATFORM='cocoa' if api=='metal' else
+                       'windows' if sys.platform=='win32' else 'xcb')
+        if sys.platform.startswith('linux'):
+            xvfb=shutil.which('xvfb-run')
+            if not xvfb:raise ValueError('Widget smoke requires xvfb-run')
+            command=[xvfb,'-a',*command]
+        step(command,'widget-smoke',environment=smoke_env)
+        widget_smoke=validate_widget_smoke(report,png,args.platform)
+    cli_smoke=None
+    if getattr(args,'host_cli_smoke',False):
+        if not cli or not flags['WITH_RHI_RENDERER']:
+            raise ValueError('CLI smoke requires a dual CLI host')
+        api='metal' if args.platform.startswith('MAC-') else 'vulkan'
+        output=directory/'cli-smoke.tga'
+        fixture=(inventory.REPO_ROOT/'scripts/tests/fixtures/cli-resource-text.lua').resolve()
+        command=[str(app('luacmdinterface')),'--renderer='+api,'-i',fixture.as_uri(),
+                 '-w','321','-h','239','-o',str(output)]
+        smoke_env=dict(env,QT_QPA_PLATFORM='cocoa' if api=='metal' else
+                       'windows' if sys.platform=='win32' else 'xcb')
+        if sys.platform.startswith('linux'):
+            xvfb=shutil.which('xvfb-run')
+            if not xvfb:raise ValueError('CLI smoke requires xvfb-run')
+            command=[xvfb,'-a',*command]
+        step(command,'cli-smoke',environment=smoke_env)
+        cli_smoke=validate_cli_smoke(output)
     if cli:
         where=step([str(app('luacmdinterface')),'--help'],'cli-help',1)
         help_text=(where/'stdout.log').read_bytes()
@@ -1495,9 +1631,9 @@ def build_host_source(args):
         source_revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=inventory.REPO_ROOT,text=True).strip(),
         commands=commands,observed=observed,ui_objects=objects,artifacts_sha256=artifacts,
         discovered_ids=discovered,executed_non_widget_ids=selection['required_ids'],test_origins=selection['origins'],
-        unexecuted_widget_ids=selection['widget_ids'],runtime_graphics_executed=False,cli_help_executed=cli,
+        unexecuted_widget_ids=selection['widget_ids'],runtime_graphics_executed=widget_smoke is not None,cli_help_executed=cli,
         cli_format_rejections_executed=cli,
-        installation=installation,installed_python_executed=False,
+        installation=installation,installed_python_executed=False,widget_smoke=widget_smoke,cli_smoke=cli_smoke,
         profile_budget_seconds=1200,command_timeout_seconds=args.timeout)
     (directory/'host-build.json').write_text(json.dumps(record,indent=2)+'\n')
     print('R1 host source: PASS ('+args.host_kind+'/'+args.host_profile+', tests '+args.host_tests+'; not GUI/runtime acceptance); '+str(directory))
@@ -2091,6 +2227,8 @@ def main():
     parser.add_argument('--host-kind',choices=('both','ui','cli'),help='Real host selection (default both); never an SDK fallback')
     parser.add_argument('--host-no-persistence',action='store_true',help='Explicit persistence OFF; requires --host-kind cli')
     parser.add_argument('--host-install',action='store_true',help='Install, move and loader-audit a native CLI-only profile using its selected SDKs')
+    parser.add_argument('--host-widget-smoke',action='store_true',help='Render a real document on the selected native RHI widget')
+    parser.add_argument('--host-cli-smoke',action='store_true',help='Render a real script through the native RHI CLI')
     parser.add_argument('--host-tests',choices=('ON','OFF'),help='Host unit-test selection (default ON); OFF forbids GTest discovery')
     parser.add_argument('--host-cairo',action='store_true',help='Also require the installed Cairo provider and its host test')
     parser.add_argument('--platform',choices=sorted(inventory.CASE_PLATFORMS),help='Exact native platform for production/host builds')
@@ -2153,7 +2291,11 @@ def main():
         if args.host_install and args.host_kind!='cli':
             parser.error('--host-install requires a native --host-kind cli profile')
         if args.host_tests is None:args.host_tests='ON'
-    elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install:
+        if args.host_widget_smoke and (args.host_kind=='cli' or not args.host_profile.startswith('dual')):
+            parser.error('--host-widget-smoke requires a dual UI host')
+        if args.host_cli_smoke and (args.host_kind=='ui' or not args.host_profile.startswith('dual')):
+            parser.error('--host-cli-smoke requires a dual CLI host')
+    elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install or args.host_widget_smoke or args.host_cli_smoke:
         parser.error('Host profile/test/Cairo arguments require --host-builds')
     if args.production_builds or args.host_builds or args.library_tests:
         if not args.platform:parser.error('Production/host builds require --platform')

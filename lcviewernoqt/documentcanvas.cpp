@@ -189,7 +189,13 @@ void DocumentCanvas::autoScale(LcPainter& painter) {
 }
 
 void DocumentCanvas::setDisplayArea(LcPainter& painter, const lc::geo::Area& area) {
-    double zoom = std::min(_deviceWidth / area.width(), _deviceHeight / area.height());
+    if (!_deviceWidth || !_deviceHeight) return;
+    // Empty drawings and horizontal/vertical lines have a zero extent.
+    const double span=std::max({area.width(),area.height(),1.0});
+    const double width=area.width() > 0 ? area.width() : span;
+    const double height=area.height() > 0 ? area.height() : span;
+    double zoom = area.width() == 0 && area.height() == 0 ? 1 :
+        std::min(_deviceWidth / width, _deviceHeight / height);
     this->zoom(painter, zoom, false,
                area.width() / 2 + area.minP().x(),
                area.height() / 2. + area.minP().y(),

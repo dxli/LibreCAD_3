@@ -10,6 +10,8 @@
 #endif
 
 #include <QMenu>
+#include <QFileInfo>
+#include <QDir>
 #include <cad/operations/layerops.h>
 #include <file.h>
 #include <QtWidgets/QFileDialog>
@@ -71,6 +73,7 @@ void CadMdiChild::replaceDocument(std::shared_ptr<lc::storage::Document> documen
     _activeLayer = _document->layerByName("0");
     _source = std::move(source);
     _filename = _source.path;
+    _viewerProxy->setImageDirectory(_source.hasPath ? QFileInfo(QString::fromStdString(_source.path)).absolutePath().toStdString() : std::string{});
     emit documentChanged();
 }
 
@@ -310,6 +313,7 @@ void CadMdiChild::saveAsFile() {
         _source.variantId = result.variantId;
         _source.partial = false;
         _source.writable = true;
+        _viewerProxy->setImageDirectory(QFileInfo(file).absolutePath().toStdString());
     }
 }
 

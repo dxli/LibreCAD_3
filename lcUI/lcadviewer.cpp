@@ -1,10 +1,23 @@
 #include "lcadviewer.h"
+#ifdef LC_WITH_LEGACY_RENDERER
 #include "glewsupport.h"
-#include <QtGui>
-#include <QVBoxLayout>
-#include <iostream>
 #include <QOpenGLContext>
+#include <QOpenGLWidget>
+#include <QOpenGLDebugLogger>
 #include <QSurfaceFormat>
+#endif
+#include <QtGui>
+#include <QLabel>
+#include <QPushButton>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <iostream>
+#ifdef LC_WITH_RHI_RENDERER
+#include <QRhiWidget>
+#include <rhi/qrhi.h>
+#include "widgetrenderer.h"
+#include "documentpainter.h"
+#endif
 #include <cad/logger/logger.h>
 #include "widgets/guiAPI/menu.h"
 #include "managers/contextmenumanager.h"
@@ -12,30 +25,197 @@
 using namespace lc;
 using namespace lc::ui;
 
+// The surface owns the GL context; the viewer owns input and document state.
+#ifdef LC_WITH_LEGACY_RENDERER
+class LCADViewer::LegacySurface final : public QOpenGLWidget {
+public:
+    explicit LegacySurface(LCADViewer* owner) : QOpenGLWidget(owner), owner_(owner) {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setFocusPolicy(Qt::NoFocus);
+        QSurfaceFormat format;
+        format.setVersion(3,2); format.setProfile(QSurfaceFormat::CoreProfile);
+        format.setOption(QSurfaceFormat::DebugContext); setFormat(format);
+    }
+    bool acquire() {
+        if (!context() || !context()->isValid()) return false;
+        makeCurrent(); return QOpenGLContext::currentContext() == context();
+    }
+protected:
+    void initializeGL() override { owner_->initializeGL(); }
+    void resizeGL(int w,int h) override { owner_->resizeGL(w,h); }
+    void paintGL() override { owner_->paintGL(); }
+private:
+    LCADViewer* owner_;
+};
+#endif
+
+#ifdef LC_WITH_RHI_RENDERER
+class LCADViewer::RhiSurface final : public QRhiWidget {
+public:
+    explicit RhiSurface(LCADViewer* owner) : QRhiWidget(owner), owner_(owner),
+        renderer_(rendererChoice() == RendererChoice::Metal ? rhi::Api::Metal : rhi::Api::Vulkan) {
+        setApi(rendererChoice() == RendererChoice::Metal ? Api::Metal : Api::Vulkan);
+        setAttribute(Qt::WA_TransparentForMouseEvents); setFocusPolicy(Qt::NoFocus);
+        connect(this,&QRhiWidget::frameSubmitted,owner,&LCADViewer::rendererFrameSubmitted);
+        connect(this,&QRhiWidget::renderFailed,this,[this] {
+            fail(tr("Renderer initialization failed"));
+        });
+    }
+    ~RhiSurface() override = default;
+    rhi::DeviceInfo deviceInfo() const { return renderer_.deviceInfo(); }
+    void retry() {
+        renderer_.release();
+        failed_=false;
+        update();
+    }
+protected:
+    void initialize(QRhiCommandBuffer*) override {
+        // The target or its pass descriptor may have changed on resize.
+        renderer_.release();
+        failed_=false;
+        if (owner_->_docCanvas && owner_->_documentPainter)
+            owner_->resizeGL(owner_->width(),owner_->height());
+    }
+    void releaseResources() override { renderer_.release(); failed_=false; }
+    void render(QRhiCommandBuffer* commands) override {
+        if (failed_ || !owner_->_docCanvas || !owner_->_documentPainter || !renderTarget()) return;
+        try {
+            owner_->paintGL();
+            renderer_.render(renderTarget(),commands,owner_->_rhiPainter->prepareFrame(devicePixelRatioF()));
+            owner_->clearRendererError();
+        } catch (const std::exception& e) {
+            fail(QString::fromUtf8(e.what()));
+        }
+    }
+private:
+    void fail(const QString& message) {
+        if (failed_) return;
+        failed_=true;
+        LOG_ERROR << "RHI rendering failed: " << message.toStdString() << std::endl;
+        owner_->showRendererError(message);
+        emit owner_->rendererFailed();
+    }
+    LCADViewer* owner_;
+    rhi::WidgetRenderer renderer_;
+    bool failed_=false;
+};
+#endif
+
+void LCADViewer::positionRendererError() {
+    if (_rendererError)
+        _rendererError->move(std::max(0,(width()-_rendererError->width())/2),
+                             std::max(0,(height()-_rendererError->height())/2));
+}
+void LCADViewer::showRendererError(const QString& message) {
+#ifdef LC_WITH_RHI_RENDERER
+    if (!_rendererError) {
+        _rendererError=new QWidget(this);
+        _rendererError->setAutoFillBackground(true);
+        auto* layout=new QVBoxLayout(_rendererError);
+        auto* label=new QLabel(_rendererError);
+        label->setWordWrap(true);
+        label->setObjectName("rendererErrorMessage");
+        layout->addWidget(label);
+        auto* retry=new QPushButton(tr("Retry rendering"),_rendererError);
+        layout->addWidget(retry);
+        connect(retry,&QPushButton::clicked,this,[this] {
+            static_cast<RhiSurface*>(_surface)->retry();
+        });
+    }
+    _rendererError->findChild<QLabel*>("rendererErrorMessage")->setText(
+        tr("Rendering failed. Your drawing remains open.\n%1").arg(message));
+    _rendererError->adjustSize();
+    positionRendererError();
+    _rendererError->show();
+    _rendererError->raise();
+#else
+    Q_UNUSED(message);
+#endif
+}
+void LCADViewer::clearRendererError() {
+    if (_rendererError) _rendererError->hide();
+}
+void LCADViewer::updateSurface() { if (_surface) _surface->update(); }
+void LCADViewer::setImageDirectory(const std::string& directory) {
+    if (_imageDirectory == directory) return;
+    _imageDirectory=directory;
+#ifdef LC_WITH_RHI_RENDERER
+    if (_rhiPainter) _rhiPainter->clearImageCache();
+#endif
+    updateSurface();
+}
+QOpenGLContext* LCADViewer::context() const {
+#ifdef LC_WITH_LEGACY_RENDERER
+    return _legacySurface ? _legacySurface->context() : nullptr;
+#else
+    return nullptr;
+#endif
+}
+QImage LCADViewer::captureRendererFrame() {
+#ifdef LC_WITH_RHI_RENDERER
+    if (rendererChoice() != RendererChoice::Legacy) {
+        auto* surface = static_cast<RhiSurface*>(_surface);
+        surface->setGeometry(rect());
+        resizeGL(width(),height());
+        return surface->grabFramebuffer();
+    }
+#endif
+    return {};
+}
+QJsonObject LCADViewer::rendererDiagnostics() const {
+#ifdef LC_WITH_RHI_RENDERER
+    if (rendererChoice() != RendererChoice::Legacy) {
+        const auto info=static_cast<RhiSurface*>(_surface)->deviceInfo();
+        return {{"api",rendererName(info.api == rhi::Api::Metal ? RendererChoice::Metal : RendererChoice::Vulkan)},
+                {"device",QString::fromStdString(info.deviceClass)},{"name",QString::fromStdString(info.name)},
+                {"qt",QString::fromStdString(info.qtVersion)},{"shaderHash",QString::fromStdString(info.shaderHash)},
+                {"nativeType",info.native.backendType},{"registryId",QString::fromStdString(info.native.registryId)},
+                {"registryClass",QString::fromStdString(info.native.registryClass)}};
+    }
+#endif
+    return {};
+}
+bool LCADViewer::makeSurfaceCurrent() {
+#ifdef LC_WITH_LEGACY_RENDERER
+    return _legacySurface && _legacySurface->acquire();
+#else
+    return false;
+#endif
+}
+void LCADViewer::doneSurfaceCurrent() {
+#ifdef LC_WITH_LEGACY_RENDERER
+    if (_legacySurface) _legacySurface->doneCurrent();
+#endif
+}
+void LCADViewer::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (_surface) _surface->setGeometry(rect());
+    positionRendererError();
+}
+
 LCADViewer::LCADViewer(QWidget *parent) :
-    QOpenGLWidget(parent),
+    QWidget(parent),
     _docCanvas(nullptr),
     _mouseScrollKeyActive(false),
     _operationActive(false),
     _scale(1.0),
     _zoomMin(0.05),
     _zoomMax(20.0),
-    _scaleLineWidth(false),
-    _backgroundPainter(nullptr),
-    _documentPainter(nullptr),
-    _foregroundPainter(nullptr)
+    _scaleLineWidth(false)
 {
     setMouseTracking(true);
     this->_altKeyActive = false;
     this->_ctrlKeyActive = false;
     setCursor(Qt::BlankCursor);
 
-    QSurfaceFormat format;
-    format.setMajorVersion(3);
-    format.setMinorVersion(2);
-    format.setProfile(QSurfaceFormat::CoreProfile);
-    format.setOption(QSurfaceFormat::DebugContext);
-    setFormat(format);
+    setFocusPolicy(Qt::StrongFocus);
+#ifdef LC_WITH_LEGACY_RENDERER
+    if (rendererChoice() == RendererChoice::Legacy) _surface = _legacySurface = new LegacySurface(this);
+#endif
+#ifdef LC_WITH_RHI_RENDERER
+    if (rendererChoice() != RendererChoice::Legacy) _surface = new RhiSurface(this);
+#endif
+    _surface->setGeometry(rect());
 
     // This list work in reverse lower loads first
     _hookManager.append("select", [&](lc::ui::HookEvent& e)->bool{return selectHandler(e);});
@@ -45,7 +225,8 @@ LCADViewer::LCADViewer(QWidget *parent) :
     //   bind would be better here but not sure
 }
 
-void LCADViewer::messageLogged(const QOpenGLDebugMessage &msg)
+#ifdef LC_WITH_LEGACY_RENDERER
+static void messageLogged(const QOpenGLDebugMessage &msg)
 {
     QString error;
     error += " (";
@@ -111,17 +292,21 @@ void LCADViewer::messageLogged(const QOpenGLDebugMessage &msg)
         break;
     }
 }
+#endif
 
 LCADViewer::~LCADViewer()
 {
+    const bool current = makeSurfaceCurrent();
     deletePainters();
+    if (current) doneSurfaceCurrent();
     if (_document)
         _document->commitProcessEvent().disconnect<LCADViewer, &LCADViewer::on_commitProcessEvent>(this);
 }
 
 void LCADViewer::initializeGL()
 {
-    makeCurrent();
+#ifdef LC_WITH_LEGACY_RENDERER
+    makeSurfaceCurrent();
     QOpenGLContext* glContext = QOpenGLContext::currentContext();
     if (glContext == nullptr) {
         LOG_ERROR << "LCADViewer initialized without a current OpenGL context" << std::endl;
@@ -130,7 +315,7 @@ void LCADViewer::initializeGL()
 
     QOpenGLDebugLogger* logger = new QOpenGLDebugLogger(this);
     if (logger->initialize()) {
-        connect(logger, &QOpenGLDebugLogger::messageLogged, this, &LCADViewer::messageLogged);
+        connect(logger, &QOpenGLDebugLogger::messageLogged, this, &messageLogged);
         logger->startLogging();
     }
     else {
@@ -153,6 +338,7 @@ void LCADViewer::initializeGL()
     if (_docCanvas != nullptr) {
         _docCanvas->autoScale(*_documentPainter);
     }
+#endif
 }
 
 
@@ -162,24 +348,33 @@ void LCADViewer::setDocument(std::shared_ptr<lc::storage::Document> document, me
         _document->commitProcessEvent().disconnect<LCADViewer, &LCADViewer::on_commitProcessEvent>(this);
     if (_docCanvas)
         _docCanvas->selectionChanged().disconnect<LCADViewer, &LCADViewer::_selectionChanged>(this);
-    QOpenGLContext* widgetContext = context();
-    const bool hasValidContext = widgetContext != nullptr && widgetContext->isValid();
-    if (hasValidContext) {
-        makeCurrent();
-    }
+    const bool hasValidContext = makeSurfaceCurrent();
     deletePainters();
 
-    // Use this canvas's painter, not a closure borrowing a future/dead viewer.
-    _docCanvas = std::make_shared<lc::viewer::DocumentCanvas>(document, nullptr, viewport);
+    _docCanvas.reset();
+    _document = std::move(document);
+    if (!_document) {
+        clearRendererError();
+        if (hasValidContext) doneSurfaceCurrent();
+        updateSurface();
+        return;
+    }
 
-    _document = document;
+    _docCanvas = std::make_shared<lc::viewer::DocumentCanvas>(_document, nullptr, viewport);
+
     _document->commitProcessEvent().connect<LCADViewer, &LCADViewer::on_commitProcessEvent>(this);
     _docCanvas->selectionChanged().connect<LCADViewer, &LCADViewer::_selectionChanged>(this);
 
-    if (hasValidContext && QOpenGLContext::currentContext() == widgetContext) {
+    if (rendererChoice() != RendererChoice::Legacy) {
+#ifdef LC_WITH_RHI_RENDERER
+        createPainters(size().width(),size().height());
+        _docCanvas->autoScale(*_documentPainter);
+        updateSurface();
+#endif
+    } else if (hasValidContext) {
         createPainters(size().width(), size().height());
         _documentPainter->create_resources();
-        doneCurrent();
+        doneSurfaceCurrent();
     }
 }
 
@@ -192,12 +387,12 @@ void LCADViewer::setDragManager(lc::viewer::manager::DragManager_SPtr dragManage
 }
 
 void LCADViewer::updateHelper() {
-    update();
+    updateSurface();
 }
 
 void LCADViewer::on_commitProcessEvent(const lc::event::CommitProcessEvent& event) {
     updateDocument();
-    update();
+    updateSurface();
 }
 
 void LCADViewer::_selectionChanged() {
@@ -272,24 +467,22 @@ void LCADViewer::resizeGL(int width, int height)
 void LCADViewer::wheelEvent(QWheelEvent *event) {
     // Make 10% for 15deg turn, enable slow zoom for mouse with more precision
     // May be use accumulation if very sensitive
-    QOpenGLWidget::makeCurrent();
     QPoint numDegrees = event->angleDelta()/8;
     double zoom;
 
     if(numDegrees.isNull()) return;
     zoom = 1.+(double)numDegrees.y()/150.;
 
-    for(auto pair : imagemaps)
-    {
+    if (_docCanvas && _documentPainter) {
         // pos() is deprecated; position() is QPointF, and zoom() takes
         // integral device coordinates, so round back to a QPoint.
         const QPoint wheelPos = event->position().toPoint();
-        _docCanvas->zoom(*pair.first, zoom, true, wheelPos.x(), wheelPos.y());
+        _docCanvas->zoom(*_documentPainter, zoom, true, wheelPos.x(), wheelPos.y());
     }
 
     updateBackground();
     updateDocument();
-    this->update();
+    updateSurface();
 }
 
 bool LCADViewer::dragHandler(lc::ui::HookEvent& e) {
@@ -377,9 +570,7 @@ bool LCADViewer::panHandler(lc::ui::HookEvent& e) {
                 auto translateX = e.mouseEvent->pos().x()-startSelectPos.x();
                 auto translateY = e.mouseEvent->pos().y()-startSelectPos.y();
                 startSelectPos = e.mouseEvent->pos();
-                for(auto pair : imagemaps) {
-                    _docCanvas->pan(*pair.first, translateX, translateY);
-                }
+                if (_docCanvas && _documentPainter) _docCanvas->pan(*_documentPainter, translateX, translateY);
 
                 updateBackground();
                 updateDocument();
@@ -400,7 +591,7 @@ void LCADViewer::mouseMoveEvent(QMouseEvent *event) {
     _snapManager->setDeviceLocation(event->pos().x(), event->pos().y());
     _hookManager.onMouseEvent("move", event);
     emit mouseMoveEvent();
-    update();
+    updateSurface();
 }
 
 void LCADViewer::mousePressEvent(QMouseEvent *event)
@@ -416,7 +607,7 @@ void LCADViewer::mousePressEvent(QMouseEvent *event)
 void LCADViewer::mouseReleaseEvent(QMouseEvent *event) {
     _hookManager.onMouseEvent("release", event);
     emit mouseReleaseEvent();
-    update();
+    updateSurface();
 }
 
 std::shared_ptr<lc::viewer::DocumentCanvas> LCADViewer::documentCanvas() const {
@@ -447,27 +638,29 @@ void LCADViewer::paintGL()
 }
 
 void LCADViewer::createPainters(unsigned int width, unsigned int height) {
-    QImage *m_image;
-
-    m_image = new QImage(width, height, QImage::Format_ARGB32);
-    _documentPainter = lc::viewer::createOpenGLPainter(m_image->bits(), width, height);
-    imagemaps.insert(std::make_pair(_documentPainter, m_image));
+#ifdef LC_WITH_RHI_RENDERER
+    if (rendererChoice() != RendererChoice::Legacy) {
+        auto painter = rhi::createDocumentPainter([this] { return _imageDirectory; });
+        _rhiPainter = painter.get();
+        _documentPainter = std::move(painter);
+        _documentPainter->new_device_size(width,height);
+        if (_docCanvas) { _docCanvas->setPainter(_documentPainter.get()); _docCanvas->newDeviceSize(width,height); }
+        return;
+    }
+#endif
+#ifdef LC_WITH_LEGACY_RENDERER
+    _documentPainter.reset(lc::viewer::createOpenGLPainter(nullptr, width, height));
 
     if(_docCanvas != nullptr)
-        _docCanvas->setPainter(_documentPainter);  //passing pointer to painter to doc canvas
+        _docCanvas->setPainter(_documentPainter.get());
+#endif
 }
 
 void LCADViewer::deletePainters()
 {
     if (_docCanvas) _docCanvas->setPainter(nullptr);
-    for(auto pair : imagemaps) {
-        delete pair.first;
-        delete pair.second;
-    }
-    imagemaps.clear();
-    _backgroundPainter = nullptr;
-    _documentPainter = nullptr;
-    _foregroundPainter = nullptr;
+    _rhiPainter = nullptr;
+    _documentPainter.reset();
 }
 
 void LCADViewer::updateBackground()
