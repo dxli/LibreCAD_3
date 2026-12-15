@@ -256,6 +256,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/painters/pathstroke.cpp',
     'lcviewernoqt/painters/geometrycache.h', 'lcviewernoqt/painters/geometrycache.cpp',
     'lcviewernoqt/painters/textunicode.h', 'lcviewernoqt/painters/textunicode.cpp',
+    'lcviewernoqt/painters/glyphatlas.h', 'lcviewernoqt/painters/glyphatlas.cpp',
     'lcviewernoqt/painters/pathhatchtile.h', 'lcviewernoqt/painters/hatchtiler.cpp',
 })
 
@@ -764,7 +765,7 @@ def source_private_pch_graph(targets,tests=True):
 CPU_PUBLIC_HEADERS=('painters/lcpainter.h','painters/createpainter.h','painters/renderlimits.h',
     'painters/coverageboundary.h','painters/renderframe.h','painters/rendersnapshot.h',
     'painters/pathtransform.h','painters/pathcommand.h','painters/pathrecordinglimits.h','painters/pathrecorder.h','painters/pathgeometry.h',
-    'painters/pathpoint.h','painters/pathgradient.h',
+    'painters/pathpoint.h','painters/pathgradient.h','painters/textunicode.h','painters/glyphatlas.h',
     'painters/pathcoverage.h',
     'painters/pathgeometry_curve.h','painters/pathcap.h','painters/pathdash.h','painters/pathstroke.h','painters/pathantialias.h','painters/pathfill.h','painters/pathhatch.h','painters/pathhatchtile.h',
     'painters/regiongeometry.h','painters/regiongradient.h','painters/regionhatch.h','painters/pathframe.h','documentcanvas.h','lcdrawoptions.h')
