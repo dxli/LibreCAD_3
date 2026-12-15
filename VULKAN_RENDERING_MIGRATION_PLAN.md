@@ -10,6 +10,14 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 RHI API boundaries — 2026-12-15
+
+Shared device identity and backend selection now live in a Qt-free header.
+Widget rendering no longer imports the offscreen host API. Existing callers
+can continue including the offscreen header. The standalone header check and
+all 80 native Metal renderer tests pass locally. Legacy remains the default
+and acceptance gates remain open.
+
 ### PR #453 staged UI and source analysis — 2026-12-15
 
 Dual UI source profiles install and relocate the application, verify loaded

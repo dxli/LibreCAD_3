@@ -1,6 +1,6 @@
 #pragma once
 #include "painters/renderframe.h"
-#include "renderer.h"
+#include "deviceinfo.h"
 #include <memory>
 
 class QRhiRenderTarget;

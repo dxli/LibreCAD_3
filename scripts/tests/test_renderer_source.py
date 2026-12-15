@@ -1286,7 +1286,8 @@ class HostSourceTests(unittest.TestCase):
             self.assertEqual(1 if where.name=='installed-cli-help' else 0,expected_exit)
             for key in env:
                 self.assertFalse(key.startswith(('DYLD_','LD_')) and key not in ('LD_DEBUG','DYLD_PRINT_LIBRARIES'))
-            prefix=Path(command[0]).parent.parent
+            executable=next(arg for arg in command if Path(arg).stem in ('librecad','luacmdinterface'))
+            prefix=Path(executable).parent.parent
             self.assertFalse((prefix.parent/'stage').exists())
             (where/'stdout.log').write_bytes(b'Allowed options\n')
             (where/'stderr.log').write_text('\n'.join(('dyld[42]: <ABCD-1234> ' if sys.platform=='darwin' else '42: calling init: ')+str(p)
@@ -1523,19 +1524,21 @@ class HostSourceTests(unittest.TestCase):
 
     def test_dual_ui_install_relocates_and_checks_python_modes(self):
         self.args.host_kind='ui';self.args.host_install=True
-        for profile in ('dual','dual-python'):
-            self.args.host_profile=profile;self.commands=[]
-            with self.subTest(profile=profile),patch.object(runner,'validate_widget_smoke',return_value={}), \
-                    patch.object(runner,'source_production_build',return_value={}):
-                directory=self.execute()
-            record=json.loads((directory/'host-build.json').read_text());install=record['installation']
-            self.assertEqual(profile.endswith('-python'),install['python']['enabled'])
-            self.assertEqual(profile.endswith('-python'),record['installed_python_executed'])
-            self.assertIn('librecad',install['targets']);self.assertIn('render',install)
-            self.assertFalse((directory/'stage').exists())
-            commands=[c for c,e in self.commands]
-            self.assertTrue(any('--render-smoke=widget' in c for c in commands))
-            self.assertTrue(any('--python-smoke' in c for c in commands))
+        which=shutil.which
+        with patch.object(runner.shutil,'which',side_effect=lambda name: '/synthetic/xvfb-run' if name=='xvfb-run' else which(name)):
+            for profile in ('dual','dual-python'):
+                self.args.host_profile=profile;self.commands=[]
+                with self.subTest(profile=profile),patch.object(runner,'validate_widget_smoke',return_value={}), \
+                        patch.object(runner,'source_production_build',return_value={}):
+                    directory=self.execute()
+                    record=json.loads((directory/'host-build.json').read_text());install=record['installation']
+                    self.assertEqual(profile.endswith('-python'),install['python']['enabled'])
+                    self.assertEqual(profile.endswith('-python'),record['installed_python_executed'])
+                    self.assertIn('librecad',install['targets']);self.assertIn('render',install)
+                    self.assertFalse((directory/'stage').exists())
+                    commands=[c for c,e in self.commands]
+                    self.assertTrue(any('--render-smoke=widget' in c for c in commands))
+                    self.assertTrue(any('--python-smoke' in c for c in commands))
 
     def test_host_rejects_foreign_platform_reuse_and_fixture_sdk_overrides(self):
         for key,value in (('platform','FOREIGN'),('build_dir',self.root/'old'),('configuration','graphics'),

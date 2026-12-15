@@ -2,7 +2,7 @@
 #include <rhi/qrhi.h>
 #include <cstdint>
 #include <string>
-#include "renderer.h"
+#include "deviceinfo.h"
 
 namespace lc { namespace rhi { namespace detail {
 // Private diagnostic policy. A name or unknown QRhi type never attests a device.
