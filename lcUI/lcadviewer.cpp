@@ -352,6 +352,7 @@ void LCADViewer::setDocument(std::shared_ptr<lc::storage::Document> document, me
 
     _docCanvas.reset();
     _document = std::move(document);
+    _fitOnFirstFrame = bool(_document);
     if (!_document) {
         clearRendererError();
         if (hasValidContext) doneSurfaceCurrent();
@@ -632,6 +633,13 @@ void LCADViewer::paintGL()
 {
     if (_docCanvas == nullptr || _documentPainter == nullptr) {
         return;
+    }
+
+    // Layout can resize a hidden view after the document is attached. Fit once
+    // against the first real surface size; later resizes preserve the view.
+    if (_fitOnFirstFrame && width() > 0 && height() > 0) {
+        _docCanvas->autoScale(*_documentPainter);
+        _fitOnFirstFrame=false;
     }
 
     _docCanvas->render(*_documentPainter, lc::viewer::VIEWER_BACKGROUND);

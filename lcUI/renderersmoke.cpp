@@ -88,8 +88,9 @@ int runRendererWidgetSmoke(const QStringList& args) {
             !snap->snapPointEvents().empty() || !temporary->requestUpdateEvent().empty())
             throw std::runtime_error("retained viewer callbacks were not disconnected");
     }
-    LCADViewer viewer; viewer.resize(320,240);
+    LCADViewer viewer;
     viewer.setImageDirectory(assets.path().toStdString()); viewer.setDocument(document);
+    viewer.resize(320,240); // Layout size is established after document attachment.
     QEventLoop loop;
     QTimer timeout; timeout.setSingleShot(true);
     bool submitted=false, failed=false;

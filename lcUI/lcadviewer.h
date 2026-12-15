@@ -148,6 +148,7 @@ private:
     QWidget* _surface = nullptr; // QWidget owns the surface
     LegacySurface* _legacySurface = nullptr;
     QWidget* _rendererError = nullptr;
+    bool _fitOnFirstFrame = false;
     void showRendererError(const QString& message);
     void clearRendererError();
     void positionRendererError();
