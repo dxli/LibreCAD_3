@@ -1,4 +1,5 @@
 #include "lcadpaperviewerimpl.h"
+#include <cad/storage/storagemanagerimpl.h>
 
 using namespace lc::ui;
 

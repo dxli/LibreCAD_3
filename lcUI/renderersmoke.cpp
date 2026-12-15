@@ -1,5 +1,7 @@
 #include "renderersmoke.h"
 #include "lcadviewer.h"
+#include "lcadmodelviewer.h"
+#include "lcadpaperviewer.h"
 #include "rendererselection.h"
 #include <cad/storage/documentimpl.h>
 #include <cad/storage/storagemanagerimpl.h>
@@ -63,6 +65,22 @@ int runRendererWidgetSmoke(const QStringList& args) {
         geo::Coordinate(-5,-12),geo::Coordinate(12,-12),0,0,layer));
     builder->appendEntity(hatch);
     builder->execute();
+    // Exercise shared documents and retained interaction objects without creating
+    // a graphics surface. Script references can outlive both viewers.
+    {
+        auto model=std::make_unique<LCADModelViewer>(nullptr,0);
+        auto paper=std::make_unique<LCADPaperViewer>(nullptr,1);
+        model->setDocument(document); paper->setDocument(document);
+        auto canvas=model->documentCanvas(), paperCanvas=paper->documentCanvas();
+        auto snap=model->snapManager();
+        auto temporary=model->tempEntities();
+        model->setDocument(nullptr); paper.reset(); model.reset();
+        if (!canvas || !paperCanvas || !canvas->background().empty() || !canvas->foreground().empty() ||
+            !canvas->selectionChanged().empty() || !paperCanvas->background().empty() ||
+            !paperCanvas->foreground().empty() || !paperCanvas->selectionChanged().empty() ||
+            !snap->snapPointEvents().empty() || !temporary->requestUpdateEvent().empty())
+            throw std::runtime_error("retained viewer callbacks were not disconnected");
+    }
     LCADViewer viewer; viewer.resize(320,240);
     viewer.setImageDirectory(assets.path().toStdString()); viewer.setDocument(document);
     QEventLoop loop;

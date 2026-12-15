@@ -4,6 +4,7 @@
 #include <QImage>
 #include <QJsonObject>
 #include <QWidget>
+#include "lcui_api.h"
 class QOpenGLContext;
 #include "rendererselection.h"
 namespace lc { namespace viewer { namespace render { class RecordingAdapter; } } }
@@ -67,7 +68,7 @@ struct MouseEvent {
 
 // Retained documents/previews may outlive the Qt view. Disconnect their Nano
 // subscriptions automatically instead of leaving callbacks to deleted widgets.
-class LCADViewer : public QWidget, public Nano::Observer
+class LC_UI_API LCADViewer : public QWidget, public Nano::Observer
 {
     Q_OBJECT
 
@@ -76,7 +77,7 @@ public:
 
     ~LCADViewer();
 
-    void setDocument(std::shared_ptr<lc::storage::Document> document, meta::Block_CSPtr viewport=nullptr);
+    virtual void setDocument(std::shared_ptr<lc::storage::Document> document, meta::Block_CSPtr viewport=nullptr);
     void setImageDirectory(const std::string& directory);
 
     void setSnapManager(std::shared_ptr<lc::viewer::manager::SnapManager> snapmanager);
@@ -107,17 +108,17 @@ public:
 protected:
     void paintGL();
 
-    virtual void mousePressEvent(QMouseEvent* event);
+    void mousePressEvent(QMouseEvent* event) override;
 
-    virtual void mouseMoveEvent(QMouseEvent* event);
+    void mouseMoveEvent(QMouseEvent* event) override;
 
-    virtual void mouseReleaseEvent(QMouseEvent* event);
+    void mouseReleaseEvent(QMouseEvent* event) override;
 
-    virtual void wheelEvent(QWheelEvent* event);
+    void wheelEvent(QWheelEvent* event) override;
 
-    virtual void keyPressEvent(QKeyEvent* event);
+    void keyPressEvent(QKeyEvent* event) override;
 
-    virtual void keyReleaseEvent(QKeyEvent* event);
+    void keyReleaseEvent(QKeyEvent* event) override;
 
     void resizeGL(int w, int h);
 
@@ -199,7 +200,7 @@ private:
     lc::viewer::render::RecordingAdapter* _rhiPainter = nullptr; // borrowed from _documentPainter
     std::string _imageDirectory;
 
-    int _contextMenuManagerId;
+    int _contextMenuManagerId = -1;
 };
 }
 }

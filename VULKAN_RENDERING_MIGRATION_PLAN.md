@@ -24,6 +24,9 @@ a circle and a dimension. Independent PNG decoding checks the fixture regions
 and native device identity; CLI smoke checks the real TGA. Native hardware and
 five-platform source results must be recorded against the exact candidate.
 These checks do not close R3/R4, package, hardware, release or D1–D6 gates.
+Model and paper views share interaction bindings. Switching or destroying a view
+disconnects retained canvas, snap, preview and undo callbacks; the widget smoke
+checks retained objects after teardown without initializing their surfaces.
 Remaining work includes broader drawable and interaction coverage, asset and
 font fidelity, loss/reparent tests, installed provenance and package qualification.
 

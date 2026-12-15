@@ -30,6 +30,7 @@ cadmdichild.h
 const.h
 luainterface.h
 lcadviewer.h
+interactiveviewer.h
 rendererselection.h
 renderersmoke.h
 glewsupport.h
@@ -114,6 +115,7 @@ rendererselection.cpp
 renderersmoke.cpp
 luainterface.cpp
 lcadviewer.cpp
+interactiveviewer.cpp
 glewsupport.cpp
 lcadviewerproxy.cpp
 lcadmodelviewerimpl.cpp

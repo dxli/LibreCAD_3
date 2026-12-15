@@ -1,4 +1,5 @@
 #include "lcadmodelviewerimpl.h"
+#include <cad/storage/storagemanagerimpl.h>
 #include <QVBoxLayout>
 #include <QSplitter>
 

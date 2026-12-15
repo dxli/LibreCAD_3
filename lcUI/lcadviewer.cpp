@@ -297,6 +297,8 @@ static void messageLogged(const QOpenGLDebugMessage &msg)
 LCADViewer::~LCADViewer()
 {
     const bool current = makeSurfaceCurrent();
+    if (_docCanvas)
+        _docCanvas->selectionChanged().disconnect<LCADViewer, &LCADViewer::_selectionChanged>(this);
     deletePainters();
     if (current) doneSurfaceCurrent();
     if (_document)
@@ -396,7 +398,7 @@ void LCADViewer::on_commitProcessEvent(const lc::event::CommitProcessEvent& even
 }
 
 void LCADViewer::_selectionChanged() {
-    _dragManager->onSelectionChanged();
+    if (_dragManager) _dragManager->onSelectionChanged();
     emit selectionChangeEvent();
 }
 
@@ -492,7 +494,7 @@ bool LCADViewer::dragHandler(lc::ui::HookEvent& e) {
     // Left click check if clicked in any drag point
     // After that only move
     // And finally release leaves hook
-    if(_operationActive)return false;
+    if(_operationActive || !_dragManager)return false;
     if(e.eventType=="pressMouseEvent") {
         if (e.mouseEvent->buttons() != Qt::LeftButton)return false;
         _dragManager->onMousePress();
@@ -588,7 +590,8 @@ bool LCADViewer::panHandler(lc::ui::HookEvent& e) {
 
 void LCADViewer::mouseMoveEvent(QMouseEvent *event) {
     QWidget::mouseMoveEvent(event);
-    _snapManager->setDeviceLocation(event->pos().x(), event->pos().y());
+    if (!_docCanvas || !_documentPainter) return;
+    if (_snapManager) _snapManager->setDeviceLocation(event->pos().x(), event->pos().y());
     _hookManager.onMouseEvent("move", event);
     emit mouseMoveEvent();
     updateSurface();
@@ -597,6 +600,7 @@ void LCADViewer::mouseMoveEvent(QMouseEvent *event) {
 void LCADViewer::mousePressEvent(QMouseEvent *event)
 {
     QWidget::mousePressEvent(event);
+    if (!_docCanvas || !_documentPainter) return;
     _hookManager.onMouseEvent("press", event);
     if (event->buttons() != Qt::RightButton) {
         emit mousePressEvent();
@@ -605,6 +609,7 @@ void LCADViewer::mousePressEvent(QMouseEvent *event)
 
 
 void LCADViewer::mouseReleaseEvent(QMouseEvent *event) {
+    if (!_docCanvas || !_documentPainter) return;
     _hookManager.onMouseEvent("release", event);
     emit mouseReleaseEvent();
     updateSurface();
@@ -617,7 +622,7 @@ std::shared_ptr<lc::viewer::DocumentCanvas> LCADViewer::documentCanvas() const {
 void LCADViewer::setOperationActive(bool operationActiveIn) {
     _operationActive = operationActiveIn;
 
-    if(!operationActiveIn) {
+    if(!operationActiveIn && documentCanvas()) {
         documentCanvas()->removeSelection();
     }
 }
@@ -680,7 +685,9 @@ void LCADViewer::setContextMenuManagerId(int contextMenuManagerId) {
 }
 
 void LCADViewer::contextMenuEvent(QContextMenuEvent* event) {
+    auto* manager=ContextMenuManager::GetContextMenuManager(_contextMenuManagerId);
+    if (!manager || !documentCanvas()) return;
     lc::ui::api::Menu menu("ContextMenu", this);
-    ContextMenuManager::GetContextMenuManager(_contextMenuManagerId)->generateMenu(&menu, documentCanvas()->selectedEntities().asVector());
+    manager->generateMenu(&menu, documentCanvas()->selectedEntities().asVector());
     menu.exec(event->globalPos());
 }
