@@ -8,6 +8,7 @@
 namespace lc { namespace rhi { namespace detail {
 class PipelineCache;
 class UploadCache;
+class ImageCache;
 
 // Owns frame buffers and records commands; target, frame and commands are borrowed.
 class Executor {
@@ -27,6 +28,7 @@ private:
     QRhi* device = nullptr;
     std::unique_ptr<PipelineCache> pipelines;
     std::unique_ptr<UploadCache> uploads;
+    std::unique_ptr<ImageCache> imageUploads;
     std::unique_ptr<QRhiBuffer> vertices, analyticLines, coverageBoundaries, indices, uniforms, imageVertices;
     std::unique_ptr<QRhiSampler> sampler;
     std::unique_ptr<QRhiTexture> imageLayoutTexture;

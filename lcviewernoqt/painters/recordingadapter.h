@@ -10,13 +10,15 @@
 namespace lc { namespace viewer { namespace render {
 // Provisional CPU path adapter. Coordinates are target pixels after the current
 // transform. Asset and readback operations require a host and fail explicitly.
-class RecordingAdapter final : public LcPainter {
+class RecordingAdapter : public LcPainter {
 public:
     using ImageResolver = std::function<std::shared_ptr<const ImagePixels>(const std::string&)>;
     explicit RecordingAdapter(ImageResolver resolver = {}) : imageResolver_(std::move(resolver)) {}
     void create_resources() override {}
     void new_device_size(unsigned int width, unsigned int height) override;
     Frame prepareFrame() const; // repeatable; retains recorded commands
+    // Append an owned image in target coordinates without changing the path.
+    void drawImage(std::shared_ptr<const ImagePixels> image, Point origin, Point u, Point v);
     const PathRecorder& recorder() const & { return recorder_; }
     const PathRecorder& recorder() const && = delete;
 

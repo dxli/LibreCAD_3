@@ -3,6 +3,7 @@
 #include "shader_p.h"
 #include "device_p.h"
 #include "fontface_p.h"
+#include "textpainter_p.h"
 #include "imageasset_p.h"
 #include "faults_p.h"
 #include "painters/pathrecorder.h"
@@ -920,6 +921,16 @@ TEST_F(RenderBuildTest, TexturedDrawsPreserveOrientationAlphaAndOrder) {
     frame.draws[0].image = 1;
     EXPECT_THROW(lc::viewer::render::validateFrame(frame),std::invalid_argument);
 }
+TEST_F(RenderBuildTest, CachedImagePixelsAreOwned) {
+    auto pixels=std::make_shared<lc::viewer::render::ImagePixels>();
+    pixels->width=pixels->height=1; pixels->rgba={255,0,0,255};
+    lc::viewer::render::PreparedFrameBuilder builder(8,8,{{0,0,0,0}});
+    builder.appendImage(pixels,{0,0},{8,0},{0,8});
+    const auto cached=std::make_shared<const lc::rhi::CachedFrame>(std::move(builder).finish());
+    pixels->rgba={0,255,0,255};
+    pixel(renderer->render(cached),3,3,{{255,0,0,255}});
+    pixel(renderer->render(cached),3,3,{{255,0,0,255}});
+}
 TEST(RenderFontTest, ExplicitFontMetricsAndOwnedAtlas) {
     if (!app) app.reset(new QGuiApplication(appArgc, appArgv));
     QFile file(QString::fromUtf8(LC_RENDERER_FONT_PATH));
@@ -948,6 +959,28 @@ TEST(RenderFontTest, ExplicitFontMetricsAndOwnedAtlas) {
     EXPECT_DOUBLE_EQ(0, layout.lineWidths[2]);
     EXPECT_DOUBLE_EQ(layout.lineHeight, layout.glyphs[2].y - layout.glyphs[0].y);
     EXPECT_THROW(font.layout("\xff"), std::invalid_argument);
+}
+TEST_F(RenderBuildTest, TextPainterRendersRetainedGlyphsInOrder) {
+    QFile file(QString::fromUtf8(LC_RENDERER_FONT_PATH));
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    auto fonts=std::make_shared<lc::rhi::detail::FontRegistry>();
+    fonts->add("ABeeZee",lc::rhi::detail::FontStyle::Regular,file.readAll());
+    lc::rhi::detail::TextPainter p(fonts,"ABeeZee");
+    p.new_device_size(80,60); p.clear(0,0,0,0); p.font_size(24,true);
+    const auto metrics=p.text_extends("HH");
+    EXPECT_GT(metrics.width,0); EXPECT_GT(metrics.x_advance,0);
+    p.source_rgb(1,0,0); p.move_to(4,30); p.text("HH");
+    p.source_rgb(0,1,0); p.rectangle(0,40,10,10); p.fill();
+    const auto frame=p.prepareFrame();
+    ASSERT_EQ(3u,frame.draws.size()); ASSERT_EQ(1u,frame.images.size());
+    const auto result=renderer->render(frame);
+    std::size_t red=0,green=0;
+    for (std::size_t i=0;i<result.rgba.size();i+=4) {
+        red += result.rgba[i] > 32 && result.rgba[i+1] == 0;
+        green += result.rgba[i+1] > 32 && result.rgba[i] == 0;
+    }
+    EXPECT_GT(red,20u); EXPECT_GT(green,20u);
+    pixel(result,4,44,{{0,255,0,255}});
 }
 TEST(RenderFactoryTest, RejectsInvalidTexturePolicyBeforeDeviceCreation) {
     for (int limit : {-1, 0, lc::viewer::render::MaxFrameDimension + 1})

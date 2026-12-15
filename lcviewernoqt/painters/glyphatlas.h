@@ -19,6 +19,7 @@ public:
     GlyphAtlas& operator=(const GlyphAtlas&) = delete;
     GlyphHandle append(int width, int height, std::size_t stride, const std::vector<std::uint8_t>& pixels);
     const std::vector<std::uint8_t>& page(const GlyphHandle& handle) const;
+    int side() const noexcept { return side_; }
     void clear();
 private:
     struct Page { std::vector<std::uint8_t> pixels; int x = 1, y = 1, row = 0; };

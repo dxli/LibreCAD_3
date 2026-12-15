@@ -26,6 +26,10 @@ public:
     const std::vector<PathElement>& path() const & { return _path; }
     const std::vector<PathElement>& path() const && = delete;
     const std::vector<PathCommand>& commands() const & { return _commands; }
+    bool currentPoint(Point& devicePoint) const {
+        if (!_current || _path.empty()) return false;
+        devicePoint = _path.back().point; return true;
+    }
     const std::vector<PathCommand>& commands() const && = delete;
     [[nodiscard]] PathSnapshot snapshot() const { return {_state, _path, _commands}; }
     // Both consuming operations transfer their result and reset the whole

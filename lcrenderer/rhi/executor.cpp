@@ -36,6 +36,7 @@ std::unique_ptr<QRhiBuffer> immutableBuffer(QRhi* rhi, QRhiBuffer::UsageFlags us
 
 // Per-frame texture bindings survive command recording through QRhi retirement.
 struct ImageResources {
+    std::shared_ptr<const viewer::render::ImagePixels> owner;
     QRhiTexture* texture = nullptr;
     QRhiShaderResourceBindings* bindings = nullptr;
     ~ImageResources() {
@@ -44,6 +45,32 @@ struct ImageResources {
     }
 };
 }
+
+// Device-local LRU. A frame retains its entries until recording is complete;
+// eviction schedules native resources for retirement through QRhi.
+class ImageCache {
+public:
+    using Entry = std::shared_ptr<ImageResources>;
+    Entry find(const std::shared_ptr<const viewer::render::ImagePixels>& image) {
+        auto it = std::find_if(entries.begin(),entries.end(),[&](const auto& e){ return e->owner == image; });
+        if (it == entries.end()) return {};
+        entries.splice(entries.begin(),entries,it); return entries.front();
+    }
+    void insert(const Entry& e) {
+        constexpr std::size_t limit = 64u*1024u*1024u;
+        const auto size = e->owner->rgba.size();
+        if (size > limit) return;
+        entries.push_front(e);
+        while (entries.size() > 4096 || size > limit-bytes) {
+            bytes -= entries.back()->owner->rgba.size(); entries.pop_back();
+        }
+        bytes += size;
+    }
+    void clear() { entries.clear(); bytes = 0; }
+private:
+    std::list<Entry> entries;
+    std::size_t bytes = 0;
+};
 
 // A cache belongs to exactly one executor/device. Qt keeps native resources
 // alive for submitted frames; deleteLater also protects the frame being recorded.
@@ -82,7 +109,7 @@ public:
     }
 };
 
-Executor::Executor() : pipelines(new PipelineCache), uploads(new UploadCache) {}
+Executor::Executor() : pipelines(new PipelineCache), uploads(new UploadCache), imageUploads(new ImageCache) {}
 Executor::~Executor() { releasePassPipelines(); }
 void Executor::clearFrameCache() { uploads->clear(); }
 FrameCacheStats Executor::frameCacheStats() const { return uploads->stats; }
@@ -182,11 +209,13 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
         ~UpdateBatch() { if (batch) batch->release(); }
     } pending{device->nextResourceUpdateBatch()};
     auto* updates = pending.batch;
-    std::vector<std::unique_ptr<ImageResources>> imageResources;
+    std::vector<ImageCache::Entry> imageResources, newImages;
     if (!frame.images.empty()) {
         imageResources.reserve(frame.images.size());
         for (const auto& image : frame.images) {
-            auto resource = std::make_unique<ImageResources>();
+            auto resource = imageUploads->find(image);
+            if (resource) { imageResources.push_back(std::move(resource)); continue; }
+            resource = std::make_shared<ImageResources>(); resource->owner = image;
             resource->texture = device->newTexture(QRhiTexture::RGBA8, QSize(image->width,image->height));
             require(resource->texture && resource->texture->create(), "RHI image texture creation failed");
             resource->bindings = device->newShaderResourceBindings();
@@ -199,7 +228,7 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
             const QImage pixels(image->rgba.data(), image->width, image->height, image->width*4,
                                 QImage::Format_RGBA8888_Premultiplied);
             updates->uploadTexture(resource->texture, pixels.copy()); // batch owns its upload bytes
-            imageResources.push_back(std::move(resource));
+            newImages.push_back(resource); imageResources.push_back(std::move(resource));
         }
         if (!frame.imageVertices.empty()) updates->updateDynamicBuffer(imageVertices.get(), 0,
             int(frame.imageVertices.size()*sizeof(ImageVertex)), frame.imageVertices.data());
@@ -296,6 +325,7 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
         }
     }
     cb->endPass();
+    for (const auto& resource : newImages) imageUploads->insert(resource);
     return counts;
 }
 

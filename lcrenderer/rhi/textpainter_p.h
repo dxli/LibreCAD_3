@@ -1,0 +1,36 @@
+#pragma once
+#include "fontface_p.h"
+#include "painters/recordingadapter.h"
+#include <map>
+#include <tuple>
+
+namespace lc { namespace rhi { namespace detail {
+// Explicit font sources, owner-thread layout and retained glyph images.
+class TextPainter final : public viewer::render::RecordingAdapter {
+public:
+    TextPainter(std::shared_ptr<const FontRegistry> fonts, std::string defaultFamily,
+                ImageResolver images = {});
+    void font_size(double size, bool device) override;
+    void select_font_face(const char* family, const char* style) override;
+    void text(const char* value) override;
+    viewer::TextExtends text_extends(const char* value) override;
+    void save() override;
+    void restore() override;
+    std::vector<std::string> getFontList() const override;
+private:
+    struct State { std::string family; FontStyle style = FontStyle::Regular; double size = 1; bool device = false; };
+    struct Face {
+        std::unique_ptr<FontFace> font;
+        std::map<std::pair<std::uint32_t,std::array<double,4>>,std::shared_ptr<const viewer::render::ImagePixels>> images;
+        std::size_t bytes = 0;
+    };
+    Face& face();
+    double pixelSize() const;
+    std::shared_ptr<const viewer::render::ImagePixels> glyphImage(Face& face, const Glyph& glyph,
+                                                                 const std::array<double,4>& color);
+    std::shared_ptr<const FontRegistry> fonts_;
+    State state_;
+    std::vector<State> stack_;
+    std::map<std::tuple<std::string,FontStyle,double>,Face> faces_;
+};
+}}}

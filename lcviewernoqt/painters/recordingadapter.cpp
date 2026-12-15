@@ -172,7 +172,11 @@ void RecordingAdapter::image(long id,double ux,double uy,double vx,double vy,dou
     const auto origin = t.point({x+vx*h,y+vy*h});
     const auto u = t.distance({ux*w,uy*w}), v = t.distance({-vx*h,-vy*h});
     require(u.x*v.y != u.y*v.x, "invalid-image-placement");
-    imageCommands_.push_back({recorder_.commands().size(),it->second,origin,u,v});
+    drawImage(it->second,origin,u,v);
+}
+void RecordingAdapter::drawImage(std::shared_ptr<const ImagePixels> pixels, Point origin, Point u, Point v) {
+    require(pixels && imageCommands_.size() < MaxFrameElements/6, "image-budget-limit");
+    imageCommands_.push_back({recorder_.commands().size(),std::move(pixels),origin,u,v});
 }
 void RecordingAdapter::startcaching() { unavailable(); }
 void RecordingAdapter::finishcaching(unsigned long) { unavailable(); }

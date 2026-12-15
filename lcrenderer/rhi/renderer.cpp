@@ -203,7 +203,16 @@ struct OffscreenRenderer::Impl {
 
 OffscreenRenderer::OffscreenRenderer(Api api, int textureLimit) : impl(new Impl(api, textureLimit)) {}
 OffscreenRenderer::~OffscreenRenderer() = default;
-CachedFrame::CachedFrame(const Frame& frame) : frame_(frame) { viewer::render::validateFrame(frame_); }
+namespace {
+Frame ownedFrame(const Frame& input) {
+    viewer::render::validateFrame(input);
+    Frame result = input;
+    for (auto& image : result.images)
+        image = std::make_shared<const viewer::render::ImagePixels>(*image);
+    return result;
+}
+}
+CachedFrame::CachedFrame(const Frame& frame) : frame_(ownedFrame(frame)) {}
 Snapshot OffscreenRenderer::render(const Frame& f) { return impl->render(f); }
 Snapshot OffscreenRenderer::render(const std::shared_ptr<const CachedFrame>& f) {
     if (!f) throw std::invalid_argument("Missing cached frame");

@@ -42,6 +42,14 @@ all60 source tuples (12 per architecture). This is latest-per-tuple proof across
 attempts1/2:59 initial successes plus one unchanged-budget Intel CLI retry, not
 sixty fresh second-attempt executions or pristine first-attempt success.
 
+### Provisional text painter — 2026-12-15
+
+The Qt font adapter now implements `LcPainter` text metrics and ordered glyph
+draws using explicit font sources. Glyph images and device textures have bounded
+reuse; cached frames copy image pixels at their ownership boundary. The Metal
+pixel test exercises repeated glyphs and following geometry. Complex shaping,
+fallback, production font resolution and widget integration remain open.
+
 ### Provisional ordered image draws — 2026-12-15
 
 Owned premultiplied images now enter ordered frame draws through a bounded
