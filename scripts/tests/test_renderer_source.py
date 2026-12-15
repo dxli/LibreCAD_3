@@ -3164,7 +3164,8 @@ class SourceWorkflowTests(unittest.TestCase):
           for scope in ('cli-persistence','ui','both'):
             for tests in ('ON','OFF'):
                 env=dict(R1_SCOPE=scope,R1_PLATFORM=platform,R1_TESTS=tests,
-                    R1_HOST_PROFILE='dual-python' if tests=='ON' else 'legacy',QT_ROOT_DIR='/qt',
+                    R1_HOST_PROFILE=('dual-python' if tests=='ON' or (platform=='MAC-X64' and scope=='ui')
+                                     else 'dual' if scope=='ui' else 'legacy'),QT_ROOT_DIR='/qt',
                     R1_MAC_PREFIX='/brew',R1_BOOST_ROOT='/conan-boost',
                     R1_LUA_INCLUDE='/lua/include',R1_LUA_LIBRARY='/lua/lib',
                     R1_VULKAN_ROOT='/vulkan',PATH=os.environ.get('PATH',''))
@@ -3174,7 +3175,8 @@ class SourceWorkflowTests(unittest.TestCase):
                     self.assertEqual(0,stopped.exception.code);self.assertEqual(1,run.call_count)
                     command=run.call_args.args[0]
                     self.assertNotIn('--host-no-persistence',command)
-                    self.assertEqual(scope=='cli-persistence' or (scope=='ui' and tests=='ON'),'--host-install' in command)
+                    self.assertEqual(scope=='cli-persistence' or (scope=='ui' and
+                        (tests=='OFF' if platform=='MAC-X64' else True)),'--host-install' in command)
                     self.assertEqual('cli' if scope=='cli-persistence' else scope,command[command.index('--host-kind')+1])
                     self.assertFalse([a for a in command if re.match(r'(?:LIBDXFRW_|libdxfrw_DIR)',a)])
         self.assertNotIn('- name: Build pinned source-submodule persistence SDK',self.text)
