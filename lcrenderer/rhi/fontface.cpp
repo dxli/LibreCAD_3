@@ -62,4 +62,28 @@ std::vector<Glyph> FontFace::layout(const std::string& text) {
     return result;
 }
 const viewer::render::GlyphAtlas& FontFace::atlas() const { impl_->checkOwner(); return impl_->atlas; }
+TextLayout FontFace::layoutLines(const std::string& text) {
+    impl_->checkOwner();
+    const auto scalars = viewer::render::decodeText(text);
+    TextLayout result;
+    result.lineHeight = impl_->font.ascent() + impl_->font.descent() + impl_->font.leading();
+    if (!std::isfinite(result.lineHeight) || result.lineHeight <= 0)
+        throw std::runtime_error("font-metrics-unavailable");
+    result.lineWidths.push_back(0);
+    double baseline = 0;
+    for (auto scalar : scalars) {
+        if (scalar == '\n') {
+            result.lineWidths.push_back(0);
+            baseline += result.lineHeight;
+            continue;
+        }
+        const char32_t code = scalar;
+        const auto indexes = impl_->font.glyphIndexesForString(QString::fromUcs4(&code, 1));
+        if (indexes.size() != 1) throw std::runtime_error("glyph-mapping-unavailable");
+        const auto glyph = impl_->glyph(indexes[0]);
+        result.glyphs.push_back({glyph, result.lineWidths.back() + glyph.left, baseline + glyph.top});
+        result.lineWidths.back() += glyph.advanceX;
+    }
+    return result;
+}
 }}}

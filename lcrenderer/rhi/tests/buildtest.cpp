@@ -899,6 +899,12 @@ TEST(RenderFontTest, ExplicitFontMetricsAndOwnedAtlas) {
     EXPECT_GT(glyphs[0].advanceX, 0);
     EXPECT_EQ(glyphs[0].index, glyphs[3].index);
     EXPECT_EQ(font.atlas().page(glyphs[0].bitmap), font.atlas().page(glyphs[3].bitmap));
+    const auto layout = font.layoutLines("HH\nH\n");
+    ASSERT_EQ(3u, layout.lineWidths.size()); ASSERT_EQ(3u, layout.glyphs.size());
+    EXPECT_DOUBLE_EQ(2 * glyphs[0].advanceX, layout.lineWidths[0]);
+    EXPECT_DOUBLE_EQ(glyphs[0].advanceX, layout.lineWidths[1]);
+    EXPECT_DOUBLE_EQ(0, layout.lineWidths[2]);
+    EXPECT_DOUBLE_EQ(layout.lineHeight, layout.glyphs[2].y - layout.glyphs[0].y);
     EXPECT_THROW(font.layout("\xff"), std::invalid_argument);
 }
 TEST(RenderFactoryTest, RejectsInvalidTexturePolicyBeforeDeviceCreation) {
