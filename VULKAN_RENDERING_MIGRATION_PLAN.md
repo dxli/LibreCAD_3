@@ -45,6 +45,13 @@ CMake header inventories are checked for exact agreement.
 The remaining application and CLI case bindings, hardware runs, package
 qualification and acceptance gates remain open. Legacy stays default.
 
+### PR #453 completed readback ownership — 2026-12-15
+
+The recording adapter owns the last validated completed snapshot. Its legacy
+data pointer reports not-ready before publication and is invalidated on resize.
+The offscreen CLI and explicit widget capture publish owned CPU pixels.
+Normal widget submission remains asynchronous and does not promise a readback.
+
 ### PR #453 legacy compatibility — 2026-12-15
 
 The legacy surface reports submitted frames and supports explicit framebuffer

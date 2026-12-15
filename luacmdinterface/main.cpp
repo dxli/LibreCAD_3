@@ -422,10 +422,12 @@ static int runCli(int argc, char** argv) {
         std::vector<std::uint8_t> pixels(pixelBytes);
         if (useRhi) {
 #ifdef LC_WITH_RHI_RENDERER
-            const auto image=rhi->render(rhiPainter->prepareFrame());
-            if (!image.targetReady || image.width!=width || image.height!=height ||
-                    image.rgba.size()!=std::size_t(width)*height*4)
+            auto completed=rhi->render(rhiPainter->prepareFrame());
+            if (!completed.targetReady || completed.width!=width || completed.height!=height ||
+                    completed.rgba.size()!=std::size_t(width)*height*4)
                 throw std::runtime_error("Invalid RHI readback");
+            rhiPainter->acceptSnapshot(std::move(completed));
+            const auto& image=*rhiPainter->completedSnapshot();
             for (int y=0;y<height;++y) for (int x=0;x<width;++x) {
                 const auto src=(std::size_t(height-1-y)*width+x)*4;
                 const auto dst=(std::size_t(y)*width+x)*3;

@@ -23,7 +23,19 @@ template<class T> void room(std::vector<T>& values) {
 void RecordingAdapter::new_device_size(unsigned int width,unsigned int height) {
     require(width <= unsigned(std::numeric_limits<int>::max()) &&
             height <= unsigned(std::numeric_limits<int>::max()), "invalid-size");
+    if (width_ != int(width) || height_ != int(height)) snapshot_.reset();
     width_ = int(width); height_ = int(height);
+}
+
+void RecordingAdapter::acceptSnapshot(Snapshot snapshot) {
+    // A host can publish a physical-pixel snapshot for a logical-size painter.
+    // Validate the owned payload before replacing the last completed result.
+    require(snapshot.targetReady && snapshot.width > 0 && snapshot.height > 0 &&
+            snapshot.width <= MaxFrameDimension && snapshot.height <= MaxFrameDimension &&
+            std::uint64_t(snapshot.width) * snapshot.height <= MaxFramePixels &&
+            snapshot.rgba.size() == std::size_t(snapshot.width) * snapshot.height * 4,
+            "invalid-completed-snapshot");
+    snapshot_ = std::make_unique<Snapshot>(std::move(snapshot));
 }
 void RecordingAdapter::clear(double r,double g,double b,double a) {
     for (double c : {r,g,b,a}) require(std::isfinite(c) && c >= 0 && c <= 1, "invalid-color");
@@ -84,7 +96,10 @@ void RecordingAdapter::font_size(double,bool) { unavailable(); }
 void RecordingAdapter::select_font_face(const char*,const char*) { unavailable(); }
 void RecordingAdapter::text(const char*) { unavailable(); }
 TextExtends RecordingAdapter::text_extends(const char*) { unavailable(); }
-unsigned char* RecordingAdapter::data() { unavailable(); }
+unsigned char* RecordingAdapter::data() {
+    if (!snapshot_) throw std::logic_error("readback-not-ready");
+    return snapshot_->rgba.data();
+}
 void RecordingAdapter::startcaching() { unavailable(); }
 void RecordingAdapter::finishcaching(unsigned long) { unavailable(); }
 void RecordingAdapter::renderEntityCached(unsigned long) { unavailable(); }

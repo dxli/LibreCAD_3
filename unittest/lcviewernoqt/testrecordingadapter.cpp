@@ -5,6 +5,31 @@
 
 using namespace lc::viewer::render;
 
+TEST(RecordingAdapter, CompletedReadbackLifetimeAndValidation) {
+    RecordingAdapter painter;
+    painter.new_device_size(2,1);
+    try { painter.data(); FAIL() << "Unpublished readback was exposed"; }
+    catch (const std::logic_error& error) { EXPECT_STREQ("readback-not-ready",error.what()); }
+    Snapshot image;
+    image.width=2; image.height=1; image.targetReady=true;
+    image.rgba={1,2,3,4,5,6,7,8};
+    painter.acceptSnapshot(image);
+    auto* bytes=painter.data();
+    ASSERT_NE(nullptr,bytes);
+    EXPECT_EQ(5,bytes[4]);
+    image.rgba.pop_back();
+    EXPECT_THROW(painter.acceptSnapshot(image),std::invalid_argument);
+    EXPECT_EQ(bytes,painter.data());
+    painter.new_device_size(2,1);
+    EXPECT_EQ(bytes,painter.data());
+    painter.new_device_size(1,1);
+    EXPECT_EQ(nullptr,painter.completedSnapshot());
+    EXPECT_THROW(painter.data(),std::logic_error);
+    image.width=1; image.rgba.resize(4);
+    painter.acceptSnapshot(std::move(image));
+    EXPECT_EQ(1,painter.data()[0]);
+}
+
 TEST(RecordingAdapter, PaintOrderAndStateAreRetained) {
     RecordingAdapter p;
     p.new_device_size(80,60);

@@ -3,6 +3,7 @@
 #include "pathframe.h"
 #include "pathgradient.h"
 #include "pathrecorder.h"
+#include "rendersnapshot.h"
 #include <map>
 #include <memory>
 #include <functional>
@@ -22,6 +23,10 @@ public:
     void new_device_size(unsigned int width, unsigned int height) override;
     // Record in logical pixels; prepare in target pixels for the current display.
     Frame prepareFrame(double pixelRatio = 1) const;
+    // Publish only a completed host readback. The pointer remains valid until
+    // the next publication, size change or destruction.
+    void acceptSnapshot(Snapshot snapshot);
+    const Snapshot* completedSnapshot() const noexcept { return snapshot_.get(); }
     // Drop lookup handles when the document's asset directory changes.
     void clearImageCache();
     // Append an owned image in target coordinates without changing the path.
@@ -98,6 +103,7 @@ private:
     void paint(bool fill);
     PathRecorder recorder_;
     int width_ = 0, height_ = 0;
+    std::unique_ptr<Snapshot> snapshot_;
     std::array<float,4> clear_{{0,0,0,1}};
     using GradientPtr = std::shared_ptr<LinearGradient>;
     std::map<long,GradientPtr> patterns_;

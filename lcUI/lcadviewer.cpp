@@ -163,7 +163,22 @@ QImage LCADViewer::captureRendererFrame() {
         auto* surface = static_cast<RhiSurface*>(_surface);
         surface->setGeometry(rect());
         resizeGL(width(),height());
-        return surface->grabFramebuffer();
+        const auto image=surface->grabFramebuffer();
+        if (_rhiPainter && !image.isNull()) {
+            using namespace viewer::render;
+            if (image.width()>MaxFrameDimension || image.height()>MaxFrameDimension ||
+                    std::uint64_t(image.width())*image.height()>MaxFramePixels)
+                throw std::invalid_argument("readback-dimension-limit");
+            const auto rgba=image.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
+            Snapshot snapshot;
+            snapshot.width=rgba.width(); snapshot.height=rgba.height(); snapshot.targetReady=true;
+            const auto row=std::size_t(snapshot.width)*4;
+            snapshot.rgba.resize(row*snapshot.height);
+            for (int y=0;y<snapshot.height;++y)
+                std::copy_n(rgba.constScanLine(y),row,snapshot.rgba.data()+std::size_t(y)*row);
+            _rhiPainter->acceptSnapshot(std::move(snapshot));
+        }
+        return image;
     }
 #endif
     return {};
