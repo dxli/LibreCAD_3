@@ -14,7 +14,7 @@ class ImageCache;
 class Executor {
 public:
     struct Counts { unsigned draws = 0, indexed = 0; };
-    Executor();
+    explicit Executor(std::size_t imageCacheEntries = 4096);
     ~Executor();
     void releasePassPipelines(); // Call before destroying the pass descriptor.
     bool needsCoverageStencil(const viewer::render::Frame& frame) const;
@@ -22,6 +22,7 @@ public:
                   QRhiCommandBuffer* commands, std::shared_ptr<const viewer::render::Frame> owner = {});
     void clearFrameCache();
     FrameCacheStats frameCacheStats() const;
+    ImageCacheStats imageCacheStats() const;
     QByteArray shaderIdentity() const;
 private:
     void prepareResources(QRhiRenderTarget* target, const viewer::render::Frame& frame, bool transient);

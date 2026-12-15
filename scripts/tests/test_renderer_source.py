@@ -2598,7 +2598,7 @@ class SourceWorkflowTests(unittest.TestCase):
         block=self.text.split('\n  r1-source-contracts:\n',1)[1]
         self.assertIn('if: always()',block)
         code=textwrap.dedent(block.split("python3 - <<'PY'\n",1)[1].split('\n          PY',1)[0])
-        good={name:dict(result='success') for name in ('contracts','source','mac-arm64-source','intel-python','cairo-image-source','r4-cli-source')}
+        good={name:dict(result='success') for name in ('contracts','source','mac-arm64-source','intel-python','cairo-image-source','r4-cli-source','r3-text-source')}
         def run(value):
             with patch.dict(os.environ,NEEDS_JSON=json.dumps(value)):
                 exec(compile(code,'source aggregate','exec'),{})
@@ -2803,7 +2803,7 @@ class SourceWorkflowTests(unittest.TestCase):
     def test_all_five_native_tuples_are_required_without_emulation_or_source_fallback(self):
         self.assertEqual({'LINUX-X64','LINUX-ARM64','MAC-X64','MAC-ARM64','WIN-X64'},set(re.findall(r'platform: ([A-Z0-9-]+)',self.text)))
         self.assertIn('fail-fast: false',self.text)
-        self.assertIn('needs: [contracts, source, mac-arm64-source, intel-python, cairo-image-source, r4-cli-source]',self.text)
+        self.assertIn('needs: [contracts, source, mac-arm64-source, intel-python, cairo-image-source, r4-cli-source, r3-text-source]',self.text)
         self.assertIn("any(value['result']!='success' for value in results.values())",self.text)
         self.assertIn("'--build=never'",self.text);self.assertNotIn('--build=missing',self.text)
         self.assertIn('scripts/restore_renderer_macos_source_deps.py',self.text)
@@ -3008,19 +3008,19 @@ class SourceWorkflowTests(unittest.TestCase):
                 self.assertEqual(scope in ('libraries','ui','both') or tests=='ON',any(p.startswith('qt6-base-dev=') for p in packages))
                 self.assertEqual(scope in ('ui','both'),'qt6-svg-dev=6.10.2-2' in packages)
 
-    def test_r4_cli_source_uses_native_linux_and_both_python_profiles(self):
+    def test_r4_cli_and_r3_text_source_use_native_linux_profiles(self):
         workflow=(inventory.REPO_ROOT/'.github/workflows/renderer-source-profile.yml').read_text()
         code=workflow.split('- name: Run selected library or CLI source contracts',1)[1]
         code=textwrap.dedent(code.split('run: |\n',1)[1].split('\n        env:',1)[0])
         for platform in ('LINUX-X64','LINUX-ARM64'):
-            for scope,profile in (('r4-cli','rhi-cli'),('r4-cli-python','rhi-cli-python')):
+            for scope,profile in (('r4-cli','rhi-cli'),('r4-cli-python','rhi-cli-python'),('r3-text','rhi-offscreen')):
                 env=dict(R1_SCOPE=scope,R1_PLATFORM=platform,R1_TESTS='ON',R1_TRIPLET='test-triplet',
                          VK_DRIVER_FILES='/lvp.json')
                 with self.subTest(platform=platform,scope=scope),patch.dict(os.environ,env),patch.object(subprocess,'run') as run:
                     with self.assertRaises(SystemExit) as stopped:exec(compile(code,'R4 CLI source step','exec'),{})
                     self.assertEqual(0,stopped.exception.code)
                     command=run.call_args.args[0]
-                    for flag in ('--r4-cli','--build-source','--xvfb-run','--vulkan-validation-manifest'):
+                    for flag in ('--r3-text' if scope=='r3-text' else '--r4-cli','--build-source','--xvfb-run','--vulkan-validation-manifest'):
                         self.assertIn(flag,command)
                     self.assertIn('gui-less-linux/'+platform+'/'+profile+'/offscreen/xcb/software',command)
                     self.assertEqual(scope=='r4-cli-python',any(str(x).startswith('Python_EXECUTABLE=') for x in command))

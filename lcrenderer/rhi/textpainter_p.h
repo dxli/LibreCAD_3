@@ -35,5 +35,6 @@ private:
     State state_;
     std::vector<State> stack_;
     std::map<std::tuple<std::string,FontStyle,double>,Face> faces_;
+    std::uint64_t fontRevision_ = 0;
 };
 }}}

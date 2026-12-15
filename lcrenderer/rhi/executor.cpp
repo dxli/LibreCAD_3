@@ -1,5 +1,6 @@
 #include "executor_p.h"
 #include "pipelinecache_p.h"
+#include <iterator>
 #include <algorithm>
 #include <limits>
 #include <list>
@@ -36,10 +37,12 @@ std::unique_ptr<QRhiBuffer> immutableBuffer(QRhi* rhi, QRhiBuffer::UsageFlags us
 
 // Per-frame texture bindings survive command recording through QRhi retirement.
 struct ImageResources {
+    std::shared_ptr<ImageCacheStats> stats;
     std::shared_ptr<const viewer::render::ImagePixels> owner;
     QRhiTexture* texture = nullptr;
     QRhiShaderResourceBindings* bindings = nullptr;
     ~ImageResources() {
+        if (stats) --stats->live;
         if (bindings) bindings->deleteLater();
         if (texture) texture->deleteLater();
     }
@@ -51,31 +54,57 @@ struct ImageResources {
 class ImageCache {
 public:
     using Entry = std::shared_ptr<ImageResources>;
+    explicit ImageCache(std::size_t count) : count(count) {}
+    bool makeRoom(std::size_t size) {
+        constexpr std::size_t limit = 64u*1024u*1024u;
+        if (size > limit) return false;
+        while (entries.size() >= count || size > limit-bytes) {
+            auto it = std::find_if(entries.rbegin(),entries.rend(),[](const auto& entry){ return entry.use_count()==1; });
+            if (it == entries.rend()) return false;
+            bytes -= (*it)->owner->rgba.size();
+            entries.erase(std::next(it).base());
+            ++stats->evictions;
+        }
+        return true;
+    }
+    Entry create(const std::shared_ptr<const viewer::render::ImagePixels>& image) {
+        makeRoom(image->rgba.size());
+        auto entry = std::make_shared<ImageResources>();
+        entry->owner = image;
+        entry->stats = stats;
+        ++stats->uploads;
+        stats->peak = std::max(stats->peak, ++stats->live);
+        return entry;
+    }
+    ImageCacheStats snapshot() const { return *stats; }
     Entry find(const std::shared_ptr<const viewer::render::ImagePixels>& image) {
         auto it = std::find_if(entries.begin(),entries.end(),[&](const auto& e){ return e->owner == image; });
         if (it == entries.end()) return {};
+        ++stats->hits;
         entries.splice(entries.begin(),entries,it); return entries.front();
     }
     void insert(const Entry& e) {
-        constexpr std::size_t limit = 64u*1024u*1024u;
         const auto size = e->owner->rgba.size();
-        if (size > limit) return;
+        if (!makeRoom(size)) return; // Pinned entries leave this image transient.
         entries.push_front(e);
-        while (entries.size() > 4096 || size > limit-bytes) {
-            bytes -= entries.back()->owner->rgba.size(); entries.pop_back();
-        }
         bytes += size;
+    }
+    bool contains(const Entry& entry) const {
+        return std::find(entries.begin(),entries.end(),entry)!=entries.end();
     }
     void clear() { entries.clear(); bytes = 0; }
 private:
     std::list<Entry> entries;
     std::size_t bytes = 0;
+    const std::size_t count;
+    std::shared_ptr<ImageCacheStats> stats = std::make_shared<ImageCacheStats>();
 };
 
 // A cache belongs to exactly one executor/device. Qt keeps native resources
 // alive for submitted frames; deleteLater also protects the frame being recorded.
 struct CachedBuffers {
     std::shared_ptr<const Frame> owner;
+    std::vector<ImageCache::Entry> images;
     std::unique_ptr<QRhiBuffer> vertices, lines, boundaries, indices;
     std::size_t bytes = 0;
     ~CachedBuffers() {
@@ -109,10 +138,12 @@ public:
     }
 };
 
-Executor::Executor() : pipelines(new PipelineCache), uploads(new UploadCache), imageUploads(new ImageCache) {}
+Executor::Executor(std::size_t imageCacheEntries)
+    : pipelines(new PipelineCache), uploads(new UploadCache), imageUploads(new ImageCache(imageCacheEntries)) {}
 Executor::~Executor() { releasePassPipelines(); }
-void Executor::clearFrameCache() { uploads->clear(); }
+void Executor::clearFrameCache() { uploads->clear(); imageUploads->clear(); }
 FrameCacheStats Executor::frameCacheStats() const { return uploads->stats; }
+ImageCacheStats Executor::imageCacheStats() const { return imageUploads->snapshot(); }
 void Executor::releasePassPipelines() { pipelines->release(); }
 bool Executor::needsCoverageStencil(const Frame& frame) const { return coverageResolveCount(frame) != 0; }
 
@@ -212,10 +243,14 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
     std::vector<ImageCache::Entry> imageResources, newImages;
     if (!frame.images.empty()) {
         imageResources.reserve(frame.images.size());
-        for (const auto& image : frame.images) {
-            auto resource = imageUploads->find(image);
+        for (std::size_t i=0;i<frame.images.size();++i) {
+            const auto& image = frame.images[i];
+            auto resource = cached && i < cached->images.size() ? cached->images[i] : imageUploads->find(image);
             if (resource) { imageResources.push_back(std::move(resource)); continue; }
-            resource = std::make_shared<ImageResources>(); resource->owner = image;
+            const auto pendingImage = std::find_if(newImages.begin(),newImages.end(),
+                [&](const auto& entry){ return entry->owner == image; });
+            if (pendingImage != newImages.end()) { imageResources.push_back(*pendingImage); continue; }
+            resource = imageUploads->create(image);
             resource->texture = device->newTexture(QRhiTexture::RGBA8, QSize(image->width,image->height));
             require(resource->texture && resource->texture->create(), "RHI image texture creation failed");
             resource->bindings = device->newShaderResourceBindings();
@@ -327,6 +362,9 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
     }
     cb->endPass();
     for (const auto& resource : newImages) imageUploads->insert(resource);
+    if (cached && cached->images.empty() &&
+        std::all_of(imageResources.begin(),imageResources.end(),[&](const auto& e){ return imageUploads->contains(e); }))
+        cached->images = imageResources;
     return counts;
 }
 

@@ -60,7 +60,7 @@ qt_add_shaders(lcrenderer_rhi lc_rhi_shaders PREFIX "/librecad/rhi" BASE shaders
 if(WITH_RENDERER_TESTS)
     find_package(GTest REQUIRED)
     target_compile_definitions(lcrenderer_rhi PRIVATE LC_RHI_TEST_FAULTS)
-    add_executable(lcrenderertest tests/buildtest.cpp)
+    add_executable(lcrenderertest tests/buildtest.cpp tests/texttest.cpp)
     if(WITH_QT_UI)
         find_package(Eigen3 REQUIRED)
         target_sources(lcrenderertest PRIVATE tests/applicationtest.cpp)
@@ -131,7 +131,7 @@ function(lc_configure_renderer_identity)
         lcrenderer/rhi/shaders/analytic_line.vert lcrenderer/rhi/shaders/analytic_line.frag
         lcrenderer/rhi/shaders/coverage_boundary.vert lcrenderer/rhi/shaders/coverage_boundary.frag
         lcrenderer/rhi/shaders/image.vert lcrenderer/rhi/shaders/image.frag
-        lcrenderer/rhi/tests/buildtest.cpp lcrenderer/rhi/tests/applicationtest.cpp
+        lcrenderer/rhi/tests/buildtest.cpp lcrenderer/rhi/tests/applicationtest.cpp lcrenderer/rhi/tests/texttest.cpp
         lcrenderer/rhi/tests/nativefixture.h lcrenderer/rhi/tests/faults_p.h lcrenderer/rhi/tests/headercheck.cpp
         lcrenderer/rhi/tests/provenance.h lcrenderer/rhi/tests/build.json.in
         lcrenderer/rhi/spike/cmake/LegacyQtMacSdk.cmake)

@@ -20,6 +20,30 @@ import validate_renderer_inventory as inventory
 
 
 class CaseObservationTests(unittest.TestCase):
+    def test_text_observations_require_bounded_metrics_and_exact_bindings(self):
+        selection=inventory.select_case_requirements(inventory.validate_case_manifest(),'R3',
+            'gui-less-macos/MAC-ARM64/rhi-offscreen/offscreen/cocoa/hardware')
+        selection=dict(selection,requirements=[r for r in selection['requirements'] if r['dataset']=='text'])
+        corpus=inventory.read_json(inventory.REPO_ROOT/selection['fixtures']['contracts']['path'])['datasets']
+        tests={}
+        for row in selection['requirements']:
+            values={a['observed']:a['expected']['value']
+                    for a in corpus['text'][row['variant']]['assertions']}
+            tests[row['test']]=dict(r3_case=row['id'],r3_observations=json.dumps(values))
+        self.assertEqual(11,len(runner.case_observations(selection,tests,'r3')))
+        name=next(r['test'] for r in selection['requirements'] if r['variant']=='ordinary')
+        values=json.loads(tests[name]['r3_observations'])
+        values['baseline'][0]+=0.5e-9
+        changed=dict(tests[name],r3_observations=json.dumps(values))
+        runner.case_observations(selection,dict(tests,**{name:changed}),'r3')
+        for baseline in ([2.01,3], [True,3], [2], '2,3'):
+            values['baseline']=baseline
+            changed=dict(tests[name],r3_observations=json.dumps(values))
+            with self.subTest(baseline=baseline),self.assertRaises(ValueError):
+                runner.case_observations(selection,dict(tests,**{name:changed}),'r3')
+        with self.assertRaisesRegex(ValueError,'misbound'):
+            runner.case_observations(selection,dict(tests,**{name:dict(tests[name],r3_case='wrong')}),'r3')
+
     def test_legacy_host_smoke_binds_reports_and_rejects_wrong_observations(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);build=root/'build';(build/'bin').mkdir(parents=True)

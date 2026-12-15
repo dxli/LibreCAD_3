@@ -42,6 +42,10 @@ double TextPainter::layoutScale() const {
     return size/std::clamp(size,1.0,1024.0);
 }
 TextPainter::Face& TextPainter::face() {
+    if (fontRevision_!=fonts_->revision()) {
+        faces_.clear();
+        fontRevision_=fonts_->revision();
+    }
     const double size = pixelSize();
     if (!std::isfinite(size) || size <= 0) throw std::invalid_argument("invalid-font-size");
     const double rasterSize=std::clamp(size,1.0,1024.0);

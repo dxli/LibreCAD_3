@@ -4,13 +4,15 @@
 #include <QRawFont>
 #include <QString>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <thread>
 #include <unordered_map>
 
 namespace lc { namespace rhi { namespace detail {
 struct FontFace::Impl {
-    QRawFont font;
+    QRawFont font, design;
+    double metricScale = 1;
     viewer::render::GlyphAtlas atlas;
     std::unordered_map<std::uint32_t, Glyph> glyphs;
     const std::thread::id owner = std::this_thread::get_id();
@@ -19,6 +21,10 @@ struct FontFace::Impl {
             throw std::invalid_argument("invalid-font-input");
         font = QRawFont(bytes, size, QFont::PreferNoHinting);
         if (!font.isValid()) throw std::invalid_argument("font-unavailable");
+        const auto units=font.unitsPerEm();
+        if (!std::isfinite(units) || units <= 0) throw std::invalid_argument("font-metrics-unavailable");
+        design=font; design.setPixelSize(units);
+        metricScale=size/units;
     }
     void checkOwner() const {
         if (owner != std::this_thread::get_id()) throw std::logic_error("font-owner-thread");
@@ -29,10 +35,11 @@ struct FontFace::Impl {
         if (glyphs.size() >= 65536) throw std::invalid_argument("glyph-budget-limit");
         const quint32 id = index;
         QPointF advance;
-        if (!font.advancesForGlyphIndexes(&id, &advance, 1, QRawFont::UseDesignMetrics))
+        if (!design.advancesForGlyphIndexes(&id, &advance, 1, QRawFont::UseDesignMetrics))
             throw std::runtime_error("glyph-metrics-unavailable");
         const auto bounds = font.boundingRect(id);
-        Glyph result{index, advance.x(), advance.y(), bounds.left(), bounds.top(), {}, false};
+        Glyph result{index, advance.x()*metricScale, advance.y()*metricScale,
+                     design.boundingRect(id).left()*metricScale, bounds.top(), {}, false};
         if (!bounds.isEmpty()) {
             const QImage image = font.alphaMapForGlyph(id, QRawFont::PixelAntialiasing);
             if (image.isNull()) throw std::runtime_error("glyph-bitmap-unavailable");
@@ -96,11 +103,13 @@ void FontRegistry::add(std::string family, FontStyle style, QByteArray bytes) {
     const auto previous = old == fonts_.end() ? 0 : std::size_t(old->second.size());
     if (std::size_t(bytes.size()) > limit - (bytes_ - previous) || (old == fonts_.end() && fonts_.size() >= 256))
         throw std::invalid_argument("font-budget-limit");
+    if (revision_==std::numeric_limits<std::uint64_t>::max()) throw std::overflow_error("font-revision-limit");
     // Validate before replacing a working face.
     if (!QRawFont(bytes, 16, QFont::PreferNoHinting).isValid()) throw std::invalid_argument("font-unavailable");
     const auto size = std::size_t(bytes.size());
     fonts_[key] = std::move(bytes);
     bytes_ = bytes_ - previous + size;
+    ++revision_;
 }
 std::vector<std::string> FontRegistry::families() const {
     std::vector<std::string> result;

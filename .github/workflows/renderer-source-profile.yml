@@ -274,19 +274,19 @@ jobs:
           from pathlib import Path
           platform=os.environ['R1_PLATFORM'];scope=os.environ['R1_SCOPE']
           base=[sys.executable,'-B','scripts/run_renderer_checks.py']
-          if scope in ('r4-cli','r4-cli-python'):
+          if scope in ('r4-cli','r4-cli-python','r3-text'):
               if not platform.startswith('LINUX-') or os.environ['R1_TESTS']!='ON':
                   raise ValueError('R4 CLI source CI requires native Linux tests')
-              profile={'r4-cli':'rhi-cli','r4-cli-python':'rhi-cli-python'}[scope]
+              profile={'r4-cli':'rhi-cli','r4-cli-python':'rhi-cli-python','r3-text':'rhi-offscreen'}[scope]
               qpa='xcb'
-              command=base+['--rhi-contracts','--r4-cli','--build-source','--generator','Ninja',
+              command=base+['--rhi-contracts','--r3-text' if scope=='r3-text' else '--r4-cli','--build-source','--generator','Ninja',
                   '--configuration','gui-less-linux/'+platform+'/'+profile+'/offscreen/'+qpa+'/software',
                   '--provider-prefix','/usr','--backend','vulkan','--device','software','--mode','offscreen',
                   '--expected-qpa',qpa,'--icd-manifest',os.environ['VK_DRIVER_FILES'],
                   '--xvfb-run','/usr/bin/xvfb-run','--vulkan-validation-manifest',
                   '/usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json','--vulkan-validation-library',
                   '/usr/lib/'+os.environ['R1_TRIPLET']+'/libVkLayer_khronos_validation.so',
-                  '--report-dir',str(Path('build-r1/r4-cli').resolve()),'--timeout','300',
+                  '--report-dir',str((Path('build-r1')/scope).resolve()),'--timeout','300',
                   '--cmake-option','Qt6_DIR=/usr/lib/'+os.environ['R1_TRIPLET']+'/cmake/Qt6']
               if profile=='rhi-cli-python':command+=['--cmake-option','Python_EXECUTABLE='+sys.executable]
               subprocess.run(command,check=True)

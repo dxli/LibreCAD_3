@@ -10,6 +10,20 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 text contracts and device-local cache — 2026-12-15
+
+The provisional text path uses design-unit metrics and invalidates cached faces
+when the font registry changes. Cached frames retain device-local image resources
+while referenced. The bounded image cache evicts only unreferenced entries and
+keeps excess images transient. The offscreen options expose the cache entry
+limit independently of the texture limit.
+
+The R3 text runner binds all eleven fixture variants to native tests, including
+reload, eviction and device recreation. Linux x64 and ARM64 source CI run the
+same contracts with Vulkan validation. Local ARM64 Metal results are provisional.
+Other R3 contracts, native platform qualification and all acceptance gates remain
+open. Legacy remains the default.
+
 ### PR #453 pinned Qt UI configuration
 
 The macOS Qt 6.8.3 SDK exports `Qt6::GuiPrivate` through `Qt6Gui` without a

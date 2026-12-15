@@ -41,10 +41,12 @@ public:
     void add(std::string family, FontStyle style, QByteArray bytes);
     std::vector<std::string> families() const;
     bool contains(const std::string& family, FontStyle style) const;
+    std::uint64_t revision() const noexcept { return revision_; }
     std::unique_ptr<FontFace> open(const std::string& family, FontStyle style, double size,
                                    int pageSide, std::size_t atlasBytes) const;
 private:
     std::map<std::pair<std::string, FontStyle>, QByteArray> fonts_;
     std::size_t bytes_ = 0;
+    std::uint64_t revision_ = 0;
 };
 }}}

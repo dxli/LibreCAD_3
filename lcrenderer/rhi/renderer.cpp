@@ -102,7 +102,7 @@ struct OffscreenRenderer::Impl {
         if (!target.matches(size, needsStencil)) executor.releasePassPipelines();
         target.ensure(device.get(), size, needsStencil);
     }
-    explicit Impl(Api api, int policyLimit) {
+    explicit Impl(Api api, int policyLimit, std::size_t imageCacheEntries) : executor(imageCacheEntries) {
         require(qobject_cast<QGuiApplication*>(QCoreApplication::instance()), "RHI requires a live QGuiApplication");
         require(QString::fromLatin1(qVersion()) == QString::fromLatin1(QT_VERSION_STR), "Private RHI Qt build/runtime mismatch");
 #ifdef Q_OS_MACOS
@@ -192,7 +192,8 @@ struct OffscreenRenderer::Impl {
     }
 };
 
-OffscreenRenderer::OffscreenRenderer(Api api, int textureLimit) : impl(new Impl(api, textureLimit)) {}
+OffscreenRenderer::OffscreenRenderer(Api api, OffscreenOptions options)
+    : impl(new Impl(api, options.textureLimit, options.imageCacheEntries)) {}
 OffscreenRenderer::~OffscreenRenderer() = default;
 namespace {
 Frame ownedFrame(const Frame& input) {
@@ -211,10 +212,16 @@ Snapshot OffscreenRenderer::render(const std::shared_ptr<const CachedFrame>& f) 
 }
 void OffscreenRenderer::clearFrameCache() { impl->checkOwner(); impl->executor.clearFrameCache(); }
 FrameCacheStats OffscreenRenderer::frameCacheStats() const { impl->checkOwner(); return impl->executor.frameCacheStats(); }
+ImageCacheStats OffscreenRenderer::imageCacheStats() const { impl->checkOwner(); return impl->executor.imageCacheStats(); }
 DeviceInfo OffscreenRenderer::deviceInfo() const { impl->checkOwner(); return impl->info; }
 std::unique_ptr<OffscreenRenderer> createOffscreenRenderer(Api api, int textureLimit) {
-    if (textureLimit < 1 || textureLimit > viewer::render::MaxFrameDimension)
+    return createOffscreenRenderer(api,OffscreenOptions{textureLimit});
+}
+std::unique_ptr<OffscreenRenderer> createOffscreenRenderer(Api api, OffscreenOptions options) {
+    if (options.textureLimit < 1 || options.textureLimit > viewer::render::MaxFrameDimension)
         throw std::invalid_argument("Texture policy must be within the CPU resource bound");
-    return std::unique_ptr<OffscreenRenderer>(new OffscreenRenderer(api, textureLimit));
+    if (options.imageCacheEntries == 0 || options.imageCacheEntries > 4096)
+        throw std::invalid_argument("Invalid image cache policy");
+    return std::unique_ptr<OffscreenRenderer>(new OffscreenRenderer(api, options));
 }
 }}

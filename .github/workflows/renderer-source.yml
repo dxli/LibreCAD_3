@@ -112,6 +112,28 @@ jobs:
       library_profile: all
       python: ${{ matrix.python }}
       triplet: ${{ matrix.triplet }}
+  r3-text-source:
+    name: R3 text source (${{ matrix.platform }})
+    needs: [contracts]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: LINUX-X64
+            runner: ubuntu-26.04
+            triplet: x86_64-linux-gnu
+          - platform: LINUX-ARM64
+            runner: ubuntu-26.04-arm
+            triplet: aarch64-linux-gnu
+    uses: ./.github/workflows/renderer-source-profile.yml
+    with:
+      runner: ${{ matrix.runner }}
+      platform: ${{ matrix.platform }}
+      tests: 'ON'
+      contract_scope: r3-text
+      library_profile: all
+      python: /usr/bin/python3
+      triplet: ${{ matrix.triplet }}
   cairo-image-source:
     name: Cairo image source regression (Linux x64)
     runs-on: ubuntu-26.04
@@ -163,7 +185,7 @@ jobs:
   r1-source-contracts:
     name: R1 initial source contracts (not phase acceptance)
     if: always()
-    needs: [contracts, source, mac-arm64-source, intel-python, cairo-image-source, r4-cli-source]
+    needs: [contracts, source, mac-arm64-source, intel-python, cairo-image-source, r4-cli-source, r3-text-source]
     runs-on: ubuntu-26.04
     steps:
       - env:
@@ -172,7 +194,7 @@ jobs:
           python3 - <<'PY'
           import json,os
           results=json.loads(os.environ['NEEDS_JSON'])
-          if set(results)!={'contracts','source','mac-arm64-source','intel-python','cairo-image-source','r4-cli-source'} or any(value['result']!='success' for value in results.values()):
+          if set(results)!={'contracts','source','mac-arm64-source','intel-python','cairo-image-source','r4-cli-source','r3-text-source'} or any(value['result']!='success' for value in results.values()):
               raise SystemExit('Required source tuple failed/missing/skipped: '+str(results))
           print('R1 library/UI/CLI source matrix passed on all five platforms; Cairo image source passed on Linux x64; widget/runtime/package and R0/R1 acceptance remain separate')
           PY
