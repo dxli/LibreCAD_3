@@ -103,6 +103,7 @@ lcviewernoqt/dimordinatedrawtest.cpp
 lcviewernoqt/dimlineardrawtest.cpp
 lcviewernoqt/testrenderframe.cpp
 lcviewernoqt/testgeometrycache.cpp
+lcviewernoqt/testtextunicode.cpp
 lcviewernoqt/testpathrecorder.cpp
 lcviewernoqt/testpathcoverage.cpp
 lcviewernoqt/testhatchrecorder.cpp

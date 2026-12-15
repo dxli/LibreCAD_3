@@ -42,6 +42,14 @@ all60 source tuples (12 per architecture). This is latest-per-tuple proof across
 attempts1/2:59 initial successes plus one unchanged-budget Intel CLI retry, not
 sixty fresh second-attempt executions or pristine first-attempt success.
 
+### Provisional R3.1 Unicode input — 2026-12-15
+
+The CPU text boundary decodes UTF-8 into Unicode scalars without relying on
+`wchar_t`. It rejects malformed, overlong, surrogate and out-of-range sequences
+and bounds scalar output. Two focused tests and the standalone C++14 header
+check pass locally. Font selection, shaping policy, metrics and atlas work
+remain open; this does not change the legacy text path.
+
 ### Provisional R2.5 device uploads — 2026-12-15
 
 Each RHI executor now owns a bounded LRU of immutable frame uploads, keyed by

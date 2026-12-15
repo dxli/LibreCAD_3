@@ -50,6 +50,7 @@ painters/pathhatch.cpp
 painters/pathgradient.cpp
 painters/pathframe.cpp
 painters/geometrycache.cpp
+painters/textunicode.cpp
 painters/cadentitypath.cpp
 painters/hatchrecorder.cpp
 painters/hatchtiler.cpp
@@ -146,6 +147,7 @@ painters/regiongradient.h
 painters/regionhatch.h
 painters/pathframe.h
 painters/geometrycache.h
+painters/textunicode.h
 painters/pathgradient.h
 painters/createpainter.h
 painters/lccairopainter.tcc
@@ -254,7 +256,7 @@ if(WITH_UNITTESTS)
             painters/pathgeometry_curve.h painters/pathcap.h painters/pathdash.h painters/pathstroke.h painters/pathantialias.h painters/pathfill.h
             painters/pathcoverage.h
             painters/pathhatch.h painters/pathhatchtile.h painters/regiongeometry.h painters/regiongradient.h painters/regionhatch.h painters/pathpoint.h painters/pathgradient.h
-            painters/pathframe.h documentcanvas.h lcdrawoptions.h)
+            painters/pathframe.h painters/textunicode.h documentcanvas.h lcdrawoptions.h)
         string(MAKE_C_IDENTIFIER "${LC_CPU_HEADER}" _cpu_header_name)
         set(_cpu_header_source "${CMAKE_CURRENT_BINARY_DIR}/cpu-headers/${_cpu_header_name}.cpp")
         configure_file("${CMAKE_SOURCE_DIR}/unittest/lcviewernoqt/cpu_headercheck.cpp.in"

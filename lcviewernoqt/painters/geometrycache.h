@@ -6,7 +6,7 @@
 #include <variant>
 
 namespace lc { namespace viewer { namespace render {
-// Generations must change on undo/reinsert as well as edits. Instance identifies
+// Private C++17 preparation API. Generations change on undo/reinsert and edits. Instance identifies
 // the full insert path; style and view cover geometry policy and transform/DPI.
 struct GeometryKey {
     std::uint64_t document = 0, entity = 0, generation = 0, instance = 0, style = 0, view = 0;

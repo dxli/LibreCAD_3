@@ -89,6 +89,7 @@ if(WITH_RENDERER_TESTS)
         lcviewernoqt/painters/pathrecorder.h lcviewernoqt/painters/pathpoint.h
         lcviewernoqt/painters/renderlimits.h lcviewernoqt/painters/pathstroke.cpp
         lcviewernoqt/painters/geometrycache.h lcviewernoqt/painters/geometrycache.cpp
+        lcviewernoqt/painters/textunicode.h lcviewernoqt/painters/textunicode.cpp
         lcviewernoqt/painters/pathhatchtile.h lcviewernoqt/painters/hatchtiler.cpp lcrenderer/rhi/CMakeLists.txt
         lcrenderer/rhi/renderer.cpp lcrenderer/rhi/renderer.h lcrenderer/rhi/device.cpp lcrenderer/rhi/device_p.h
         lcrenderer/rhi/executor.cpp lcrenderer/rhi/executor_p.h
