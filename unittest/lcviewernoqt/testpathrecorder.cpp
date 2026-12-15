@@ -42,7 +42,7 @@ TEST(RendererChoiceTest, RequiresCompiledNativeBackend) {
     }
 }
 TEST(RecordingAdapterTest, CadCoordinatesMatchLegacyTransformAndArcDirection) {
-    RecordingAdapter p({},true);
+    RecordingAdapter p({},RecordingAdapter::Coordinates::Cad);
     p.scale(2); p.translate(3,4);
     double x=5,y=6;
     p.user_to_device(&x,&y);

@@ -246,6 +246,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/painters/coverageboundary.cpp', 'lcviewernoqt/painters/coverageboundary.h',
     'lcviewernoqt/painters/pathfill.cpp', 'lcviewernoqt/painters/pathframe.cpp', 'lcviewernoqt/painters/pathframe.h',
     'lcviewernoqt/painters/recordingadapter.cpp', 'lcviewernoqt/painters/recordingadapter.h',
+    'lcviewernoqt/painters/recordingassets.cpp', 'lcviewernoqt/painters/recordingframe.cpp',
     'lcviewernoqt/painters/rendererchoice.h',
     'lcviewernoqt/painters/pathcoverage.cpp', 'lcviewernoqt/painters/pathcoverage.h',
     'lcviewernoqt/painters/pathgradient.cpp', 'lcviewernoqt/painters/pathgradient.h',

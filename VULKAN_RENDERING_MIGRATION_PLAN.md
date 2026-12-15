@@ -10,6 +10,18 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 API refinement — 2026-12-15
+
+The CPU recording adapter separates painter state, asset handling and physical
+frame preparation. Coordinate conventions are explicit, and UI and CLI map
+renderer choices through the same RHI API. Regression coverage checks both
+backend mappings and rejection of legacy as an RHI host. The source identity
+includes the new compilation units.
+
+This is provisional implementation work. Legacy remains the default; D1–D6,
+hardware, package, release and phase acceptance remain open. Source CI must
+qualify the exact candidate on all five platforms.
+
 ### Provisional application integration — 2026-12-14
 
 The viewer owns a single CPU painter and a private GL or QRhi surface. Backend

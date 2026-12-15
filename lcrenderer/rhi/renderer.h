@@ -1,5 +1,6 @@
 #pragma once
 #include "painters/renderframe.h"
+#include "painters/rendererchoice.h"
 #include "painters/rendersnapshot.h"
 #include <memory>
 #include <string>
@@ -7,6 +8,15 @@
 
 namespace lc { namespace rhi {
 enum class Api { Vulkan, Metal, Unknown };
+// Only explicit RHI choices can be passed to a graphics host.
+inline Api apiForRenderer(viewer::render::RendererChoice choice) {
+    switch (choice) {
+    case viewer::render::RendererChoice::Vulkan: return Api::Vulkan;
+    case viewer::render::RendererChoice::Metal: return Api::Metal;
+    case viewer::render::RendererChoice::Legacy: break;
+    }
+    throw std::invalid_argument("renderer has no RHI backend");
+}
 struct NativeDeviceAttestation {
     int backendType = -1;
     std::string registryId, registryClass;

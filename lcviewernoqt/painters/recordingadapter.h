@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <functional>
+#include <utility>
 
 namespace lc { namespace viewer { namespace render {
 // Provisional CPU path adapter. Coordinates are target pixels after the current
@@ -13,8 +14,9 @@ namespace lc { namespace viewer { namespace render {
 class RecordingAdapter : public LcPainter {
 public:
     using ImageResolver = std::function<std::shared_ptr<const ImagePixels>(const std::string&)>;
-    explicit RecordingAdapter(ImageResolver resolver = {}, bool cad = false)
-        : imageResolver_(std::move(resolver)), cad_(cad) {}
+    enum class Coordinates { Device, Cad };
+    explicit RecordingAdapter(ImageResolver resolver = {}, Coordinates coordinates = Coordinates::Device)
+        : imageResolver_(std::move(resolver)), coordinates_(coordinates) {}
     void create_resources() override {}
     void new_device_size(unsigned int width, unsigned int height) override;
     // Record in logical pixels; prepare in target pixels for the current display.
@@ -38,13 +40,13 @@ public:
     double scale() override { return recorder_.state().transform.scale(); }
     void scale(double s) override { recorder_.scale(s); }
     void rotate(double r) override { recorder_.rotate(r); }
-    void arc(double x,double y,double r,double s,double e) override { recorder_.arc(input({x,y}),r,cad_?-s:s,cad_?-e:e); }
-    void arcNegative(double x,double y,double r,double s,double e) override { recorder_.arc(input({x,y}),r,cad_?-s:s,cad_?-e:e,true); }
+    void arc(double x,double y,double r,double s,double e) override { recorder_.arc(input({x,y}),r,cad()?-s:s,cad()?-e:e); }
+    void arcNegative(double x,double y,double r,double s,double e) override { recorder_.arc(input({x,y}),r,cad()?-s:s,cad()?-e:e,true); }
     void circle(double x,double y,double r) override { recorder_.circle(input({x,y}),r); }
     void ellipse(double x,double y,double rx,double ry,double s,double e,double r=0) override {
-        recorder_.ellipse(input({x,y}),rx,ry,cad_?-s:s,cad_?-e:e,cad_?-r:r,cad_);
+        recorder_.ellipse(input({x,y}),rx,ry,cad()?-s:s,cad()?-e:e,cad()?-r:r,cad());
     }
-    void rectangle(double x,double y,double w,double h) override { recorder_.rectangle(input({x,y}),w,cad_?-h:h); }
+    void rectangle(double x,double y,double w,double h) override { recorder_.rectangle(input({x,y}),w,cad()?-h:h); }
     void stroke() override;
     void source_rgb(double r,double g,double b) override { source_rgba(r,g,b,1); }
     void source_rgba(double r,double g,double b,double a) override;
@@ -89,8 +91,9 @@ public:
     std::vector<std::string> getFontList() const override;
     void addFontsFromPath(const std::vector<std::string>&) override;
 protected:
-    Point input(Point p) const { if (cad_) p.y=-p.y; return p; }
+    Point input(Point p) const { if (cad()) p.y=-p.y; return p; }
 private:
+    bool cad() const noexcept { return coordinates_ == Coordinates::Cad; }
     void paint(bool fill);
     PathRecorder recorder_;
     int width_ = 0, height_ = 0;
@@ -106,7 +109,7 @@ private:
         Point origin, u, v;
     };
     ImageResolver imageResolver_;
-    bool cad_;
+    const Coordinates coordinates_;
     std::map<long,std::shared_ptr<const ImagePixels>> images_;
     std::map<std::string,long> imageNames_;
     std::size_t imageBytes_ = 0;

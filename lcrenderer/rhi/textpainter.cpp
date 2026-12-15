@@ -22,7 +22,7 @@ FontStyle styleOf(const std::string& style) {
 }
 }
 TextPainter::TextPainter(std::shared_ptr<const FontRegistry> fonts, std::string family, ImageResolver images)
-    : RecordingAdapter(std::move(images),true), fonts_(std::move(fonts)) {
+    : RecordingAdapter(std::move(images),Coordinates::Cad), fonts_(std::move(fonts)) {
     if (!fonts_ || family.empty()) throw std::invalid_argument("invalid-font-input");
     defaultFamily_ = state_.family = std::move(family);
 }

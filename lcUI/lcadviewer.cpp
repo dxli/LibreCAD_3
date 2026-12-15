@@ -54,8 +54,8 @@ private:
 class LCADViewer::RhiSurface final : public QRhiWidget {
 public:
     explicit RhiSurface(LCADViewer* owner) : QRhiWidget(owner), owner_(owner),
-        renderer_(rendererChoice() == RendererChoice::Metal ? rhi::Api::Metal : rhi::Api::Vulkan) {
-        setApi(rendererChoice() == RendererChoice::Metal ? Api::Metal : Api::Vulkan);
+        renderer_(rhi::apiForRenderer(rendererChoice())) {
+        setApi(rhi::apiForRenderer(rendererChoice()) == rhi::Api::Metal ? Api::Metal : Api::Vulkan);
         setAttribute(Qt::WA_TransparentForMouseEvents); setFocusPolicy(Qt::NoFocus);
         connect(this,&QRhiWidget::frameSubmitted,owner,&LCADViewer::rendererFrameSubmitted);
         connect(this,&QRhiWidget::renderFailed,this,[this] {

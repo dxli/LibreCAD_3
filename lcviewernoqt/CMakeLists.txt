@@ -52,6 +52,8 @@ painters/pathhatch.cpp
 painters/pathgradient.cpp
 painters/pathframe.cpp
 painters/recordingadapter.cpp
+painters/recordingassets.cpp
+painters/recordingframe.cpp
 painters/geometrycache.cpp
 painters/textunicode.cpp
 painters/glyphatlas.cpp

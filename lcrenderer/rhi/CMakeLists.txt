@@ -79,6 +79,7 @@ function(lc_configure_renderer_identity)
         lcviewernoqt/cmake/RendererOptions.cmake lcviewernoqt/painters/renderframe.cpp
         lcviewernoqt/painters/renderframe.h lcviewernoqt/painters/rendersnapshot.h lcviewernoqt/painters/imagepixels.h
         lcviewernoqt/painters/recordingadapter.cpp lcviewernoqt/painters/recordingadapter.h
+        lcviewernoqt/painters/recordingassets.cpp lcviewernoqt/painters/recordingframe.cpp
         lcviewernoqt/painters/rendererchoice.h
         lcviewernoqt/painters/coverageboundary.cpp lcviewernoqt/painters/coverageboundary.h
         lcviewernoqt/painters/pathfill.cpp lcviewernoqt/painters/pathframe.cpp lcviewernoqt/painters/pathframe.h

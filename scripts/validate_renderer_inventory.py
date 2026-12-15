@@ -351,7 +351,8 @@ def consumer_sources(root=REPO_ROOT):
                 continue
             source = path.relative_to(root).as_posix()
             if source in ('lcviewernoqt/painters/lcpainter.h', 'lcviewernoqt/painters/recordingadapter.h',
-                          'lcviewernoqt/painters/recordingadapter.cpp') or source.startswith('lcviewernoqt/painters/opengl/'):
+                          'lcviewernoqt/painters/recordingadapter.cpp', 'lcviewernoqt/painters/recordingassets.cpp',
+                          'lcviewernoqt/painters/recordingframe.cpp') or source.startswith('lcviewernoqt/painters/opengl/'):
                 continue # API register and backend implementation, not consumers.
             code = _cpp_without_comments(_repo_file(source, root).read_text(encoding='utf-8'))
             if re.search(r'\b(?:LcPainter|createOpenGLPainter|createCairoImagePainter)\b', code):
