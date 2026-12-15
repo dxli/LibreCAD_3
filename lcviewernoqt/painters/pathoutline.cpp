@@ -4,6 +4,60 @@
 
 namespace lc { namespace viewer { namespace render {
 namespace {
+// Circular arcs can be offset exactly. Reject ellipses and ill conditioned
+// conics so the general stroke path retains responsibility for them.
+bool arcStroke(const PathCommand& stroke, PathCommand& fill) {
+    const auto& p=stroke.path;
+    if (p.size()<2 || p.size()>5 || p.front().verb!=PathVerb::Move) return false;
+    for (std::size_t i=1;i<p.size();++i)
+        if (p[i].verb!=PathVerb::Conic || !std::isfinite(p[i].weight) ||
+            p[i].weight<.7 || p[i].weight>1-1e-8 || !std::isfinite(p[i].point.x) ||
+            !std::isfinite(p[i].point.y) || !std::isfinite(p[i].control1.x) ||
+            !std::isfinite(p[i].control1.y)) return false;
+    const auto& first=p[1];
+    const double w=first.weight, d=2*(1-w*w);
+    const Point center{(p[0].point.x+first.point.x-2*w*w*first.control1.x)/d,
+                       (p[0].point.y+first.point.y-2*w*w*first.control1.y)/d};
+    const double radius=std::hypot(p[0].point.x-center.x,p[0].point.y-center.y);
+    const double width=stroke.state.lineWidth+stroke.state.lineWidthCompensation;
+    const double half=width==0 ? .5 : width/2;
+    if (!std::isfinite(radius) || !std::isfinite(half) || half<0 || radius<=half) return false;
+    if (std::hypot(p.back().point.x-p.front().point.x,p.back().point.y-p.front().point.y)<radius*1e-8)
+        return false; // A full open turn needs the general seam handling.
+    double direction=0, sweep=0;
+    for (std::size_t i=1;i<p.size();++i) {
+        const auto a=p[i-1].point,b=p[i].point,c=p[i].control1;
+        const double ax=a.x-center.x,ay=a.y-center.y,bx=b.x-center.x,by=b.y-center.y;
+        const double cross=(ax/radius)*(by/radius)-(ay/radius)*(bx/radius);
+        const double dot=(ax/radius)*(bx/radius)+(ay/radius)*(by/radius);
+        sweep+=std::abs(std::atan2(cross,dot));
+        const double weight=p[i].weight;
+        if (std::abs(std::hypot(bx,by)/radius-1)>1e-8 || std::abs(cross)<1e-8 ||
+            (direction && (direction>0)!=(cross>0)) ||
+            std::hypot((c.x-center.x)-(ax+bx)/(2*weight*weight),
+                       (c.y-center.y)-(ay+by)/(2*weight*weight))>radius*1e-8) return false;
+        direction=cross;
+    }
+    if (sweep>=6.283185307179586-1e-8) return false;
+    fill={PaintOperation::Fill,stroke.state,{}};
+    auto scale=[&](Point a,double factor) {
+        return Point{center.x+(a.x-center.x)*factor,center.y+(a.y-center.y)*factor};
+    };
+    auto side=[&](double factor,bool reverse,PathVerb start) {
+        const auto n=p.size()-1;
+        fill.path.push_back({start,scale(p[reverse?n:0].point,factor)});
+        for (std::size_t j=0;j<n;++j) {
+            const auto i=reverse?n-j:j+1;
+            auto e=p[i]; e.point=scale(p[reverse?i-1:i].point,factor);
+            e.control1=scale(e.control1,factor); fill.path.push_back(e);
+        }
+    };
+    const bool reverse=direction<0;
+    side(1+half/radius,reverse,PathVerb::Move);
+    side(1-half/radius,!reverse,PathVerb::Line);
+    fill.path.push_back({PathVerb::Close,fill.path.front().point});
+    return true;
+}
 // A circular outline has exact concentric boundaries in target space.
 bool circleStroke(const PathCommand& stroke, PathCommand& fill) {
     const auto& p=stroke.path;
@@ -147,7 +201,7 @@ bool prepareLinearStrokeOutline(const PathCommand& stroke, PathCommand& fill) {
         while (end<stroke.path.size() && stroke.path[end].verb!=PathVerb::Move) ++end;
         PathCommand part{PaintOperation::Stroke,stroke.state,{}}, outline;
         part.path.assign(stroke.path.begin()+start,stroke.path.begin()+end);
-        if (!(circleStroke(part,outline) || polylineStroke(part,outline))) return false;
+        if (!(circleStroke(part,outline) || arcStroke(part,outline) || polylineStroke(part,outline))) return false;
         result.path.insert(result.path.end(),outline.path.begin(),outline.path.end());
         start=end;
     }

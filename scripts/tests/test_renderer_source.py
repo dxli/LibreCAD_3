@@ -33,7 +33,7 @@ class ProductionSmokeEvidenceTests(unittest.TestCase):
         for y in range(240):
             row=bytearray([40,40,40]*320)
             if geometry:
-                for x,top in ((25,20),(240,30),(35,185)):
+                for x,top in ((25,20),(240,30),(212,100),(35,185)):
                     if top<=y<top+4:row[x*3:(x+20)*3]=bytes([220,220,220])*20
             mode=y%5
             previous=bytes(960) if not rows else prior
@@ -55,7 +55,7 @@ class ProductionSmokeEvidenceTests(unittest.TestCase):
             device=dict(api='metal',device='virtual',name='virtual GPU',shaderHash='a'*64,
                         registryClass='AppleParavirtGPU',nativeType=1,registryId='123')
             data=dict(schema=1,kind='widget-smoke',renderer='metal',width=320,height=240,
-                      geometryPixels=240,regions=dict(text=80,image=80,hatch=80),device=device,
+                      geometryPixels=320,regions=dict(text=80,image=80,arc=80,hatch=80),device=device,
                       build=dict(schema=1,kind='renderer-build',revision='b'*40,gitDirty=False,
                                  inputHash='c'*64,qsbHash='d'*64,compiler='clang',qt='6.8.3',
                                  options={k:k=='WITH_RHI_RENDERER' for k in ('WITH_RHI_RENDERER',

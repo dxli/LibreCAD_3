@@ -4,6 +4,7 @@
 #include "painters/rendererchoice.h"
 #include "painters/pathgeometry_curve.h"
 #include "painters/pathstroke.h"
+#include "painters/pathoutline.h"
 #include "painters/pathantialias.h"
 #include "painters/pathfill.h"
 #include "painters/pathhatch.h"
@@ -101,6 +102,27 @@ TEST(RecordingAdapterTest, CircularOutlineAndDisconnectedLinesPrepareWithCoverag
     ASSERT_EQ(2u,frame.draws.size());
     EXPECT_TRUE(frame.draws[0].hasBoundaryCoverage());
     EXPECT_TRUE(frame.draws[1].hasBoundaryCoverage());
+}
+TEST(RecordingAdapterTest, CircularArcOutlineOffsetsBothDirections) {
+    for (bool clockwise : {false,true}) {
+        PathRecorder recorder;
+        recorder.lineWidth(2);
+        recorder.arc({20,30},10,0,clockwise ? -1.5 : 1.5,clockwise);
+        recorder.stroke();
+        PathCommand outline;
+        ASSERT_TRUE(prepareLinearStrokeOutline(recorder.commands().front(),outline));
+        ASSERT_EQ(5u,outline.path.size());
+        EXPECT_EQ(PathVerb::Move,outline.path[0].verb);
+        EXPECT_EQ(PathVerb::Conic,outline.path[1].verb);
+        EXPECT_NEAR(11,std::hypot(outline.path[0].point.x-20,outline.path[0].point.y-30),1e-9);
+        EXPECT_NEAR(9,std::hypot(outline.path[2].point.x-20,outline.path[2].point.y-30),1e-9);
+    }
+    PathRecorder ellipse;
+    ellipse.ellipse({20,30},10,5,0,1.5,0);
+    ellipse.stroke();
+    PathCommand untouched;
+    EXPECT_FALSE(prepareLinearStrokeOutline(ellipse.commands().front(),untouched));
+    EXPECT_TRUE(untouched.path.empty());
 }
 namespace json = rapidjson;
 // Lvalue accessors expose const views; snapshot copies, takeSnapshot transfers.

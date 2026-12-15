@@ -1319,7 +1319,7 @@ def installed_cli_loads(raw,prefix,installed,macos,windows=False):
     return dict(libraries=loaded,loader_log_sha256=sha256(raw))
 
 
-SMOKE_REGIONS={'text':(20,15,180,50),'image':(235,25,45,50),'hatch':(30,180,65,48)}
+SMOKE_REGIONS={'text':(20,15,180,50),'image':(235,25,45,50),'arc':(210,95,25,32),'hatch':(30,180,65,48)}
 
 
 def validate_production_build(build):

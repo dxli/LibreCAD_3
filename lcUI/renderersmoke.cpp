@@ -10,6 +10,7 @@
 #include <cad/storage/storagemanagerimpl.h>
 #include <cad/primitive/line.h>
 #include <cad/primitive/circle.h>
+#include <cad/primitive/arc.h>
 #include <cad/primitive/text.h>
 #include <cad/primitive/image.h>
 #include <cad/primitive/hatch.h>
@@ -56,6 +57,7 @@ int runRendererWidgetSmoke(const QStringList& args) {
     auto builder=std::make_shared<operation::EntityBuilder>(document);
     builder->appendEntity(std::make_shared<entity::Line>(geo::Coordinate(-20,-10),geo::Coordinate(20,10),layer));
     builder->appendEntity(std::make_shared<entity::Circle>(geo::Coordinate(0,4),3,layer));
+    builder->appendEntity(std::make_shared<entity::Arc>(geo::Coordinate(8,1),3,0,1.5,true,layer));
     builder->appendEntity(std::make_shared<entity::Text>(geo::Coordinate(-18,12),"LibreCAD",5,0,"STANDARD",
         TextConst::DrawingDirection::None,TextConst::HAlign::HALeft,TextConst::VAlign::VABaseline,layer));
     builder->appendEntity(std::make_shared<entity::Image>("smoke.png",geo::Coordinate(12,10),
@@ -135,6 +137,7 @@ int runRendererWidgetSmoke(const QStringList& args) {
     QJsonObject regions;
     for (const auto& item : {std::make_pair("text",QRect(20,15,180,50)),
                              std::make_pair("image",QRect(235,25,45,50)),
+                             std::make_pair("arc",QRect(210,95,25,32)),
                              std::make_pair("hatch",QRect(30,180,65,48))}) {
         const int count=countRegion(item.second);
         if (count < 20) throw std::runtime_error(std::string("missing widget fixture: ")+item.first);
