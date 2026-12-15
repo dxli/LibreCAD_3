@@ -906,6 +906,14 @@ TEST(RenderFontTest, ExplicitFontMetricsAndOwnedAtlas) {
     QFile file(QString::fromUtf8(LC_RENDERER_FONT_PATH));
     ASSERT_TRUE(file.open(QIODevice::ReadOnly));
     const auto bytes = file.readAll();
+    lc::rhi::detail::FontRegistry registry;
+    using lc::rhi::detail::FontStyle;
+    registry.add("ABeeZee", FontStyle::Regular, bytes);
+    EXPECT_EQ((std::vector<std::string>{"ABeeZee"}), registry.families());
+    EXPECT_THROW(registry.open("ABeeZee", FontStyle::Bold, 32, 128, 16384), std::invalid_argument);
+    auto retained = registry.open("ABeeZee", FontStyle::Regular, 32, 128, 16384);
+    EXPECT_THROW(registry.add("ABeeZee", FontStyle::Regular, "bad"), std::invalid_argument);
+    EXPECT_TRUE(retained->layout("H")[0].hasBitmap);
     EXPECT_THROW(lc::rhi::detail::FontFace(QByteArray("bad"), 32, 128, 16384), std::invalid_argument);
     lc::rhi::detail::FontFace font(bytes, 32, 128, 32768);
     auto glyphs = font.layout("H\xc3\xa9 H");

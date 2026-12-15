@@ -86,4 +86,32 @@ TextLayout FontFace::layoutLines(const std::string& text) {
     }
     return result;
 }
+void FontRegistry::add(std::string family, FontStyle style, QByteArray bytes) {
+    constexpr std::size_t limit = 64u * 1024u * 1024u;
+    if (family.empty() || family.size() > 256 || bytes.isEmpty() || bytes.size() > 32 * 1024 * 1024 ||
+        (style != FontStyle::Regular && style != FontStyle::Bold && style != FontStyle::Italic && style != FontStyle::BoldItalic))
+        throw std::invalid_argument("invalid-font-input");
+    const auto key = std::make_pair(std::move(family), style);
+    const auto old = fonts_.find(key);
+    const auto previous = old == fonts_.end() ? 0 : std::size_t(old->second.size());
+    if (std::size_t(bytes.size()) > limit - (bytes_ - previous) || (old == fonts_.end() && fonts_.size() >= 256))
+        throw std::invalid_argument("font-budget-limit");
+    // Validate before replacing a working face.
+    if (!QRawFont(bytes, 16, QFont::PreferNoHinting).isValid()) throw std::invalid_argument("font-unavailable");
+    const auto size = std::size_t(bytes.size());
+    fonts_[key] = std::move(bytes);
+    bytes_ = bytes_ - previous + size;
+}
+std::vector<std::string> FontRegistry::families() const {
+    std::vector<std::string> result;
+    for (const auto& item : fonts_)
+        if (result.empty() || result.back() != item.first.first) result.push_back(item.first.first);
+    return result;
+}
+std::unique_ptr<FontFace> FontRegistry::open(const std::string& family, FontStyle style, double size,
+                                             int side, std::size_t limit) const {
+    const auto it = fonts_.find({family, style});
+    if (it == fonts_.end()) throw std::invalid_argument("font-unavailable");
+    return std::make_unique<FontFace>(it->second, size, side, limit);
+}
 }}}

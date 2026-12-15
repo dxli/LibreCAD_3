@@ -4,6 +4,8 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <map>
+#include <utility>
 
 namespace lc { namespace rhi { namespace detail {
 struct Glyph {
@@ -31,5 +33,17 @@ public:
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
+};
+enum class FontStyle { Regular, Bold, Italic, BoldItalic };
+// Explicit font sources only. Existing face snapshots survive replacement.
+class FontRegistry {
+public:
+    void add(std::string family, FontStyle style, QByteArray bytes);
+    std::vector<std::string> families() const;
+    std::unique_ptr<FontFace> open(const std::string& family, FontStyle style, double size,
+                                   int pageSide, std::size_t atlasBytes) const;
+private:
+    std::map<std::pair<std::string, FontStyle>, QByteArray> fonts_;
+    std::size_t bytes_ = 0;
 };
 }}}
