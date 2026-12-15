@@ -83,7 +83,7 @@ jobs:
           test_dependencies=()
           if test "$R1_TESTS" = ON; then test_dependencies=(libgtest-dev libgmock-dev); fi
           scoped_dependencies=()
-          if test "$R1_SCOPE" = cli || test "$R1_SCOPE" = cli-persistence || test "$R1_SCOPE" = both; then
+          if test "$R1_SCOPE" = cli || test "$R1_SCOPE" = cli-persistence || test "$R1_SCOPE" = both || test "$R1_SCOPE" = r4-cli || test "$R1_SCOPE" = r4-cli-python; then
             scoped_dependencies+=(libboost-program-options-dev libcurl4-gnutls-dev libglfw3-dev)
           fi
           if test "$R1_SCOPE" = libraries || test "$R1_SCOPE" = ui || test "$R1_SCOPE" = both || test "$R1_TESTS" = ON; then
@@ -274,6 +274,23 @@ jobs:
           from pathlib import Path
           platform=os.environ['R1_PLATFORM'];scope=os.environ['R1_SCOPE']
           base=[sys.executable,'-B','scripts/run_renderer_checks.py']
+          if scope in ('r4-cli','r4-cli-python'):
+              if not platform.startswith('LINUX-') or os.environ['R1_TESTS']!='ON':
+                  raise ValueError('R4 CLI source CI requires native Linux tests')
+              profile={'r4-cli':'rhi-cli','r4-cli-python':'rhi-cli-python'}[scope]
+              qpa='xcb'
+              command=base+['--rhi-contracts','--r4-cli','--build-source','--generator','Ninja',
+                  '--configuration','gui-less-linux/'+platform+'/'+profile+'/offscreen/'+qpa+'/software',
+                  '--provider-prefix','/usr','--backend','vulkan','--device','software','--mode','offscreen',
+                  '--expected-qpa',qpa,'--icd-manifest',os.environ['VK_DRIVER_FILES'],
+                  '--xvfb-run','/usr/bin/xvfb-run','--vulkan-validation-manifest',
+                  '/usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json','--vulkan-validation-library',
+                  '/usr/lib/'+os.environ['R1_TRIPLET']+'/libVkLayer_khronos_validation.so',
+                  '--report-dir',str(Path('build-r1/r4-cli').resolve()),'--timeout','300',
+                  '--cmake-option','Qt6_DIR=/usr/lib/'+os.environ['R1_TRIPLET']+'/cmake/Qt6']
+              if profile=='rhi-cli-python':command+=['--cmake-option','Python_EXECUTABLE='+sys.executable]
+              subprocess.run(command,check=True)
+              sys.exit(0)
           # Ninja schedules multiple requested targets as one graph, avoiding
           # Make's repeated kernel build-info regeneration and consumer relinks.
           if platform!='WIN-X64' or scope=='libraries':base+=['--generator','Ninja']

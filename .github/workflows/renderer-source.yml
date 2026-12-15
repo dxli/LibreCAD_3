@@ -86,6 +86,32 @@ jobs:
       library_profile: ${{ matrix.library_profile }}
       python: python
       triplet: ''
+  r4-cli-source:
+    name: R4 CLI source (${{ matrix.platform }}, ${{ matrix.scope }})
+    needs: [contracts]
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [r4-cli, r4-cli-python]
+        platform: [LINUX-X64, LINUX-ARM64]
+        include:
+          - platform: LINUX-X64
+            runner: ubuntu-26.04
+            triplet: x86_64-linux-gnu
+            python: /usr/bin/python3
+          - platform: LINUX-ARM64
+            runner: ubuntu-26.04-arm
+            triplet: aarch64-linux-gnu
+            python: /usr/bin/python3
+    uses: ./.github/workflows/renderer-source-profile.yml
+    with:
+      runner: ${{ matrix.runner }}
+      platform: ${{ matrix.platform }}
+      tests: 'ON'
+      contract_scope: ${{ matrix.scope }}
+      library_profile: all
+      python: ${{ matrix.python }}
+      triplet: ${{ matrix.triplet }}
   cairo-image-source:
     name: Cairo image source regression (Linux x64)
     runs-on: ubuntu-26.04
@@ -137,7 +163,7 @@ jobs:
   r1-source-contracts:
     name: R1 initial source contracts (not phase acceptance)
     if: always()
-    needs: [contracts, source, mac-arm64-source, intel-python, cairo-image-source]
+    needs: [contracts, source, mac-arm64-source, intel-python, cairo-image-source, r4-cli-source]
     runs-on: ubuntu-26.04
     steps:
       - env:
@@ -146,7 +172,7 @@ jobs:
           python3 - <<'PY'
           import json,os
           results=json.loads(os.environ['NEEDS_JSON'])
-          if set(results)!={'contracts','source','mac-arm64-source','intel-python','cairo-image-source'} or any(value['result']!='success' for value in results.values()):
+          if set(results)!={'contracts','source','mac-arm64-source','intel-python','cairo-image-source','r4-cli-source'} or any(value['result']!='success' for value in results.values()):
               raise SystemExit('Required source tuple failed/missing/skipped: '+str(results))
           print('R1 library/UI/CLI source matrix passed on all five platforms; Cairo image source passed on Linux x64; widget/runtime/package and R0/R1 acceptance remain separate')
           PY

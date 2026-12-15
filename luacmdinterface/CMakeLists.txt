@@ -73,6 +73,7 @@ set(src
 )
 set(hdrs
     curlwrite.h
+    loadedwidgets.h
     lifetime.h
     dispatch.h
     glreadback.h
@@ -114,7 +115,7 @@ endif()
 if(WITH_RHI_RENDERER)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Gui)
     target_compile_definitions(luacmdinterface PRIVATE LC_WITH_RHI_RENDERER)
-    target_link_libraries(luacmdinterface PRIVATE lcrenderer_rhi Qt6::Gui)
+    target_link_libraries(luacmdinterface PRIVATE lcrenderer_rhi Qt6::Gui ${CMAKE_DL_LIBS})
 endif()
 
 # Phase 2 slice 2.1 — link + include the Python facade so `.py` inputs
@@ -126,7 +127,7 @@ endif()
 if(WITH_PYTHONSCRIPT)
     target_include_directories(luacmdinterface PRIVATE
         "${CMAKE_SOURCE_DIR}/lcadpythonscript")
-    target_link_libraries(luacmdinterface lcpythonscript)
+    target_link_libraries(luacmdinterface PRIVATE lcpythonscript)
 endif()
 
 install(TARGETS luacmdinterface

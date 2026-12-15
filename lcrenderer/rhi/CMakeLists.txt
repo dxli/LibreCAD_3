@@ -115,7 +115,9 @@ function(lc_configure_renderer_identity)
         lcUI/lcadviewer.cpp lcUI/lcadviewer.h lcUI/interactiveviewer.cpp lcUI/interactiveviewer.h
         lcUI/lcadmodelviewer.cpp lcUI/lcadmodelviewer.h lcUI/lcadpaperviewer.cpp lcUI/lcadpaperviewer.h
         lcUI/rendererselection.cpp lcUI/rendererselection.h lcUI/renderersmoke.cpp lcUI/main.cpp
-        luacmdinterface/main.cpp lcviewernoqt/documentcanvas.cpp lcviewernoqt/documentcanvas.h
+        luacmdinterface/main.cpp luacmdinterface/loadedwidgets.h luacmdinterface/CMakeLists.txt
+        lcrenderer/rhi/tests/clitest.cpp
+        lcviewernoqt/documentcanvas.cpp lcviewernoqt/documentcanvas.h
         lcviewernoqt/lcdrawoptions.h
         lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf
         lcrenderer/rhi/imageasset.cpp lcrenderer/rhi/imageasset_p.h

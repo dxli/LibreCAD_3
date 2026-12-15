@@ -45,6 +45,18 @@ CMake header inventories are checked for exact agreement.
 The remaining application and CLI case bindings, hardware runs, package
 qualification and acceptance gates remain open. Legacy stays default.
 
+### PR #453 CLI contracts and API refinement — 2026-12-15
+
+The production CLI rejects unavailable scripting runtimes before graphics
+initialization and accepts empty scripts. Its opt-in report exposes document
+geometry and the actual Widgets module state. Separate R4 tests exercise Lua,
+Python and Python-disabled dispatch through the executable, including output
+orientation, dimensions and failures. The source runner binds the CLI binary
+and exact test IDs to the build. Linux source CI covers both Python modes with
+the existing Vulkan validation requirements. Native Mac results remain local
+until hosted evidence is available. Windows and Mac CLI source qualification,
+all remaining R4 cases and the acceptance gates remain open.
+
 ### PR #453 API refinement — 2026-12-15
 
 The CPU recording adapter separates painter state, asset handling and physical

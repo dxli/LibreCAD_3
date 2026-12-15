@@ -152,6 +152,37 @@ class RhiRunnerTests(unittest.TestCase):
         self.assertIn('--gtest_filter='+':'.join(r['test'] for r in selection['requirements']),commands[0])
         self.assertIn('-RenderApplicationCheck.*',runner.rhi_test_commands(Path('test'),self.root,self.selection,False)[0][-1])
 
+    def test_cli_profiles_require_exact_cases_and_native_devices(self):
+        common=dict(self.props['RenderBuildTest.RhiOrdinary'])
+        common.pop('rhi_case');common.pop('rhi_observations')
+        cli=self.build/'bin'/('luacmdinterface.exe' if sys.platform=='win32' else 'luacmdinterface')
+        cli.parent.mkdir();cli.write_bytes(b'synthetic-cli')
+        common.update(r4_cli_path=str(cli.resolve()),r4_cli_sha256=inventory.sha256(cli.read_bytes()))
+        for profile,count in (('rhi-cli',7),('rhi-cli-python',8)):
+            key=f'gui-less-macos/MAC-ARM64/{profile}/offscreen/cocoa/hardware'
+            args=argparse.Namespace(**vars(self.args),r4_cli=True,configuration=key,backend='metal',
+                device='hardware',mode='offscreen',expected_qpa='cocoa',expected_arch=None,expected_dpr=None,
+                expect_failure=None,scenario='standard',background='opaque',weston=None)
+            with patch.object(runner,'native_platform',return_value='MAC-ARM64'):
+                selection=runner.rhi_selection(args)
+                self.assertEqual(count,len(selection['requirements']))
+                with self.assertRaises(ValueError):
+                    runner.rhi_selection(argparse.Namespace(**dict(vars(args),device='virtual')))
+            self.metadata['options']=selection['configuration']['expected_options']
+            common['rhi_build']=json.dumps(self.metadata)
+            self.props={}
+            for row in selection['requirements']:
+                body=self.inventory['datasets'][row['fixture']][row['dataset']][row['variant']]
+                observed={a['observed']:a['expected']['value'] for a in body['assertions']}
+                self.props[row['test']]=dict(common,r4_case=row['id'],r4_observations=json.dumps(observed))
+            self.write_results()
+            self.assertEqual(count,len(runner.rhi_results(args,self.root,selection)['observations']))
+            commands=runner.rhi_test_commands(Path('test'),self.root,selection,True)
+            self.assertIn('--gtest_filter='+':'.join(r['test'] for r in selection['requirements']),commands[0])
+            name=selection['requirements'][0]['test']
+            self.props[name]['r4_case']='wrong';self.write_results()
+            with self.assertRaisesRegex(ValueError,'misbound'):runner.rhi_results(args,self.root,selection)
+
     def virtual_fixture(self):
         self.selection=inventory.select_case_requirements(self.inventory,'R1',
             'r1-source-virtual-metal/MAC-X64/rhi-offscreen/offscreen/cocoa/virtual')

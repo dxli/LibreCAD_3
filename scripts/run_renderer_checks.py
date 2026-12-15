@@ -187,6 +187,8 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcrenderer/rhi/shader.cpp', 'lcrenderer/rhi/shader_p.h', 'lcrenderer/rhi/device_p.h',
     'lcrenderer/rhi/tests/buildtest.cpp', 'lcrenderer/rhi/tests/faults_p.h', 'lcrenderer/rhi/tests/provenance.h',
     'lcrenderer/rhi/tests/applicationtest.cpp', 'lcrenderer/rhi/tests/nativefixture.h',
+    'lcrenderer/rhi/tests/clitest.cpp', 'luacmdinterface/main.cpp', 'luacmdinterface/loadedwidgets.h',
+    'luacmdinterface/CMakeLists.txt',
     'lcrenderer/rhi/shaders/triangles.vert', 'lcrenderer/rhi/shaders/triangles.frag',
     'lcrenderer/rhi/shaders/triangles_straight.frag', 'lcrenderer/rhi/CMakeLists.txt',
     'lcrenderer/rhi/shaders/analytic_line.vert', 'lcrenderer/rhi/shaders/analytic_line.frag',
@@ -232,28 +234,39 @@ RHI_REQUIRED_INPUTS = frozenset({
 
 def rhi_selection(args):
     canvas = getattr(args, 'r4_canvas', False)
-    selection = inventory.select_case_requirements(inventory.validate_case_manifest(), 'R4' if canvas else 'R1', args.configuration)
+    cli = getattr(args, 'r4_cli', False)
+    selection = inventory.select_case_requirements(inventory.validate_case_manifest(), 'R4' if canvas or cli else 'R1', args.configuration)
     if canvas:
         selection = dict(selection, requirements=[r for r in selection['requirements'] if r['dataset']=='app-canvas-smoke'])
         if {r['variant'] for r in selection['requirements']} != {'ordinary','empty','limit'}:
             raise ValueError('R4 canvas requires all three manifest variants')
+    if cli:
+        selection = dict(selection, requirements=[r for r in selection['requirements']
+            if r['dataset'] in ('cli-lua','cli-python','cli-python-disabled')])
+        expected = {'cli-lua', 'cli-python' if selection['configuration']['expected_options']['WITH_PYTHONSCRIPT']
+                    else 'cli-python-disabled'}
+        if {r['dataset'] for r in selection['requirements']} != expected:
+            raise ValueError('R4 CLI requires all matching script cases')
     config = selection['configuration']
     if (config['artifact'] != 'source' or config['mode'] != 'offscreen' or args.mode != 'offscreen' or
             config['platform'] != native_platform() or
             any(config[k] != getattr(args, arg) for k,arg in
                 (('backend','backend'),('device','device'),('qpa','expected_qpa'))) or
-            args.device not in (('software','hardware') if canvas else ('software','hardware','virtual')) or not args.build_dir or not args.provider_prefix or
+            args.device not in (('software','hardware') if canvas or cli else ('software','hardware','virtual')) or not args.build_dir or not args.provider_prefix or
             args.expect_failure or args.scenario != 'standard' or args.background != 'opaque' or
             args.expected_dpr not in (None, 1)):
         raise ValueError('RHI checks require a matching native source/offscreen tuple, build and provider')
     if args.expected_arch and args.expected_arch.lower() not in (
             ('arm64','aarch64') if config['platform'].endswith('ARM64') else ('x86_64','amd64')):
         raise ValueError('R1 requested architecture differs from the selected native tuple')
-    if not canvas and any(r['binding'] != 'proposed-gtest' or r['dataset'] != 'rhi-build-options' for r in selection['requirements']):
+    if not canvas and not cli and any(r['binding'] != 'proposed-gtest' or r['dataset'] != 'rhi-build-options' for r in selection['requirements']):
         raise ValueError('R1 selection contains unimplemented execution bindings; no subset may be omitted')
     if canvas and (not config['expected_options']['WITH_QT_UI'] or
                    any(r['binding']!='proposed-runner-check' for r in selection['requirements'])):
         raise ValueError('R4 canvas requires the source UI profile and reviewed runner bindings')
+    if cli and (not config['expected_options']['WITH_LUACMDINTERFACE'] or config['expected_options']['WITH_QT_UI'] or
+                any(r['binding'] != 'proposed-gtest' for r in selection['requirements'])):
+        raise ValueError('R4 CLI requires a GUI-less source CLI profile')
     if args.weston and (sys.platform != 'linux' or args.expected_qpa != 'wayland'):
         raise ValueError('R1 managed compositor requires Linux Wayland')
     return selection
@@ -1785,9 +1798,10 @@ def build_rhi_source(args):
         raise ValueError('Source build requires a fresh owned tree, not an app/build directory or case overrides')
     probe=argparse.Namespace(**vars(args));probe.app=Path('not-built');probe.build_dir=Path('not-built')
     selected=rhi_selection(probe);options=selected['configuration']['expected_options']
-    if any(options[k] for k in ('WITH_QT_UI','WITH_LUACMDINTERFACE','WITH_PYTHONSCRIPT',
-                                'WITH_LEGACY_OPENGL_RENDERER','WITH_CAIRO')):
-        raise ValueError('Initial source build implements the GUI-less rhi-offscreen profile; host/dual/scripted gates remain required')
+    cli = getattr(args,'r4_cli',False)
+    if (any(options[k] for k in ('WITH_QT_UI','WITH_LEGACY_OPENGL_RENDERER','WITH_CAIRO')) or
+            options['WITH_LUACMDINTERFACE'] != cli or (options['WITH_PYTHONSCRIPT'] and not cli)):
+        raise ValueError('Source build requires the GUI-less RHI or R4 CLI profile; host/dual gates remain separate')
     sdk=build_sdk_options(args.cmake_option);helpers=helper_digests();header_inputs=cpu_header_inputs();inputs=production_inputs()
     cmake=Path(args.cmake or shutil.which('cmake') or '').resolve(strict=True)
     args.report_dir.mkdir(parents=True,exist_ok=True)
@@ -1879,13 +1893,17 @@ def rhi_results(args, directory, selection):
     if not required.keys() <= tests.keys():
         raise ValueError('Required manifest GTest is missing')
     canvas = getattr(args, 'r4_canvas', False)
-    smoke = frozenset() if canvas else RHI_SOURCE_SMOKE_IDS
-    if canvas and set(discovered) != set(required):
-        raise ValueError('R4 canvas discovery differs from required IDs')
+    cli = getattr(args, 'r4_cli', False)
+    focused = canvas or cli
+    smoke = frozenset() if focused else RHI_SOURCE_SMOKE_IDS
+    if focused and set(discovered) != set(required):
+        raise ValueError('R4 discovery differs from required IDs')
     if not smoke <= tests.keys():
         raise ValueError('Required RHI source-smoke GTest is missing')
     config = selection['configuration']
     prefix = args.provider_prefix.resolve(strict=True)
+    cli_path = (args.build_dir/'bin'/('luacmdinterface.exe' if sys.platform=='win32' else 'luacmdinterface')).resolve(strict=True) if cli else None
+    cli_digest = sha256(cli_path.read_bytes()) if cli else None
     shader_dir = args.build_dir.resolve(strict=True) / 'lcrenderer/rhi/.qsb'
     shader_hash = sha256(b''.join((shader_dir / name).read_bytes() for name in
         ('triangles.vert.qsb','triangles.frag.qsb','triangles_straight.frag.qsb',
@@ -1899,6 +1917,8 @@ def rhi_results(args, directory, selection):
         if name not in required and name not in smoke:
             continue
         row = required.get(name)
+        if cli and (props.get('r4_cli_path') != str(cli_path) or props.get('r4_cli_sha256') != cli_digest):
+            raise ValueError('R4 CLI test executed a different production binary')
         build = inventory._json_bytes(props.get('rhi_build', '').encode())
         fields = {'schema_version','evidence_kind','rhi_inputs','rhi_inputs_sha256','compiler','revision','git_dirty','qt','qsb',
                   'qsb_sha256','private_headers','options'}
@@ -1948,7 +1968,7 @@ def rhi_results(args, directory, selection):
                     'rhi_qt':build['qt'],'rhi_shader_sha256':shader_hash,
                     'rhi_fixture_sha256':selection['fixtures'][row['fixture'] if row else 'contracts']['sha256'],
                     'rhi_arch':expected_arch,'rhi_build_arch':expected_arch}
-        if row and not canvas: expected['rhi_case'] = row['id']
+        if row and not focused: expected['rhi_case'] = row['id']
         if any(props.get(k) != v for k,v in expected.items()) or not props.get('rhi_device','').strip():
             raise ValueError('RHI API/device/QPA/architecture/input identity mismatch')
         if props.get('rhi_metal_registry_class') in ('AppleParavirtAccelerator','AppleParavirtGPU') and config['device'] != 'virtual':
@@ -1965,7 +1985,7 @@ def rhi_results(args, directory, selection):
         builds.append(build); modules.append(loaded)
         if row is None:
             continue # Native source regression; it must not claim an R2 case.
-        if canvas:
+        if focused:
             continue  # Shared R4 observation validation below.
         actual = inventory._json_bytes(props.get('rhi_observations', '').encode())
         assertions = corpus[row['dataset']][row['variant']]['assertions']
@@ -1985,7 +2005,7 @@ def rhi_results(args, directory, selection):
         raise ValueError('Inconsistent provider/build across required cases')
     if attestations and any(a != attestations[0] for a in attestations):
         raise ValueError('Inconsistent selected native virtual Metal device across required cases')
-    if canvas:
+    if focused:
         observations = case_observations(selection, tests, 'r4')
     return dict(configuration_id=selection['configuration_id'], configuration=config,
                 manifest_sha256=selection['manifest_sha256'], required_ids=sorted(observations),
@@ -1998,9 +2018,9 @@ def rhi_results(args, directory, selection):
                     for row in selection['requirements']})
 
 
-def rhi_test_commands(app, directory, selection, canvas):
-    # R1 virtual Metal is restricted to R1. R4 runs only its reviewed native IDs.
-    test_filter = ':'.join(r['test'] for r in selection['requirements']) if canvas else '-RenderApplicationCheck.*'
+def rhi_test_commands(app, directory, selection, focused):
+    # R4 runs only its reviewed native IDs. R1 excludes the separate R4 suites.
+    test_filter = ':'.join(r['test'] for r in selection['requirements']) if focused else '-RenderApplicationCheck.*:RenderCliTest.*'
     return [[str(app),'--gtest_list_tests','--gtest_filter='+test_filter],
             [str(app),'--gtest_output=xml:'+str(directory/'tests.xml'),'--gtest_filter='+test_filter]]
 
@@ -2021,6 +2041,10 @@ def run_rhi(args):
         raise ValueError('R1 Linux requires core/sync validation and the owned display supervisor')
     app = args.app.resolve(strict=True)
     binary_hash = sha256(app.read_bytes())
+    cli_path = args.build_dir / 'bin' / ('luacmdinterface.exe' if sys.platform == 'win32' else 'luacmdinterface')
+    if getattr(args, 'r4_cli', False) and app != (args.build_dir / 'bin' / app.name).resolve(strict=True):
+        raise ValueError('R4 CLI test must belong to the selected build tree')
+    cli_hash = sha256(cli_path.read_bytes()) if getattr(args, 'r4_cli', False) else None
     args.report_dir.mkdir(parents=True, exist_ok=True)
     worker = args._worker_directory
     if worker:
@@ -2040,7 +2064,8 @@ def run_rhi(args):
         if validation:
             env = validation_environment(validation,directory,env)
         canvas = getattr(args, 'r4_canvas', False)
-        commands = rhi_test_commands(app, directory, selection, canvas)
+        cli = getattr(args, 'r4_cli', False)
+        commands = rhi_test_commands(app, directory, selection, canvas or cli)
         for command,names in zip(commands,(('discovery.txt','discovery.stderr.log'),('stdout.log','stderr.log'))):
             try:
                 result = subprocess.run(command,env=env,capture_output=True,timeout=max(0.1,deadline-time.monotonic()))
@@ -2054,16 +2079,18 @@ def run_rhi(args):
             if command == commands[0]:
                 discovered = gtest_discovery(result.stdout)
                 required = {r['test'] for r in selection['requirements']}
-                if canvas and set(discovered) != required:
-                    raise ValueError('R4 canvas filtered discovery differs from required IDs')
-                if not (required | (set() if canvas else RHI_SOURCE_SMOKE_IDS)) <= set(discovered):
+                if (canvas or cli) and set(discovered) != required:
+                    raise ValueError('R4 filtered discovery differs from required IDs')
+                if not (required | (set() if canvas or cli else RHI_SOURCE_SMOKE_IDS)) <= set(discovered):
                     raise ValueError('Required manifest test compiled out')
     result = rhi_results(args,directory,selection)
-    if (sha256(app.read_bytes()) != binary_hash or helper_digests() != helpers or
+    if (sha256(app.read_bytes()) != binary_hash or
+            (cli_hash is not None and sha256(cli_path.read_bytes()) != cli_hash) or helper_digests() != helpers or
             rhi_selection(args) != selection or rhi_icds(args) != icds):
         raise ValueError('RHI executable/helpers/selection changed during execution')
-    evidence = dict(schema_version=1,evidence_kind='r4-canvas-contract-runner' if canvas else 'r1-rhi-contract-runner',phase_or_platform_accepted=False,
+    evidence = dict(schema_version=1,evidence_kind='r4-cli-contract-runner' if cli else 'r4-canvas-contract-runner' if canvas else 'r1-rhi-contract-runner',phase_or_platform_accepted=False,
                     app_sha256=binary_hash,commands=commands,**helpers,rhi=result,software_icds=icds,
+                    **({'cli_sha256':cli_hash} if cli else {}),
                     vulkan_validation=validate_vulkan_validation(validation,directory),
                     host=dict(system=platform.system(),release=platform.release(),machine=platform.machine()))
     if session:
@@ -2077,7 +2104,7 @@ def run_rhi(args):
     evidence['artifacts_sha256'] = {p.name:sha256(p.read_bytes()) for p in directory.iterdir() if p.is_file() and
                                     p.name not in ('launcher.stdout.log','launcher.stderr.log')}
     (directory/('candidate.json' if worker else 'checks.json')).write_text(json.dumps(evidence,indent=2)+'\n')
-    print(('R4 canvas contracts' if canvas else 'R1 RHI contracts') + ': {} ({} required, {} executed); {}'.format(
+    print(('R4 CLI contracts' if cli else 'R4 canvas contracts' if canvas else 'R1 RHI contracts') + ': {} ({} required, {} executed); {}'.format(
         'candidate awaiting cleanup' if worker else 'PASS',len(selection['requirements']),len(result['executed_ids']),directory))
     return directory
 
@@ -2088,11 +2115,14 @@ def finish_rhi(args, directory, validation, helpers, record):
     evidence = read_json(candidate)
     app = str(args.app.resolve(strict=True))
     canvas = getattr(args, 'r4_canvas', False)
-    commands = rhi_test_commands(app, directory, rhi_selection(args), canvas)
+    cli = getattr(args, 'r4_cli', False)
+    commands = rhi_test_commands(app, directory, rhi_selection(args), canvas or cli)
+    cli_path = args.build_dir / 'bin' / ('luacmdinterface.exe' if sys.platform == 'win32' else 'luacmdinterface')
     if (type(evidence.get('schema_version')) is not int or evidence['schema_version'] != 1 or
-            evidence.get('evidence_kind') != ('r4-canvas-contract-runner' if canvas else 'r1-rhi-contract-runner') or evidence.get('phase_or_platform_accepted') is not False or
+            evidence.get('evidence_kind') != ('r4-cli-contract-runner' if cli else 'r4-canvas-contract-runner' if canvas else 'r1-rhi-contract-runner') or evidence.get('phase_or_platform_accepted') is not False or
             evidence.get('host') != dict(system=platform.system(),release=platform.release(),machine=platform.machine()) or
             evidence.get('commands') != commands or
+            (cli and evidence.get('cli_sha256') != sha256(cli_path.read_bytes())) or
             helper_digests() != helpers or any(evidence.get(k) != v for k,v in helpers.items()) or
             sha256(args.app.resolve(strict=True).read_bytes()) != evidence.get('app_sha256') or
             rhi_results(args,directory,rhi_selection(args)) != evidence.get('rhi') or
@@ -2115,7 +2145,7 @@ def finish_rhi(args, directory, validation, helpers, record):
         evidence['artifacts_sha256'][name] = sha256((directory/name).read_bytes())
     candidate.write_text(json.dumps(evidence,indent=2)+'\n')
     candidate.replace(directory/'checks.json')
-    print(('R4 canvas contracts' if canvas else 'R1 RHI contracts') + ': PASS ({} required, {} executed; all owned descendants reaped); {}'.format(
+    print(('R4 CLI contracts' if cli else 'R4 canvas contracts' if canvas else 'R1 RHI contracts') + ': PASS ({} required, {} executed; all owned descendants reaped); {}'.format(
         len(evidence['rhi']['required_ids']),len(evidence['rhi']['executed_ids']),directory))
     return directory
 
@@ -2364,6 +2394,7 @@ def main():
         help='Select one Python-enabled profile; with --library-tests no RHI target is built')
     parser.add_argument('--configuration',help='Exact manifest configuration ID for R1; no hand-picked case subsets')
     parser.add_argument('--r4-canvas',action='store_true',help='Run only the reviewed R4 source canvas cases on native hardware/software')
+    parser.add_argument('--r4-cli',action='store_true',help='Run the reviewed R4 source CLI cases on native hardware/software')
     parser.add_argument('--build-dir',type=Path,help='R1 CMake build containing the tested offline shader packages')
     parser.add_argument('--provider-prefix',type=Path,help='Required actual Qt/qsb provider boundary for R1')
     parser.add_argument("--app", type=Path)
@@ -2395,8 +2426,11 @@ def main():
     parser.add_argument('--xvfb-run', type=Path, help='Own an isolated Xvfb process tree; accept results only after reaping every descendant')
     parser.add_argument('--_worker-directory', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.r4_canvas and (not args.rhi_contracts or args.build_source):
-        parser.error('--r4-canvas requires --rhi-contracts with an existing matching UI build')
+    if args.r4_cli and args.r4_canvas: parser.error('Select one R4 suite')
+    if (args.r4_canvas or args.r4_cli) and not args.rhi_contracts:
+        parser.error('--r4-canvas/--r4-cli require --rhi-contracts')
+    if args.r4_canvas and args.build_source:
+        parser.error('--r4-canvas requires an existing matching UI build')
     if args.device == 'virtual' and not args.rhi_contracts:
         parser.error('verified virtual Metal is only authorized for R1 --rhi-contracts')
     if args.build_source and not args.rhi_contracts:parser.error('--build-source requires --rhi-contracts')

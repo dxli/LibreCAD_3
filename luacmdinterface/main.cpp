@@ -26,14 +26,17 @@
 #include <renderer.h>
 #include <buildidentity.h>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <cad/primitive/line.h>
 #endif
 
 #include "dispatch.h"
 #include "curlwrite.h"
 #include "lifetime.h"
 #include "moduleinventory.h"
+#include "loadedwidgets.h"
 #include "tga.h"
 
 #if defined(LC_WITH_LEGACY_RENDERER) && (defined(__linux__) || defined(__APPLE__))
@@ -65,10 +68,9 @@ static size_t WriteCallback(char* contents, size_t size, size_t nmemb, void* con
     });
 }
 
-std::string loadFile(const std::string& url) {
-    std::string buffer;
+bool loadFile(const std::string& url, std::string& buffer) {
     std::unique_ptr<CURL,decltype(&curl_easy_cleanup)> curl(curl_easy_init(),&curl_easy_cleanup);
-    if (!curl) return "";
+    if (!curl) return false;
     curl_easy_setopt(curl.get(), CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl.get(), CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, WriteCallback);
@@ -76,9 +78,9 @@ std::string loadFile(const std::string& url) {
     const auto result=curl_easy_perform(curl.get());
     if (result!=CURLE_OK) {
         std::cerr << "curl_easy_perform() failed: " << curl_easy_strerror(result) << std::endl;
-        return "";
+        return false;
     }
-    return buffer;
+    return true;
 }
 
 static FILE* openFileDialog(bool isOpening, const char* description, const char* mode) {
@@ -206,6 +208,23 @@ static int runCli(int argc, char** argv) {
     if (fIn.empty()) {
         std::cerr << "Input filename cannot be empty" << std::endl;
         std::cout << desc << "\n";
+        return 1;
+    }
+
+    const auto runtime = lc::cli::chooseScriptRuntime(fIn);
+    if (runtime == lc::cli::ScriptRuntime::Unknown) {
+        std::cerr << "Unrecognized script suffix (expected .lua or .py) in: " << fIn << std::endl;
+        return 1;
+    }
+#ifndef LC_WITH_PYTHONSCRIPT
+    if (runtime == lc::cli::ScriptRuntime::Python) {
+        std::cerr << "Python scripting was not compiled in (rebuild with WITH_PYTHONSCRIPT=ON): " << fIn << std::endl;
+        return 1;
+    }
+#endif
+    std::string code;
+    if (!loadFile(fIn, code)) {
+        std::cerr << "No script code was loaded" << std::endl;
         return 1;
     }
 
@@ -349,18 +368,6 @@ static int runCli(int argc, char** argv) {
     //        WITH_PYTHONSCRIPT=OFF builds still work.
     // Query/fragment are stripped before matching (dispatch.h) so
     // `file:test.py?flavor=old` picks Python rather than Unknown.
-    const auto runtime = lc::cli::chooseScriptRuntime(fIn);
-    if (runtime == lc::cli::ScriptRuntime::Unknown) {
-        std::cerr << "Unrecognized script suffix (expected .lua or .py) in: "
-                  << fIn << std::endl;
-        return 1;
-    }
-
-    std::string code = loadFile(fIn);
-    if (code.empty()) {
-        std::cerr << "No script code was loaded" << std::endl;
-        return 1;
-    }
 
     if (runtime == lc::cli::ScriptRuntime::Lua) {
         // Verbatim from the pre-slice-2.1 path — Lua behavior unchanged.
@@ -375,7 +382,7 @@ static int runCli(int argc, char** argv) {
         lcLua.importLCKernel();
         lcLua.setDocument(_document);
 
-        std::string out = lcLua.runString(code.c_str());
+        std::string out = code.empty() ? std::string{} : lcLua.runString(code.c_str());
         if (!out.empty()) {
             std::cerr << out << std::endl;
             return 2;
@@ -393,19 +400,13 @@ static int runCli(int argc, char** argv) {
         auto ns = lcpy.makeNamespace();
         lcpy.setDocument(ns, _document);
 
-        const std::string out = lcpy.runString(code.c_str(), ns);
+        const std::string out = code.empty() ? std::string{} : lcpy.runString(code.c_str(), ns);
         if (!out.empty()) {
             // Same exit code contract as the Lua path (:199-203): script
             // error → stderr + exit 2.
             std::cerr << out << std::endl;
             return 2;
         }
-    }
-#else
-    else if (runtime == lc::cli::ScriptRuntime::Python) {
-        std::cerr << "Python scripting was not compiled in (rebuild with "
-                     "WITH_PYTHONSCRIPT=ON): " << fIn << std::endl;
-        return 1;
     }
 #endif
 
@@ -447,8 +448,16 @@ static int runCli(int argc, char** argv) {
 #ifdef LC_WITH_RHI_RENDERER
         if (!result && !reportPath.empty()) {
             const auto device=rhi->deviceInfo();
+            QJsonObject model{{"entityCount",int(_document->entityContainer().asVector().size())}};
+            for (const auto& entity : _document->entityContainer().asVector()) {
+                if (const auto line=std::dynamic_pointer_cast<const lc::entity::Line>(entity)) {
+                    const auto end=line->end();
+                    model.insert("lineEndpoint",QJsonArray{end.x(),end.y()});
+                }
+            }
             const auto json=QJsonDocument(QJsonObject{{"schema",1},{"kind","cli-smoke"},
                 {"width",width},{"height",height},{"device",lc::rhi::deviceIdentity(device)},
+                {"model",model},{"widgetsLoaded",lc::cli::widgetsLoaded()},
                 {"build",lc::rhi::buildIdentity()}}).toJson();
             QFile report(QString::fromStdString(reportPath));
             if (!report.open(QIODevice::WriteOnly) || report.write(json)!=json.size() || !report.flush()) {
