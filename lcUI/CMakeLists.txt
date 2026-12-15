@@ -22,12 +22,12 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Svg UiTools Widgets)
 if(WITH_LEGACY_OPENGL_RENDERER)
     find_package(Qt6 REQUIRED COMPONENTS OpenGL OpenGLWidgets)
     find_package(OpenGL REQUIRED)
-    if(APPLE AND WITH_RHI_RENDERER)
-        # Imported Qt targets are directory scoped, so adapt this host's target too.
-        include("${CMAKE_SOURCE_DIR}/lcrenderer/rhi/spike/cmake/LegacyQtMacSdk.cmake")
-        lc_spike_sdk_has_agl("${Qt6_VERSION}" _ui_agl)
-        lc_spike_legacy_qt_agl("${Qt6_VERSION}" "${_ui_agl}" _ui_agl_omitted)
-    endif()
+endif()
+if(APPLE AND WITH_RHI_RENDERER)
+    # Imported Qt targets are directory scoped, so adapt this host's target too.
+    include("${CMAKE_SOURCE_DIR}/lcrenderer/rhi/spike/cmake/LegacyQtMacSdk.cmake")
+    lc_spike_sdk_has_agl("${Qt6_VERSION}" _ui_agl)
+    lc_spike_legacy_qt_agl("${Qt6_VERSION}" "${_ui_agl}" _ui_agl_omitted)
 endif()
 
 # HEADERS
