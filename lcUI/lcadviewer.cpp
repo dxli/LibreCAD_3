@@ -74,16 +74,21 @@ protected:
         renderer_.release();
         failed_=false;
         rendered_=false;
+        if (owner_->_docCanvas) owner_->_docCanvas->setPainter(nullptr);
         if (owner_->_docCanvas && owner_->_documentPainter)
             owner_->resizeGL(owner_->width(),owner_->height());
     }
-    void releaseResources() override { renderer_.release(); failed_=false; rendered_=false; }
+    void releaseResources() override {
+        renderer_.release(); failed_=false; rendered_=false;
+        if (owner_->_docCanvas) owner_->_docCanvas->setPainter(nullptr);
+    }
     void render(QRhiCommandBuffer* commands) override {
         rendered_=false;
         if (failed_ || !owner_->_docCanvas || !owner_->_documentPainter || !renderTarget()) return;
         try {
             owner_->paintGL();
             renderer_.render(renderTarget(),commands,owner_->_rhiPainter->prepareFrame(devicePixelRatioF()));
+            owner_->_docCanvas->setPainter(owner_->_documentPainter.get());
             rendered_=true;
             owner_->clearRendererError();
         } catch (const std::exception& e) {
@@ -94,6 +99,7 @@ private:
     void fail(const QString& message) {
         if (failed_) return;
         failed_=true;
+        if (owner_->_docCanvas) owner_->_docCanvas->setPainter(nullptr);
         LOG_ERROR << "RHI rendering failed: " << message.toStdString() << std::endl;
         owner_->showRendererError(message);
         emit owner_->rendererFailed();
@@ -693,7 +699,7 @@ void LCADViewer::createPainters(unsigned int width, unsigned int height) {
         _rhiPainter = painter.get();
         _documentPainter = std::move(painter);
         _documentPainter->new_device_size(width,height);
-        if (_docCanvas) { _docCanvas->setPainter(_documentPainter.get()); _docCanvas->newDeviceSize(width,height); }
+        if (_docCanvas) _docCanvas->newDeviceSize(width,height);
         return;
     }
 #endif

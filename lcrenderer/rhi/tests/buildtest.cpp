@@ -800,7 +800,8 @@ TEST_F(RenderBuildTest, TextPainterRendersRetainedGlyphsInOrder) {
 }
 TEST(RenderFactoryTest, RejectsInvalidTexturePolicyBeforeDeviceCreation) {
     for (int limit : {-1, 0, lc::viewer::render::MaxFrameDimension + 1})
-        EXPECT_THROW(lc::rhi::createOffscreenRenderer(nativeApi, limit), std::invalid_argument);
+        EXPECT_THROW(lc::rhi::createOffscreenRenderer(nativeApi, lc::rhi::OffscreenOptions{limit}),
+                     std::invalid_argument);
 }
 TEST(RenderContractTest, MissingOrChangedInput) {
     EXPECT_THROW(contractBytes(QStringLiteral("/missing-librecad-contract.json")), std::runtime_error);

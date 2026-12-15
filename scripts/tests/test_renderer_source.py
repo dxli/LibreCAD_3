@@ -3004,6 +3004,7 @@ class SourceWorkflowTests(unittest.TestCase):
                 self.assertEqual(profile,command[command.index('--library-profile')+1])
                 self.assertEqual('python',command[command.index('--library-group')+1])
                 self.assertEqual('300',command[command.index('--timeout')+1])
+                self.assertIn('CMAKE_CXX_FLAGS_RELEASE=-O0 -DNDEBUG',command)
                 self.assertIn('CMAKE_IGNORE_PREFIX_PATH=/usr/local',command)
                 self.assertIn('Boost_ROOT=/conan-boost',command)
 
@@ -3019,7 +3020,9 @@ class SourceWorkflowTests(unittest.TestCase):
         self.assertIn('CMAKE_PREFIX_PATH=/opt/local',commands[0])
         self.assertIn('CMAKE_IGNORE_PREFIX_PATH=/usr/local',commands[0])
         self.assertIn('Boost_ROOT=/conan-boost',commands[0])
+        self.assertNotIn('CMAKE_CXX_FLAGS_RELEASE=-O0 -DNDEBUG',commands[0])
         rhi=commands[1];self.assertIn('--rhi-contracts',rhi);self.assertIn('--build-source',rhi)
+        self.assertIn('CMAKE_CXX_FLAGS_RELEASE=-O0 -DNDEBUG',rhi)
         self.assertNotIn('--library-matrix',rhi);self.assertNotIn('--library-profile',rhi)
 
     def test_tests_off_step_is_compile_only_on_each_native_platform(self):

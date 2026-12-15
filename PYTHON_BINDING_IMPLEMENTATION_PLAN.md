@@ -6,6 +6,11 @@ relocated UI fixture now handles Linux's xvfb-run wrapper. Hosted validation
 is required for the new candidate. Legacy remains default and acceptance
 gates remain open.
 
+The offscreen host now has one `OffscreenOptions` factory API. On the UI surface,
+Python document selection sees the RHI painter only after a successful submitted
+frame, preserving the unpainted-canvas failure contract. The existing Python UI
+regression passes locally. No Python binding contract or runtime behavior changes.
+
 Status: implementation roadmap; reviewed against the current checkout on 2026-12-05.
 Scope: finish the existing embedded Python implementation and ship it across Linux,
 Windows, and macOS. This plan does not require rewriting the bindings.
@@ -3511,6 +3516,7 @@ the specific next action.
 
 | Review date | Affected gates | Plan change | Validation scope |
 |---|---|---|---|
+| 2026-12-15 | S0, S1, S2, S3, S4, S5, S6, S7, DOC, PLAN-SYNC, LINUX-X64, LINUX-ARM64, APPIMAGE-X64, SNAP-AMD64, WIN-X64, MAC-ARM64, MAC-X64 | Refine compact renderer API and surface readiness | Consolidate offscreen creation on `OffscreenOptions`; expose the document painter only after a submitted RHI frame and clear it on release/failure. The existing Python unpainted-canvas regression passes; `lcunittest` passes 750 with one explicit renderer-profile skip and `lcrenderertest` passes 80/80 locally. Renderer/CI-helper scripts pass 581 with 11 expected macOS skips. Intel source C++ Release flags use `-O0 -DNDEBUG`; assertion mode and 300/1,200-second command/profile ceilings are unchanged. Fresh hosted qualification is pending. Legacy remains default and acceptance gates remain open. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-15 | S0, S1, S2, S3, S4, S5, S6, S7, DOC, PLAN-SYNC, LINUX-X64, LINUX-ARM64, APPIMAGE-X64, SNAP-AMD64, WIN-X64, MAC-ARM64, MAC-X64 | Bound Intel combined-host qualification | The Intel combined-host tests-ON build exhausted its budget compiling duplicate unit tests. The tests-OFF combined host now builds and exercises both Python-enabled hosts. Separate UI and CLI lanes retain their test coverage. Legacy remains default and acceptance remains open. Exemption: .gitignore retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-15 | S0, S1, S2, S3, S4, S5, S6, S7, DOC, PLAN-SYNC, LINUX-X64, LINUX-ARM64, APPIMAGE-X64, SNAP-AMD64, WIN-X64, MAC-ARM64, MAC-X64 | Separate Intel UI installation qualification | The Intel tests-OFF UI profile verifies the Python-enabled relocated install. The tests-ON profile retains widget and compatibility coverage within the existing budget. Legacy remains default and acceptance remains open. Exemption: .gitignore retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-15 | S0, S1, S2, S3, S4, S5, S6, S7, DOC, PLAN-SYNC, LINUX-X64, LINUX-ARM64, APPIMAGE-X64, SNAP-AMD64, WIN-X64, MAC-ARM64, MAC-X64 | Check the Python-disabled exit status | The command supervisor now accepts and verifies the application's explicit exit code 2 for disabled Python smoke. Other unexpected exits remain failures. Legacy remains default and acceptance remains open. Exemption: .gitignore retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |

@@ -171,7 +171,7 @@ protected:
             const auto png=QByteArray::fromBase64(canvas.input("png-base64","text","none").toString().toLatin1());
             check(!QImage::fromData(png).isNull(),"Cannot initialize canvas image decoder");
         }
-        renderer = lc::rhi::createOffscreenRenderer(nativeApi, limit);
+        renderer = lc::rhi::createOffscreenRenderer(nativeApi, lc::rhi::OffscreenOptions{limit});
         info = renderer->deviceInfo();
         ASSERT_EQ(nativeApi, info.api);
         ASSERT_EQ(expectedDevice, info.deviceClass) << "Metal/Vulkan adapter: " << info.name;

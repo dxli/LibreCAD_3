@@ -10,6 +10,25 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 compact API and surface readiness — 2026-12-15
+
+The offscreen renderer has one factory taking `OffscreenOptions`; default options
+preserve no-argument construction, while custom texture limits use the options
+type. `TextureSizeLimitError` retains its one-argument behavior through a default
+minimum. The UI publishes its RHI painter to document selection only after a
+successful frame submission and clears it when the surface is released or fails.
+The existing unpainted-canvas regression now passes.
+
+On the local ARM64 Mac, the full Metal suite passes 80/80 and `lcunittest` passes
+750 tests with one explicit renderer-profile skip. The full unit run initially
+exposed the missing surface-readiness boundary; it passes after the fix. The
+renderer/CI-helper script suite passes 581 tests with 11 expected macOS skips.
+Intel source profiles compile with `-O0 -DNDEBUG` to
+reduce compile cost while preserving release assertion mode; the 300-second
+command and 1,200-second profile limits are unchanged. Hosted timing and the new
+exact-head five-platform run are pending. Legacy remains default and acceptance
+gates remain open.
+
 ### PR #453 RHI API boundaries — 2026-12-15
 
 Shared device identity and backend selection now live in a Qt-free header.

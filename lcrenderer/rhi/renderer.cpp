@@ -215,9 +215,6 @@ void OffscreenRenderer::clearFrameCache() { impl->checkOwner(); impl->executor.c
 FrameCacheStats OffscreenRenderer::frameCacheStats() const { impl->checkOwner(); return impl->executor.frameCacheStats(); }
 ImageCacheStats OffscreenRenderer::imageCacheStats() const { impl->checkOwner(); return impl->executor.imageCacheStats(); }
 DeviceInfo OffscreenRenderer::deviceInfo() const { impl->checkOwner(); return impl->info; }
-std::unique_ptr<OffscreenRenderer> createOffscreenRenderer(Api api, int textureLimit) {
-    return createOffscreenRenderer(api,OffscreenOptions{textureLimit});
-}
 std::unique_ptr<OffscreenRenderer> createOffscreenRenderer(Api api, OffscreenOptions options) {
     if (options.textureLimit < 1 || options.textureLimit > viewer::render::MaxFrameDimension)
         throw std::invalid_argument("Texture policy must be within the CPU resource bound");

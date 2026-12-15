@@ -80,7 +80,7 @@ jobs:
                       'Boost_NO_SYSTEM_PATHS=ON','Boost_USE_STATIC_LIBS=OFF',
                       'CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON']
           options=sdk+['CMAKE_PREFIX_PATH='+str(qt)+';'+mac_prefix,'Qt6_DIR='+str(qt/'lib/cmake/Qt6'),
-                       'Python_EXECUTABLE='+sys.executable]+mac_ignore+mac_boost
+                       'Python_EXECUTABLE='+sys.executable,'CMAKE_CXX_FLAGS_RELEASE=-O0 -DNDEBUG']+mac_ignore+mac_boost
           if profile!='source-rhi':
               command=base+['--library-tests','--platform','MAC-X64','--library-group','python',
                   '--library-profile',profile,'--report-dir',str(Path('build-r1/libraries').resolve()),'--timeout','300']
