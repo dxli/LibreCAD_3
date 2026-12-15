@@ -10,6 +10,14 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 pinned Qt UI configuration
+
+The macOS Qt 6.8.3 SDK exports `Qt6::GuiPrivate` through `Qt6Gui` without a
+separate `Qt6GuiPrivate` package. The UI reuses the renderer's target and
+only attempts discovery if the target is missing. RHI-enabled macOS hosts
+apply the existing SDK-stub AGL adapter to their directory-scoped Qt targets.
+The pinned SDK is checked locally. Five-platform source validation remains required.
+
 ### PR #453 application canvas API and test separation
 
 The R4 canvas smoke uses the production document painter and checks its

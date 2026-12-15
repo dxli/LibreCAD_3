@@ -222,6 +222,19 @@ class GTestLinkTargetTests(unittest.TestCase):
 
 
 class SourceBuildTests(unittest.TestCase):
+    def test_ui_reuses_the_renderer_private_qt_target(self):
+        ui = (inventory.REPO_ROOT/'lcUI/CMakeLists.txt').read_text()
+        renderer = (inventory.REPO_ROOT/'lcrenderer/rhi/CMakeLists.txt').read_text()
+        block = ui.split('if(WITH_RHI_RENDERER)', 1)[1].split('endif()', 2)
+        self.assertIn('if(NOT TARGET Qt6::GuiPrivate)', block[0])
+        self.assertIn('find_package(Qt6 ${Qt6_VERSION} EXACT REQUIRED COMPONENTS GuiPrivate)', block[0])
+        self.assertIn('lcrenderer_rhi Qt6::GuiPrivate', block[1])
+        self.assertIn('if(NOT TARGET Qt6::GuiPrivate)', renderer)
+        self.assertIn('if(APPLE)\n    include("${CMAKE_CURRENT_SOURCE_DIR}/spike/cmake/LegacyQtMacSdk.cmake")', renderer)
+        self.assertIn('lc_spike_legacy_qt_agl("${Qt6_VERSION}" "${_rhi_agl}" _rhi_agl_omitted)', renderer)
+        self.assertIn('if(APPLE AND WITH_RHI_RENDERER)', ui)
+        self.assertIn('lc_spike_legacy_qt_agl("${Qt6_VERSION}" "${_ui_agl}" _ui_agl_omitted)', ui)
+
     def test_provisional_geometry_cache_is_owned_and_built(self):
         root = inventory.REPO_ROOT
         cmake = (root/'lcviewernoqt/CMakeLists.txt').read_text()

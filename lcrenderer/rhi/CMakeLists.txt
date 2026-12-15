@@ -5,9 +5,9 @@ if(NOT TARGET Qt6::GuiPrivate)
     find_package(Qt6 ${Qt6_VERSION} EXACT REQUIRED COMPONENTS GuiPrivate)
 endif()
 # Reuse the narrow, tested Qt 6.8/6.9 consumer-link adapter. Only the
-# experimental Metal-only library path may omit an AGL item absent from the
-# selected SDK; never rewrite Qt binaries or the legacy/default host's links.
-if(APPLE AND NOT WITH_LEGACY_OPENGL_RENDERER)
+# RHI-enabled hosts may omit an AGL item absent from the selected SDK.
+# Qt binaries and legacy-only hosts remain unchanged.
+if(APPLE)
     include("${CMAKE_CURRENT_SOURCE_DIR}/spike/cmake/LegacyQtMacSdk.cmake")
     lc_spike_sdk_has_agl("${Qt6_VERSION}" _rhi_agl)
     lc_spike_legacy_qt_agl("${Qt6_VERSION}" "${_rhi_agl}" _rhi_agl_omitted)
