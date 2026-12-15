@@ -1,4 +1,5 @@
 #pragma once
+#include "lcdrawoptions.h"
 
 #include <functional>
 #include <stdexcept>
@@ -240,6 +241,10 @@ public:
      * translucent result.
      */
     void setBackgroundColor(const lc::Color& color);
+    // Scale entity alpha for display. The historical screen default is 0.9.
+    void setEntityOpacityScale(double scale);
+    void setImageOutline(bool enabled);
+
 
     /**
      * @brief backgroundColor
@@ -260,6 +265,7 @@ public:
     void addFontsFromPath(const std::vector<std::string>& paths);
 
 private:
+    void invalidateEntityCache();
     void on_addEntityEvent(const lc::event::AddEntityEvent&);
 
     void on_removeEntityEvent(const lc::event::RemoveEntityEvent&);
@@ -290,6 +296,8 @@ private:
     // Painter
     lc::viewer::LcPainter* _painterPtr;
     lc::Color _backgroundColor;
+    double _entityOpacityScale = 0.9;
+    LcDrawOptions _drawOptions;
 
     //Signals
     Nano::Signal<void(event::DrawEvent const& event)> _background;

@@ -43,6 +43,7 @@ public:
     bool imageOutline() const {
         return _imageOutline;
     }
+    void setImageOutline(bool enabled) { _imageOutline = enabled; }
 
     lc::Color imageOutlineColor() const {
         return _imageOutlineColor;

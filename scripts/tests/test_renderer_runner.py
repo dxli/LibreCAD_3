@@ -119,6 +119,39 @@ class RhiRunnerTests(unittest.TestCase):
 
     def result(self): return runner.rhi_results(self.args,self.root,self.selection)
 
+    def test_canvas_selection_and_results_are_exact_and_never_virtual(self):
+        key='source-macos/MAC-ARM64/rhi-only/offscreen/cocoa/hardware'
+        args=argparse.Namespace(**vars(self.args),r4_canvas=True,configuration=key,backend='metal',
+            device='hardware',mode='offscreen',expected_qpa='cocoa',expected_arch=None,expected_dpr=None,
+            expect_failure=None,scenario='standard',background='opaque',weston=None)
+        with patch.object(runner,'native_platform',return_value='MAC-ARM64'):
+            selection=runner.rhi_selection(args)
+            self.assertEqual(3,len(selection['requirements']))
+            for bad in ('r1-source-virtual-metal-arm64/MAC-ARM64/rhi-offscreen/offscreen/cocoa/virtual',
+                        'gui-less-macos/MAC-ARM64/rhi-offscreen/offscreen/cocoa/hardware'):
+                with self.subTest(bad=bad),self.assertRaises(ValueError):
+                    runner.rhi_selection(argparse.Namespace(**dict(vars(args),configuration=bad)))
+        common=dict(self.props['RenderBuildTest.RhiOrdinary'])
+        common.pop('rhi_case');common.pop('rhi_observations')
+        self.metadata['options']=selection['configuration']['expected_options']
+        common['rhi_build']=json.dumps(self.metadata)
+        values={'ordinary':{'actual-backend':'metal','landmark-rgba':[255,0,0,255]*2,
+                'font-advance':715,'completed-current-frame':True,'source-only-asset-load-count':0,
+                'glyph-readback-has-ink':True},'empty':{'background-rgba':[0,0,0,255],
+                'completed-current-frame':True},'limit':{'diagnostic':'scene-command-limit','accepted-output-count':0}}
+        self.props={row['test']:dict(common,r4_case=row['id'],r4_observations=json.dumps(values[row['variant']]))
+                    for row in selection['requirements']}
+        self.write_results()
+        self.assertEqual(3,len(runner.rhi_results(args,self.root,selection)['observations']))
+        name=selection['requirements'][0]['test']
+        self.props[name]['r4_case']='wrong';self.write_results()
+        with self.assertRaisesRegex(ValueError,'misbound'):runner.rhi_results(args,self.root,selection)
+        self.props.pop(name);self.write_results()
+        with self.assertRaisesRegex(ValueError,'Required manifest'):runner.rhi_results(args,self.root,selection)
+        commands=runner.rhi_test_commands(Path('test'),self.root,selection,True)
+        self.assertIn('--gtest_filter='+':'.join(r['test'] for r in selection['requirements']),commands[0])
+        self.assertIn('-RenderApplicationCheck.*',runner.rhi_test_commands(Path('test'),self.root,self.selection,False)[0][-1])
+
     def virtual_fixture(self):
         self.selection=inventory.select_case_requirements(self.inventory,'R1',
             'r1-source-virtual-metal/MAC-X64/rhi-offscreen/offscreen/cocoa/virtual')
@@ -486,7 +519,7 @@ class RhiRunnerTests(unittest.TestCase):
                 app_sha256=inventory.sha256(args.app.read_bytes()),**helpers,rhi=runner.rhi_results(args,directory,self.selection),
                 software_icds=[],vulkan_validation=None,artifacts_sha256=artifacts,
                 host=dict(system=platform.system(),release=platform.release(),machine=platform.machine()),
-                commands=[[str(args.app),'--gtest_list_tests'],[str(args.app),'--gtest_output=xml:'+str(directory/'tests.xml')]])
+                commands=runner.rhi_test_commands(args.app,directory,self.selection,False))
             if mutation=='log':(directory/'stdout.log').write_text('changed')
             if mutation=='extra':(directory/'extra.txt').write_text('unexpected')
             if mutation=='scope':evidence['phase_or_platform_accepted']=True

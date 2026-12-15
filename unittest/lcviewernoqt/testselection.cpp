@@ -9,6 +9,45 @@
 #include <cad/operations/layerops.h>
 #include <cad/primitive/line.h>
 #include "drawitems/lcvdrawitem.h"
+#include "painters/recordingadapter.h"
+#include <limits>
+
+TEST(DocumentCanvasTest, DisplayOptionsPreserveDefaultsAndInvalidateCachedGeometry) {
+    auto document = std::make_shared<lc::storage::DocumentImpl>(
+        std::make_shared<lc::storage::StorageManagerImpl>());
+    auto canvas = std::make_shared<lc::viewer::DocumentCanvas>(document);
+    auto builder = std::make_shared<lc::operation::EntityBuilder>(document);
+    auto line = std::make_shared<lc::entity::Line>(
+        lc::geo::Coordinate(1,1), lc::geo::Coordinate(8,1), document->layerByName("0"));
+    builder->appendEntity(line); builder->execute();
+    struct CacheProbe : lc::viewer::render::RecordingAdapter {
+        std::vector<unsigned long> invalidated;
+        bool isCachingEnabled() override { return true; }
+        void deleteEntityCached(unsigned long id) override { invalidated.push_back(id); }
+    } cache;
+    canvas->setPainter(&cache);
+    canvas->setImageOutline(false);
+    EXPECT_EQ((std::vector<unsigned long>{line->id()}),cache.invalidated);
+    canvas->setImageOutline(false);
+    EXPECT_EQ(1u,cache.invalidated.size());
+    EXPECT_THROW(canvas->setEntityOpacityScale(-1),std::invalid_argument);
+    EXPECT_THROW(canvas->setEntityOpacityScale(std::numeric_limits<double>::quiet_NaN()),std::invalid_argument);
+    canvas->setEntityOpacityScale(1);
+    EXPECT_EQ(2u,cache.invalidated.size());
+    canvas->setEntityOpacityScale(.9);
+    EXPECT_EQ(3u,cache.invalidated.size());
+    canvas->setPainter(nullptr);
+    lc::viewer::render::RecordingAdapter painter({},lc::viewer::render::RecordingAdapter::Coordinates::Cad);
+    painter.new_device_size(10,10); painter.translate(0,10);
+    canvas->newDeviceSize(10,10);
+    canvas->render(painter,lc::viewer::VIEWER_DOCUMENT);
+    ASSERT_FALSE(painter.recorder().commands().empty());
+    EXPECT_DOUBLE_EQ(.9,painter.recorder().commands().front().state.rgba[3]);
+    painter.clear(0,0,0); canvas->setEntityOpacityScale(1);
+    canvas->render(painter,lc::viewer::VIEWER_DOCUMENT);
+    ASSERT_FALSE(painter.recorder().commands().empty());
+    EXPECT_DOUBLE_EQ(1,painter.recorder().commands().front().state.rgba[3]);
+}
 
 TEST(SelectionTest, MutatorsNotifyObservers) {
     auto document = std::make_shared<lc::storage::DocumentImpl>(

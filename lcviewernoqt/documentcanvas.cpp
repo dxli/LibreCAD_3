@@ -122,6 +122,26 @@ void DocumentCanvas::setBackgroundColor(const lc::Color& color) {
     _backgroundColor = color;
 }
 
+void DocumentCanvas::setEntityOpacityScale(double scale) {
+    if (!std::isfinite(scale) || scale < 0 || scale > 1)
+        throw std::invalid_argument("invalid-entity-opacity-scale");
+    if (_entityOpacityScale == scale) return;
+    _entityOpacityScale = scale;
+    invalidateEntityCache();
+}
+
+void DocumentCanvas::setImageOutline(bool enabled) {
+    if (_drawOptions.imageOutline() == enabled) return;
+    _drawOptions.setImageOutline(enabled);
+    invalidateEntityCache();
+}
+
+void DocumentCanvas::invalidateEntityCache() {
+    if (_painterPtr && _painterPtr->isCachingEnabled())
+        for (const auto& entry : _entityDrawItem)
+            _painterPtr->deleteEntityCached(entry.first);
+}
+
 lc::Color DocumentCanvas::backgroundColor() const {
     return _backgroundColor;
 }
@@ -218,8 +238,7 @@ void DocumentCanvas::render(LcPainter& painter, PainterType type) {
     }
 
 
-    LcDrawOptions lcDrawOptions;
-    event::DrawEvent drawEvent(painter, lcDrawOptions, visibleUserArea);
+    event::DrawEvent drawEvent(painter, _drawOptions, visibleUserArea);
 
     switch(type) {
     case VIEWER_BACKGROUND: {
@@ -336,13 +355,11 @@ std::vector<double> DocumentCanvas::drawLinePattern(
 
 lc::Color DocumentCanvas::drawColor(const lc::entity::CADEntity_CSPtr& entity, const lc::entity::Insert_CSPtr& insert,
                                     bool selected) {
-    LcDrawOptions lcDrawOptions;
-
     lc::meta::MetaColor_CSPtr entityColor = entity->metaInfo<lc::meta::MetaColor>(lc::meta::MetaColor::LCMETANAME());
     lc::meta::MetaColorByValue_CSPtr colorByValue = std::dynamic_pointer_cast<const lc::meta::MetaColorByValue>(entityColor);
 
     if (selected) {
-        return lcDrawOptions.selectedColor();
+        return _drawOptions.selectedColor();
     }
     else if (colorByValue != nullptr) {
         return colorByValue->color();
@@ -365,7 +382,7 @@ lc::Color DocumentCanvas::drawColor(const lc::entity::CADEntity_CSPtr& entity, c
 
 void DocumentCanvas::drawEntity(LcPainter& painter, const LCVDrawItem_CSPtr& drawable,
                                 const lc::entity::Insert_CSPtr& insert) {
-    LcDrawOptions lcDrawOptions;
+    const auto& lcDrawOptions = _drawOptions;
 
     double x = 0.;
     double y = 0.;
@@ -386,9 +403,6 @@ void DocumentCanvas::drawEntity(LcPainter& painter, const LCVDrawItem_CSPtr& dra
     lc::entity::CADEntity_CSPtr ci = drawable->entity();
 
 
-    // Used to give the illusation from slightly thinner lines. Not sure yet what to d with it and if I will keep it
-    double alpha_compensation = 0.9;
-
     // Decide on line width
     // We multiply for now by 3 to ensure that 1mm lines will still appear thicker on screen
     // TODO: Find a better algo
@@ -407,7 +421,7 @@ void DocumentCanvas::drawEntity(LcPainter& painter, const LCVDrawItem_CSPtr& dra
         color.red(),
         color.green(),
         color.blue(),
-        color.alpha() * alpha_compensation
+        color.alpha() * _entityOpacityScale
     );
 
 
@@ -437,7 +451,6 @@ void DocumentCanvas::drawCachedEntity(LcPainter& painter, const LCVDrawItem_CSPt
     }
     // getting CADEntity_CSPtr
     lc::entity::CADEntity_CSPtr ce = drawable->entity();
-    double alpha_compensation = 0.9;
     painter.save();
     // Decide what color to render the entity into
     auto color = drawColor(ce, insert, drawable->selected());
@@ -445,7 +458,7 @@ void DocumentCanvas::drawCachedEntity(LcPainter& painter, const LCVDrawItem_CSPt
         color.red(),
         color.green(),
         color.blue(),
-        color.alpha() * alpha_compensation
+        color.alpha() * _entityOpacityScale
     );
 
     painter.renderEntityCached( (drawable->entity())->id() );
@@ -454,7 +467,7 @@ void DocumentCanvas::drawCachedEntity(LcPainter& painter, const LCVDrawItem_CSPt
 
 void DocumentCanvas::cacheEntity(unsigned long id, const LCVDrawItem_CSPtr& drawable,
                                  const lc::entity::Insert_CSPtr& insert) {
-    LcDrawOptions lcDrawOptions;
+    const auto& lcDrawOptions = _drawOptions;
     double x = 0.;
     double y = 0.;
     double w = _deviceWidth;
@@ -477,10 +490,6 @@ void DocumentCanvas::cacheEntity(unsigned long id, const LCVDrawItem_CSPtr& draw
 
     lc::entity::CADEntity_CSPtr ci = drawable->entity();
 
-
-    // Used to give the illusation from slightly thinner lines. Not sure yet what to d with it and if I will keep it
-    double alpha_compensation = 0.9;
-
     // Decide on line width
     // We multiply for now by 3 to ensure that 1mm lines will still appear thicker on screen
     // TODO: Find a better algo
@@ -499,7 +508,7 @@ void DocumentCanvas::cacheEntity(unsigned long id, const LCVDrawItem_CSPtr& draw
         color.red(),
         color.green(),
         color.blue(),
-        color.alpha() * alpha_compensation
+        color.alpha() * _entityOpacityScale
     );
 
     //===========Here caching happens==============

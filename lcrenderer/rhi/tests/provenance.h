@@ -10,7 +10,7 @@
 
 // Actual loaded Qt images, not QLibraryInfo's configured installation path.
 // This test-only receipt does not claim complete native dependency closure.
-static QJsonObject rhiQtModules() {
+inline QJsonObject rhiQtModules() {
     QSet<QString> paths;
 #ifdef Q_OS_MACOS
     for (uint32_t i = 0; i < _dyld_image_count(); ++i) {

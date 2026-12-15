@@ -61,6 +61,12 @@ if(WITH_RENDERER_TESTS)
     find_package(GTest REQUIRED)
     target_compile_definitions(lcrenderer_rhi PRIVATE LC_RHI_TEST_FAULTS)
     add_executable(lcrenderertest tests/buildtest.cpp)
+    if(WITH_QT_UI)
+        find_package(Eigen3 REQUIRED)
+        target_sources(lcrenderertest PRIVATE tests/applicationtest.cpp)
+        target_include_directories(lcrenderertest PRIVATE "${CMAKE_SOURCE_DIR}/lckernel")
+        target_link_libraries(lcrenderertest PRIVATE Eigen3::Eigen)
+    endif()
     target_compile_definitions(lcrenderertest PRIVATE LC_RHI_TEST_FAULTS)
     set(_contracts "${CMAKE_SOURCE_DIR}/unittest/rendering/fixtures/renderer_contracts.json")
     file(SHA256 "${_contracts}" _contracts_sha256)
@@ -70,7 +76,7 @@ if(WITH_RENDERER_TESTS)
         "LC_RENDERER_CONTRACT_SHA256=\"${_contracts_sha256}\""
         "LC_RENDERER_FONT_PATH=\"${CMAKE_SOURCE_DIR}/lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf\"")
     target_compile_features(lcrenderertest PRIVATE cxx_std_17)
-    target_link_libraries(lcrenderertest PRIVATE lcrenderer_rhi Qt6::Gui Qt6::GuiPrivate GTest::gtest)
+    target_link_libraries(lcrenderertest PRIVATE lcrenderer_rhi lcviewernoqt Qt6::Gui Qt6::GuiPrivate GTest::gtest)
 endif()
 function(lc_configure_renderer_identity)
     # Bind the renderer to its selected inputs, including dirty
@@ -109,7 +115,8 @@ function(lc_configure_renderer_identity)
         lcUI/lcadviewer.cpp lcUI/lcadviewer.h lcUI/interactiveviewer.cpp lcUI/interactiveviewer.h
         lcUI/lcadmodelviewer.cpp lcUI/lcadmodelviewer.h lcUI/lcadpaperviewer.cpp lcUI/lcadpaperviewer.h
         lcUI/rendererselection.cpp lcUI/rendererselection.h lcUI/renderersmoke.cpp lcUI/main.cpp
-        luacmdinterface/main.cpp lcviewernoqt/documentcanvas.cpp
+        luacmdinterface/main.cpp lcviewernoqt/documentcanvas.cpp lcviewernoqt/documentcanvas.h
+        lcviewernoqt/lcdrawoptions.h
         lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf
         lcrenderer/rhi/imageasset.cpp lcrenderer/rhi/imageasset_p.h
         lcviewernoqt/painters/pathhatchtile.h lcviewernoqt/painters/hatchtiler.cpp lcrenderer/rhi/CMakeLists.txt
@@ -122,7 +129,8 @@ function(lc_configure_renderer_identity)
         lcrenderer/rhi/shaders/analytic_line.vert lcrenderer/rhi/shaders/analytic_line.frag
         lcrenderer/rhi/shaders/coverage_boundary.vert lcrenderer/rhi/shaders/coverage_boundary.frag
         lcrenderer/rhi/shaders/image.vert lcrenderer/rhi/shaders/image.frag
-        lcrenderer/rhi/tests/buildtest.cpp lcrenderer/rhi/tests/faults_p.h lcrenderer/rhi/tests/headercheck.cpp
+        lcrenderer/rhi/tests/buildtest.cpp lcrenderer/rhi/tests/applicationtest.cpp
+        lcrenderer/rhi/tests/nativefixture.h lcrenderer/rhi/tests/faults_p.h lcrenderer/rhi/tests/headercheck.cpp
         lcrenderer/rhi/tests/provenance.h lcrenderer/rhi/tests/build.json.in
         lcrenderer/rhi/spike/cmake/LegacyQtMacSdk.cmake)
     list(SORT _rhi_inputs)

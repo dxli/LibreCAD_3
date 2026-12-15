@@ -2775,7 +2775,7 @@ class SourceWorkflowTests(unittest.TestCase):
         self.assertIn("inputs.platform == 'MAC-X64'",block)
         self.assertIn("inputs.tests == 'ON'",block)
         self.assertIn('system_profiler -json SPDisplaysDataType > build-r1/metal-adapter.json',block)
-        source=(inventory.REPO_ROOT/'lcrenderer/rhi/tests/buildtest.cpp').read_text()
+        source=(inventory.REPO_ROOT/'lcrenderer/rhi/tests/nativefixture.h').read_text()
         self.assertIn('ASSERT_EQ(expectedDevice, info.deviceClass) << "Metal/Vulkan adapter: " << info.name;',source)
 
     def test_all_five_native_tuples_are_required_without_emulation_or_source_fallback(self):

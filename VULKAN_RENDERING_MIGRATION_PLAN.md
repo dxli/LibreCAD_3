@@ -10,6 +10,18 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 application canvas API and test separation
+
+The R4 canvas smoke uses the production document painter and checks its
+readback, embedded font metrics, image placement and command limit. The canvas
+exposes validated entity opacity and image-outline controls with historical
+defaults. Changing the outline invalidates cached geometry. Native test
+fixtures are shared between the R1 and R4 suites, and GUI-less builds omit the
+application test translation unit. The existing runner selects exact R4 canvas
+IDs only for matching source UI profiles on native hardware or software.
+Virtual Metal remains restricted to R1. Local ARM64 Metal results are
+provisional. Broader R4 cases, native platform and acceptance gates remain open.
+
 ### PR #453 test selection, Cairo and readback contracts
 
 The shared GoogleTest parser now checks exact IDs in filtered discovery and XML

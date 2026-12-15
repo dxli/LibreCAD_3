@@ -15,8 +15,9 @@ class RecordingAdapter : public LcPainter {
 public:
     using ImageResolver = std::function<std::shared_ptr<const ImagePixels>(const std::string&)>;
     enum class Coordinates { Device, Cad };
-    explicit RecordingAdapter(ImageResolver resolver = {}, Coordinates coordinates = Coordinates::Device)
-        : imageResolver_(std::move(resolver)), coordinates_(coordinates) {}
+    explicit RecordingAdapter(ImageResolver resolver = {}, Coordinates coordinates = Coordinates::Device,
+                              RecordingLimits limits = {})
+        : recorder_(limits), imageResolver_(std::move(resolver)), coordinates_(coordinates) {}
     void create_resources() override {}
     void new_device_size(unsigned int width, unsigned int height) override;
     // Record in logical pixels; prepare in target pixels for the current display.
