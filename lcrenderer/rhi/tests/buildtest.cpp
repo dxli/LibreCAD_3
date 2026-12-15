@@ -899,6 +899,9 @@ TEST(RenderImageTest, DecodeOwnsPremultipliedRowsAndEnforcesBudget) {
     EXPECT_EQ(100, asset.rgba[0]); EXPECT_EQ(50, asset.rgba[1]); EXPECT_EQ(25, asset.rgba[2]); EXPECT_EQ(128, asset.rgba[3]);
     EXPECT_THROW(lc::rhi::detail::decodeImage(bytes, 23), std::invalid_argument);
     EXPECT_THROW(lc::rhi::detail::decodeImage("bad"), std::invalid_argument);
+    const auto corners = lc::rhi::detail::imageCorners(asset, {{4, 5}, {-3, 1}, {2, 4}});
+    EXPECT_DOUBLE_EQ(1, corners[1].x); EXPECT_DOUBLE_EQ(10, corners[2].y);
+    EXPECT_THROW(lc::rhi::detail::imageCorners(asset, {{0, 0}, {1, 1}, {2, 2}}), std::invalid_argument);
     bytes.clear(); EXPECT_EQ(100, asset.rgba[0]);
 }
 TEST(RenderFontTest, ExplicitFontMetricsAndOwnedAtlas) {
