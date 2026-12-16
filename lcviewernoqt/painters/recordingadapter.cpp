@@ -1,4 +1,5 @@
 #include "recordingadapter.h"
+#include "regiongeometry.h"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -80,6 +81,24 @@ void RecordingAdapter::paint(bool fill) {
 }
 void RecordingAdapter::stroke() { paint(false); }
 void RecordingAdapter::fill() { paint(true); }
+void RecordingAdapter::fillRegion(const lc::geo::Region& region) {
+    auto state = recorder_.state();
+    // Region coordinates are CAD coordinates. The ordinary painter entry points
+    // apply this reflection before the recorded transform.
+    if (cad()) {
+        state.transform.xy = -state.transform.xy;
+        state.transform.yy = -state.transform.yy;
+        state.transform.origin.y = -state.transform.origin.y;
+    }
+    RegionLimits limits;
+    limits.recording = recorder_._limits;
+    auto recorded = recordRegion(region, state, limits);
+    recorded.boundary.inputPositionBound = recorded.positionBound;
+    room(sources_);
+    const auto count = recorder_.commands().size();
+    recorder_.recordDeviceFill(std::move(recorded.boundary));
+    if (recorder_.commands().size() != count) sources_.push_back(source_);
+}
 void RecordingAdapter::point(double x,double y,double size,bool device) {
     if (source_) unavailable();
     room(sources_);

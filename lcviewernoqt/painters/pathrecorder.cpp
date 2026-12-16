@@ -92,6 +92,11 @@ void PathRecorder::point(Point center,double diameter,PointUnits units) {
 }
 void PathRecorder::stroke() { paint(PaintOperation::Stroke); }
 void PathRecorder::fill() { paint(PaintOperation::Fill); }
+void PathRecorder::recordDeviceFill(PathCommand command) {
+    require(command.operation == PaintOperation::Fill, "invalid-fill");
+    reserveElements(command.path.size());
+    if (!command.path.empty()) recordCommand(std::move(command));
+}
 void PathRecorder::clearCommands() { _commands.clear(); _recordedElements = _recordedDashElements = 0; }
 void PathRecorder::save() {
     require(_stack.size() < _limits.stackDepth, "state-limit"); _stack.push_back(_state);

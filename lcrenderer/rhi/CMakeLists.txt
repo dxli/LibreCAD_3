@@ -84,7 +84,8 @@ function(lc_configure_renderer_identity)
     set(_rhi_inputs CMakeLists.txt lcviewernoqt/CMakeLists.txt
         lcviewernoqt/cmake/RendererOptions.cmake lcviewernoqt/painters/renderframe.cpp
         lcviewernoqt/painters/renderframe.h lcviewernoqt/painters/rendersnapshot.h lcviewernoqt/painters/imagepixels.h
-        lcviewernoqt/painters/recordingadapter.cpp lcviewernoqt/painters/recordingadapter.h
+        lcviewernoqt/painters/recordingadapter.cpp lcviewernoqt/painters/recordingadapter.h lcviewernoqt/painters/regionpainter.h
+        lcviewernoqt/painters/regiongeometry.cpp lcviewernoqt/drawitems/lcvhatch.cpp
         lcviewernoqt/painters/readback.cpp lcviewernoqt/painters/readback.h
         lcviewernoqt/painters/recordingassets.cpp lcviewernoqt/painters/recordingframe.cpp
         lcviewernoqt/painters/rendererchoice.h

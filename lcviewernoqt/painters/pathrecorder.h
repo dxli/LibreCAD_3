@@ -72,6 +72,8 @@ public:
     void dash(const std::vector<double>& values, double offset = 0, bool scaled = false);
     void antialias(bool enabled) { _state.antialias = enabled; }
 private:
+    friend class RecordingAdapter;
+    void recordDeviceFill(PathCommand command);
     void resetAfterTransfer();
     void reserveElements(std::size_t additional) const;
     void recordCommand(PathCommand command);

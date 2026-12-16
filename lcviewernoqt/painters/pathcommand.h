@@ -30,5 +30,6 @@ struct PathCommand {
     std::vector<PathElement> path;
     double pointDiameter = 0;
     PointUnits pointUnits = PointUnits::Physical;
+    double inputPositionBound = 0; // certified error of an already transformed path
 };
 }}}

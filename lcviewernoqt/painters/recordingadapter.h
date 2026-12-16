@@ -1,5 +1,6 @@
 #pragma once
 #include "lcpainter.h"
+#include "regionpainter.h"
 #include "pathframe.h"
 #include "pathgradient.h"
 #include "pathrecorder.h"
@@ -12,7 +13,7 @@
 namespace lc { namespace viewer { namespace render {
 // Provisional CPU path adapter. Coordinates are target pixels after the current
 // transform. Asset and readback operations require a host and fail explicitly.
-class RecordingAdapter : public LcPainter {
+class RecordingAdapter : public LcPainter, public RegionPainter {
 public:
     using ImageResolver = std::function<std::shared_ptr<const ImagePixels>(const std::string&)>;
     enum class Coordinates { Device, Cad };
@@ -76,6 +77,7 @@ public:
     void set_pattern_source(long id) override;
     void pattern_destroy(long id) override;
     void fill() override;
+    void fillRegion(const lc::geo::Region& region) override;
     void point(double x,double y,double size,bool device) override;
     void reset_transformations() override { recorder_.resetTransform(); }
     unsigned char* data() override;

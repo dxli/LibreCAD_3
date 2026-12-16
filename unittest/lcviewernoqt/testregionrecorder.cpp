@@ -4,6 +4,9 @@
 #include "painters/regionhatch.h"
 #include "painters/pathhatchtile.h"
 #include "painters/pathrecorder.h"
+#include "painters/recordingadapter.h"
+#include "drawitems/lcvhatch.h"
+#include "lcdrawoptions.h"
 #include "cad/geometry/georegion.h"
 #include "cad/primitive/circle.h"
 #include "cad/primitive/point.h"
@@ -42,6 +45,55 @@ lc::entity::Spline_CSPtr spline(unsigned degree,std::vector<Coordinate> points) 
 HatchTile pattern(PaintState state={}) {
     lc::objects::Pattern p;p.boundingBox=lc::geo::Area({0,0},{10,10});p.entities={line({2,2},{8,2})};return recordHatchTile(p,state);
 }
+}
+TEST(RecordingAdapterRegionTest, CadFillPreservesPathAndPaintOrderAtPhysicalScale) {
+    auto r=region(box(2,3,12,10));r.addLoop(lc::geo::Loop(box(5,6,4,3)));
+    RecordingAdapter painter({},RecordingAdapter::Coordinates::Cad);
+    painter.new_device_size(80,80);
+    painter.translate(10,30);painter.scale(2);
+    painter.source_rgba(.2,.4,.6,.5);
+    painter.move_to(1,2);painter.line_to(3,4);
+    ASSERT_NO_THROW(painter.fillRegion(r));
+    ASSERT_EQ(2u,painter.recorder().path().size());
+    ASSERT_EQ(1u,painter.recorder().commands().size());
+    const auto& command=painter.recorder().commands()[0];
+    EXPECT_EQ(PaintOperation::Fill,command.operation);
+    const auto fill=prepareFill(command,FillRule::EvenOdd,{},command.inputPositionBound);
+    EXPECT_TRUE(covers(fill,{16,22})); // CAD (3,4)
+    EXPECT_FALSE(covers(fill,{24,16})); // CAD (7,7), in the hole
+    EXPECT_DOUBLE_EQ(.5,fill.state.rgba[3]);
+    painter.stroke();
+    ASSERT_EQ(2u,painter.recorder().commands().size());
+    for (double ratio:{1.,1.25,2.}) {
+        const auto frame=painter.prepareFrame(ratio);
+        ASSERT_EQ(2u,frame.draws.size());
+        EXPECT_EQ(int(80*ratio),frame.width);
+        EXPECT_TRUE(frame.draws[0].hasBoundaryCoverage());
+    }
+}
+TEST(RecordingAdapterRegionTest, InvalidRegionDoesNotChangePendingPathOrCommands) {
+    auto bad=region({line({0,0},{5,0}),line({6,0},{0,0})});
+    RecordingAdapter painter;
+    painter.new_device_size(20,20);painter.move_to(1,1);painter.line_to(3,1);
+    EXPECT_EQ("disconnected-region-loop",error([&]{painter.fillRegion(bad);}));
+    EXPECT_TRUE(painter.recorder().commands().empty());
+    EXPECT_EQ(2u,painter.recorder().path().size());
+    EXPECT_NO_THROW(painter.fillRegion(region()));
+    painter.stroke();EXPECT_EQ(2u,painter.prepareFrame().draws.size());
+}
+TEST(RecordingAdapterRegionTest, SolidHatchDrawableUsesCadBoundaryAndHoles) {
+    auto hatch=std::make_shared<lc::entity::Hatch>(lc::meta::Layer_CSPtr{});
+    auto r=region(box(2,3,12,10));r.addLoop(lc::geo::Loop(box(5,6,4,3)));
+    hatch->setRegion(r);hatch->setSolid(1);
+    lc::viewer::LCVHatch drawable(hatch);
+    RecordingAdapter painter({},RecordingAdapter::Coordinates::Cad);
+    painter.new_device_size(40,40);painter.translate(0,20);
+    drawable.draw(painter,lc::viewer::LcDrawOptions(),lc::geo::Area({0,0},{40,40}));
+    ASSERT_EQ(1u,painter.recorder().commands().size());
+    const auto& command=painter.recorder().commands()[0];
+    auto fill=prepareFill(command,FillRule::EvenOdd,{},command.inputPositionBound);
+    EXPECT_TRUE(covers(fill,{3,16}));EXPECT_FALSE(covers(fill,{7,13}));
+    ASSERT_EQ(1u,painter.prepareFrame().draws.size());
 }
 TEST(CpuRegionRecorderTest, ActualUnorderedAndReversedCadEdgesProduceOneOwnedContour) {
     auto edges=box();auto r=region({edges[0],line({0,10},{10,10}),edges[3],line({10,10},{10,0})});

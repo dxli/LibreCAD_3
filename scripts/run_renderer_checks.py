@@ -204,6 +204,8 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/painters/coverageboundary.cpp', 'lcviewernoqt/painters/coverageboundary.h',
     'lcviewernoqt/painters/pathfill.cpp', 'lcviewernoqt/painters/pathframe.cpp', 'lcviewernoqt/painters/pathframe.h',
     'lcviewernoqt/painters/recordingadapter.cpp', 'lcviewernoqt/painters/recordingadapter.h',
+    'lcviewernoqt/painters/regionpainter.h', 'lcviewernoqt/painters/regiongeometry.cpp',
+    'lcviewernoqt/drawitems/lcvhatch.cpp',
     'lcviewernoqt/painters/readback.cpp', 'lcviewernoqt/painters/readback.h',
     'lcviewernoqt/painters/recordingassets.cpp', 'lcviewernoqt/painters/recordingframe.cpp',
     'lcviewernoqt/painters/rendererchoice.h',
@@ -802,7 +804,7 @@ CPU_PUBLIC_HEADERS=('painters/lcpainter.h','painters/createpainter.h','painters/
     'painters/pathpoint.h','painters/pathgradient.h','painters/readback.h','painters/textunicode.h','painters/glyphatlas.h',
     'painters/pathcoverage.h','painters/pathoutline.h',
     'painters/pathgeometry_curve.h','painters/pathcap.h','painters/pathdash.h','painters/pathstroke.h','painters/pathantialias.h','painters/pathfill.h','painters/pathhatch.h','painters/pathhatchtile.h',
-    'painters/regiongeometry.h','painters/regiongradient.h','painters/regionhatch.h','painters/pathframe.h','painters/recordingadapter.h','painters/rendererchoice.h','documentcanvas.h','lcdrawoptions.h')
+    'painters/regiongeometry.h','painters/regiongradient.h','painters/regionhatch.h','painters/regionpainter.h','painters/pathframe.h','painters/recordingadapter.h','painters/rendererchoice.h','documentcanvas.h','lcdrawoptions.h')
 CPU_HEADER_TEMPLATE='unittest/lcviewernoqt/cpu_headercheck.cpp.in'
 
 

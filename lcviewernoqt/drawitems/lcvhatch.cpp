@@ -1,5 +1,6 @@
 #include "lcvhatch.h"
 #include "../painters/lcpainter.h"
+#include "../painters/regionpainter.h"
 #include "../lcdrawoptions.h"
 #include "cad/primitive/arc.h"
 #include "cad/primitive/line.h"
@@ -18,6 +19,10 @@ LCVHatch::LCVHatch(const lc::entity::Hatch_CSPtr& hatch) :
 void LCVHatch::drawSolid(LcPainter& painter, const LcDrawOptions &options, const lc::geo::Area& rect) const {
     // Hatch for solid fill based on approximation
     auto& reg = _hatch->getRegion();
+    if (auto* regions = dynamic_cast<RegionPainter*>(&painter)) {
+        regions->fillRegion(reg);
+        return;
+    }
     auto bbox = reg.boundingBox();
     auto minP = bbox.minP();
     auto maxP = bbox.maxP();

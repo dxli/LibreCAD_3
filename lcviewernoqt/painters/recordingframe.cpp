@@ -33,8 +33,9 @@ Frame RecordingAdapter::prepareFrame(double pixelRatio) const {
         // remain independent of the screen. Prepare geometry at physical scale.
         const auto append = [&](const PathCommand& c, const LinearGradient* gradient) {
             try {
-                if (gradient) builder.append(prepareGradientFill(c,*gradient));
-                else if (c.operation == PaintOperation::Fill) builder.append(prepareFill(c));
+                if (gradient) builder.append(prepareGradientFill(c,*gradient,FillRule::EvenOdd,{},c.inputPositionBound));
+                else if (c.operation == PaintOperation::Fill)
+                    builder.append(prepareFill(c,FillRule::EvenOdd,{},c.inputPositionBound));
                 else {
                     PathCommand ring;
                     if (prepareLinearStrokeOutline(c,ring))
@@ -59,6 +60,7 @@ Frame RecordingAdapter::prepareFrame(double pixelRatio) const {
             t.xx*=pixelRatio; t.xy*=pixelRatio; t.yx*=pixelRatio; t.yy*=pixelRatio;
             t.tx*=pixelRatio; t.ty*=pixelRatio;
             c.state.lineWidth*=pixelRatio; c.state.lineWidthCompensation*=pixelRatio;
+            c.inputPositionBound*=pixelRatio;
             if (c.state.dashScaled) {
                 for (auto& d : c.state.dash) d*=pixelRatio;
                 c.state.dashOffset*=pixelRatio;

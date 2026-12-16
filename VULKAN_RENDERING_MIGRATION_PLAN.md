@@ -10,6 +10,18 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 direct solid hatch regions — 2026-12-16
+
+An optional private region-painting capability lets the recording renderer
+consume solid hatch boundaries and holes directly. Existing painters retain
+their scanline path. Region recording preserves the pending path, paint order,
+CAD coordinate reflection and the certified position bound through physical
+scaling. Regressions exercise the shared hatch drawable, holes, scaling and
+failure recovery. Patterned hatches still use the existing drawable path.
+The macOS staging regression also uses CMake-compatible Windows paths.
+Local and exact-head source results are recorded with the candidate evidence.
+Legacy remains default and all acceptance gates remain open.
+
 ### PR #453 compact API and surface readiness — 2026-12-15
 
 The offscreen renderer has one factory taking `OffscreenOptions`; default options

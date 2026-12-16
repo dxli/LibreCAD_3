@@ -574,6 +574,10 @@ class SourceBuildTests(unittest.TestCase):
         self.assertIn('"spline"',source)
         self.assertIn('painters/pathgeometry.h',runner.CPU_PUBLIC_HEADERS)
         self.assertIn('painters/regiongradient.h',runner.CPU_PUBLIC_HEADERS)
+        self.assertIn('painters/regionpainter.h',runner.CPU_PUBLIC_HEADERS)
+        for path in ('lcviewernoqt/painters/regionpainter.h', 'lcviewernoqt/painters/regiongeometry.cpp',
+                     'lcviewernoqt/drawitems/lcvhatch.cpp'):
+            self.assertIn(path, runner.RHI_REQUIRED_INPUTS)
         self.assertIn('painters/pathframe.h',runner.CPU_PUBLIC_HEADERS)
         self.assertIn('painters/pathgradient.h',runner.CPU_PUBLIC_HEADERS)
 

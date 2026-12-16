@@ -107,13 +107,17 @@ class MachODependencyParsingTests(unittest.TestCase):
                              template.index('execute_process(')]
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
+            # CMake quoted paths must use forward slashes on Windows.
+            fragment = (directory / 'fragment.in').as_posix()
+            configured = (directory / 'fragment.cmake').as_posix()
+            result = (directory / 'result').as_posix()
             # Configure the actual install fragment before evaluating its list expansion.
             configure = directory / 'configure.cmake'
             configure.write_text('set(LC_PYTHON_DEPENDENCY_SEARCH_DIRECTORY "/build/lib")\n'
                 'set(Boost_LIBRARY_DIR_RELEASE "/conan boost/lib")\n'
                 'set(Boost_LIBRARY_DIRS "/conan boost/lib")\n' + selection +
-                'configure_file("' + str(directory / 'fragment.in') + '" "' + str(directory / 'fragment.cmake') + '" @ONLY)\n')
-            (directory / 'fragment.in').write_text(arguments + 'file(WRITE "' + str(directory / 'result') + '" "${_python_stage_search_args}")\n')
+                'configure_file("' + fragment + '" "' + configured + '" @ONLY)\n')
+            (directory / 'fragment.in').write_text(arguments + 'file(WRITE "' + result + '" "${_python_stage_search_args}")\n')
             subprocess.run(['cmake', '-P', str(configure)], check=True, capture_output=True)
             subprocess.run(['cmake', '-P', str(directory / 'fragment.cmake')], check=True, capture_output=True)
             self.assertEqual('--search-directory;/build/lib;--search-directory;/conan boost/lib',
