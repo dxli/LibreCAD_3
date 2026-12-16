@@ -3094,6 +3094,7 @@ class SourceWorkflowTests(unittest.TestCase):
                     self.assertEqual('Visual Studio 17 2022' if platform=='WIN-X64' else 'Ninja',
                         command[command.index('--generator')+1])
                     if platform.startswith('MAC-'):self.assertIn('CMAKE_PREFIX_PATH='+('/qt;' if tests=='ON' else '')+'/brew',command)
+                    self.assertEqual(platform=='MAC-X64','CMAKE_CXX_FLAGS_RELEASE=-O0 -DNDEBUG' in command)
 
     def test_linux_dependency_arrays_select_cli_without_qt_and_only_requested_gtest(self):
         text=self.text.split('- name: Install Linux binary dependencies',1)[1]
@@ -3185,6 +3186,7 @@ class SourceWorkflowTests(unittest.TestCase):
                     self.assertEqual(scope=='cli-persistence' or (scope=='ui' and
                         (tests=='OFF' if platform=='MAC-X64' else True)),'--host-install' in command)
                     self.assertEqual('cli' if scope=='cli-persistence' else scope,command[command.index('--host-kind')+1])
+                    self.assertEqual(platform=='MAC-X64','CMAKE_CXX_FLAGS_RELEASE=-O0 -DNDEBUG' in command)
                     self.assertFalse([a for a in command if re.match(r'(?:LIBDXFRW_|libdxfrw_DIR)',a)])
         self.assertNotIn('- name: Build pinned source-submodule persistence SDK',self.text)
         self.assertNotIn('build_libdxfrw.py',self.text)

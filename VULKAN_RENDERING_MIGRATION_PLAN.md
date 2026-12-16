@@ -60,6 +60,14 @@ reconfiguration now emits 123 unique inputs. Fresh exact-head five-platform
 validation of the correction is pending. Legacy remains the default and
 acceptance gates remain open.
 
+Hosted run 49728779054 passed the manifest regression but the Intel Mac
+CLI-persistence tests-ON profile exhausted its 1,200-second budget compiling
+unit tests. Intel host profiles now use the same `-O0 -DNDEBUG` flags as the
+Intel RHI profiles. The 300-second command and 1,200-second profile limits,
+test selection and assertions are unchanged. Mac ARM64 runner-acquisition
+cancellations before steps also require a fresh cohort. Legacy remains default
+and all acceptance gates remain open.
+
 ### PR #453 staged UI and source analysis — 2026-12-15
 
 Dual UI source profiles install and relocate the application, verify loaded

@@ -330,6 +330,7 @@ jobs:
                   if platform=='MAC-X64':command+=['--cmake-option','CMAKE_IGNORE_PREFIX_PATH=/usr/local',
                       '--cmake-option','Boost_ROOT='+os.environ['R1_BOOST_ROOT'],
                       '--cmake-option','BOOST_ROOT='+os.environ['R1_BOOST_ROOT'],
+                      '--cmake-option','CMAKE_CXX_FLAGS_RELEASE=-O0 -DNDEBUG',
                       '--cmake-option','Boost_NO_BOOST_CMAKE=ON','--cmake-option','Boost_NO_SYSTEM_PATHS=ON',
                       '--cmake-option','Boost_USE_STATIC_LIBS=OFF']
                   for name,variable in (('LUA_INCLUDE_DIR','R1_LUA_INCLUDE'),('LUA_LIBRARY','R1_LUA_LIBRARY')):
