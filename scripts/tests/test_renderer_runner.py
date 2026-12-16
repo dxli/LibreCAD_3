@@ -93,6 +93,12 @@ class RhiSourceSmokeInventoryTests(unittest.TestCase):
         self.assertTrue(runner.RHI_SOURCE_SMOKE_IDS)
         self.assertTrue(all(name.startswith('RenderBuildTest.') for name in runner.RHI_SOURCE_SMOKE_IDS))
 
+    def test_cad_drawable_smoke_requires_ui_configuration(self):
+        for ui in (False, True):
+            selection={'configuration': {'expected_options': {'WITH_QT_UI': ui}}}
+            smoke=runner.rhi_source_smoke(selection)
+            self.assertEqual(ui,runner.RHI_UI_SOURCE_SMOKE_IDS <= smoke)
+
 
 class RhiRunnerTests(unittest.TestCase):
     @classmethod

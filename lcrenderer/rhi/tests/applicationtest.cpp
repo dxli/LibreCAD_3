@@ -6,6 +6,11 @@
 #include <cad/primitive/line.h>
 #include <cad/primitive/text.h>
 #include <cad/primitive/image.h>
+#include <cad/primitive/mtext.h>
+#include <drawitems/lcvtext.h>
+#include <drawitems/lcvmtext.h>
+#include <lcdrawoptions.h>
+#include <cad/geometry/geoarea.h>
 #include <cad/operations/entitybuilder.h>
 #include <cad/operations/layerops.h>
 #include <QTemporaryDir>
@@ -15,6 +20,48 @@ namespace {
 using namespace lc::rhi::test;
 // Exercise the real DocumentCanvas through the production document painter.
 using RenderApplicationCheck = lc::rhi::test::RenderBuildTest;
+using RenderCadTextIntegration = lc::rhi::test::RenderBuildTest;
+TEST_F(RenderCadTextIntegration, CadTextAlignmentAndRotatedMText) {
+    auto layer=std::make_shared<lc::meta::Layer>("text");
+    const lc::geo::Coordinate insertion(45,35);
+    const lc::geo::Area area(lc::geo::Coordinate(0,0),lc::geo::Coordinate(96,96));
+    const lc::viewer::LcDrawOptions options;
+    const auto bounds=[&](const lc::viewer::LCVDrawItem& item) {
+        auto painter=lc::rhi::createDocumentPainter();
+        painter->new_device_size(96,96); painter->clear(0,0,0); painter->translate(0,96);
+        painter->source_rgb(1,1,1);
+        item.draw(*painter,options,area);
+        const auto image=renderer->render(painter->prepareFrame());
+        int left=96,top=96,right=-1,bottom=-1;
+        for (int y=0;y<96;++y) for (int x=0;x<96;++x) {
+            const auto i=(y*96+x)*4;
+            if (image.rgba.at(i)>64) {
+                left=std::min(left,x); right=std::max(right,x);
+                top=std::min(top,y); bottom=std::max(bottom,y);
+            }
+        }
+        check(right>=left && bottom>=top,"CAD text produced no ink");
+        return std::array<int,4>{{left,top,right,bottom}};
+    };
+    const auto text=[&](lc::TextConst::HAlign align) {
+        return std::make_shared<lc::entity::Text>(insertion,"H ",12,0,"STANDARD",lc::TextConst::None,
+            align,lc::TextConst::VABaseline,layer);
+    };
+    const auto left=bounds(lc::viewer::LCVText(text(lc::TextConst::HALeft)));
+    const auto right=bounds(lc::viewer::LCVText(text(lc::TextConst::HARight)));
+    EXPECT_LT(right[0],left[0]);
+    EXPECT_EQ(left[1],right[1]);
+    const auto multiline=[&](const char* value) {
+        return std::make_shared<lc::entity::MText>(insertion,value,12,1.5707963267948966,"STANDARD",
+            lc::TextConst::None,lc::TextConst::HALeft,lc::TextConst::VABaseline,false,false,false,false,0,
+            lc::TextConst::LeftToRight,1,lc::TextConst::Exact,layer);
+    };
+    const auto one=bounds(lc::viewer::LCVMText(multiline("H")));
+    const auto two=bounds(lc::viewer::LCVMText(multiline("H\nH")));
+    EXPECT_GT(two[2]-two[0],one[2]-one[0]+10);
+    EXPECT_EQ(one[1],two[1]);
+    EXPECT_EQ(one[3],two[3]);
+}
 TEST_F(RenderApplicationCheck, AppCanvasSmokeOrdinary) {
     const FixtureCase c(contractDataset("app-canvas-smoke"), "ordinary");
     c.keys({"through-document-canvas","size","dpr","model-to-device","line","line-width",
