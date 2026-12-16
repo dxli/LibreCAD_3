@@ -210,6 +210,14 @@ TEST_F(RenderTextTest, DocumentPainterLoadsConfiguredFonts) {
     painter->font_size(10,true);
     check(painter->text_extends("H").x_advance>0,"Configured CAD font has no metrics");
 }
+TEST_F(RenderTextTest, TextMetricsIncludeTrailingSpaces) {
+    auto painter=lc::rhi::createDocumentPainter();
+    painter->font_size(10,true);
+    const auto glyph=painter->text_extends("H"), padded=painter->text_extends("H ");
+    EXPECT_GT(padded.width,glyph.width);
+    EXPECT_DOUBLE_EQ(padded.width,padded.x_advance);
+    EXPECT_DOUBLE_EQ(painter->text_extends("  ").width,painter->text_extends("  ").x_advance);
+}
 lc::viewer::render::Frame frame(std::shared_ptr<FontRegistry> fonts,double size,const char* value="H") {
     TextPainter p(fonts,"ABeeZee");
     p.new_device_size(32,32); p.clear(0,0,0); p.translate(0,32);

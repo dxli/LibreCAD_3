@@ -117,16 +117,18 @@ viewer::TextExtends TextPainter::text_extends(const char* value) {
     if (!value) throw std::invalid_argument("invalid-text");
     const auto layout = face().font->layoutLines(value,state_.lineHeight*pixelSize()/state_.size/layoutScale());
     const double scale = recorder().state().transform.scale()/layoutScale();
-    double left=std::numeric_limits<double>::infinity(), top=left, right=-left, bottom=-left;
+    double left=std::numeric_limits<double>::infinity(), top=left, bottom=-left;
     for (const auto& g : layout.glyphs) if (g.glyph.hasBitmap) {
         left=std::min(left,g.x); top=std::min(top,g.y);
-        right=std::max(right,g.x+g.glyph.bitmap.width); bottom=std::max(bottom,g.y+g.glyph.bitmap.height);
+        bottom=std::max(bottom,g.y+g.glyph.bitmap.height);
     }
     viewer::TextExtends result{};
     if (std::isfinite(left)) {
         result.x_bearing=left/scale; result.y_bearing=top/scale;
-        result.width=(right-left)/scale; result.height=(bottom-top)/scale;
+        result.height=(bottom-top)/scale;
     }
+    // CAD alignment uses the advance, including spaces, as the legacy painter does.
+    result.width=*std::max_element(layout.lineWidths.begin(),layout.lineWidths.end())/scale;
     result.x_advance=layout.lineWidths.back()/scale;
     result.y_advance=(layout.lineWidths.size()-1)*layout.lineHeight/scale;
     return result;

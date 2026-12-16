@@ -12,6 +12,10 @@ this checkout's unrelated changes; distinguish it from published candidates.
 
 ### PR #453 configured CAD fonts — 2026-12-16
 
+Text measurement uses the line advance for alignment, including trailing spaces
+and space-only lines, matching the legacy CAD alignment contract. A native
+regression checks both cases. The 82-test Metal suite passes locally.
+
 The document painter loads the shared configured font directory in both renderer
 builds. It retains the embedded default and registers font family and file-name
 identifiers for CAD styles. Viewer resource settings and generated paths now live

@@ -1,5 +1,10 @@
 # Python binding implementation plan
 
+**PR #453 text alignment (2026-12-16).** The RHI painter reports line advance
+as the text width for CAD alignment, including trailing spaces. The native
+regression and 82 Metal tests pass. Python contracts and acceptance gates remain
+unchanged.
+
 **PR #453 configured CAD fonts (2026-12-16).** The RHI document painter
 loads the shared font setting and supports CAD font family and file-name
 identifiers. The embedded default remains available. Resource settings are
@@ -3527,6 +3532,7 @@ the specific next action.
 
 | Review date | Affected gates | Plan change | Validation scope |
 |---|---|---|---|
+| 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Preserve CAD text alignment width | Report line advance as width, including trailing spaces and whitespace-only lines. A native regression and 82 local Metal tests pass. Hosted validation remains pending. Legacy and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Share viewer resource settings across renderer builds and load configured CAD font families and file names in the RHI document painter. The production factory has an isolated font regression. | Local Metal passes 81 tests and the unit suite passes 753 with one renderer-profile skip. Hosted validation remains pending. Legacy and acceptance gates are unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | PR #453 adds an optional region painter capability for solid CAD hatches, preserving the pending path and physical error bound. The staging test uses CMake-compatible Windows paths. The existing .gitignore change remains in the branch scope. | Focused region and staging regressions pass. Python binding behavior and acceptance gates remain unchanged. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Resolve selected Boost dependencies during macOS staging | Run 49777298254 passed Intel UI compilation and widget smoke but failed installation on an unresolved Boost thread load. Pass the selected Boost library directory to the existing runtime stager alongside the persistence directory. A CMake regression verifies argument expansion and deduplication. Stager tests pass 13/13. Fresh hosted validation is pending. Legacy remains default and acceptance gates remain open. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
