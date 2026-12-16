@@ -63,6 +63,7 @@ qt_add_shaders(lcrenderer_rhi lc_rhi_shaders PREFIX "/librecad/rhi" BASE shaders
 
 if(WITH_RENDERER_TESTS)
     find_package(GTest REQUIRED)
+    find_package(Boost REQUIRED COMPONENTS log)
     target_compile_definitions(lcrenderer_rhi PRIVATE LC_RHI_TEST_FAULTS)
     find_package(Eigen3 REQUIRED)
     add_executable(lcrenderertest tests/buildtest.cpp tests/texttest.cpp tests/imagetest.cpp tests/applicationtest.cpp)
@@ -76,7 +77,7 @@ if(WITH_RENDERER_TESTS)
         "LC_RENDERER_CONTRACT_SHA256=\"${_contracts_sha256}\""
         "LC_RENDERER_FONT_PATH=\"${CMAKE_SOURCE_DIR}/lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf\"")
     target_compile_features(lcrenderertest PRIVATE cxx_std_17)
-    target_link_libraries(lcrenderertest PRIVATE lcrenderer_rhi lcviewernoqt Eigen3::Eigen Qt6::Gui Qt6::GuiPrivate GTest::gtest)
+    target_link_libraries(lcrenderertest PRIVATE lcrenderer_rhi lcviewernoqt Boost::log Eigen3::Eigen Qt6::Gui Qt6::GuiPrivate GTest::gtest)
 endif()
 function(lc_configure_renderer_identity)
     # Bind the renderer to its selected inputs, including dirty

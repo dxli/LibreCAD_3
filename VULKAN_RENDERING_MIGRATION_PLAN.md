@@ -10,6 +10,13 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 native test dependency — 2026-12-16
+
+Declare Boost.Log on the native renderer test target so CAD drawable tests
+receive the selected Boost headers in isolated builds. The local Metal suite
+and source checks pass. Fresh hosted validation remains required. Legacy stays
+default and all acceptance gates remain open.
+
 ### PR #453 UI cache graph follow-up — 2026-12-16
 
 The Intel UI build exposed CMake listing object-library PCH outputs as
