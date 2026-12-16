@@ -650,6 +650,14 @@ if(APPLE AND WITH_PYTHONSCRIPT AND TARGET librecad AND TARGET Python::Python)
         get_filename_component(LC_PYTHON_DEPENDENCY_SEARCH_DIRECTORY
             "${LIBDXFRW_LIBRARY}" DIRECTORY)
     endif()
+    # FindBoost may select libraries whose install IDs use @rpath without
+    # embedding the provider directory (e.g. Conan's Intel Mac bottles).
+    set(LC_PYTHON_DEPENDENCY_SEARCH_DIRECTORIES ${LC_PYTHON_DEPENDENCY_SEARCH_DIRECTORY})
+    if(Boost_LIBRARY_DIR_RELEASE)
+        list(APPEND LC_PYTHON_DEPENDENCY_SEARCH_DIRECTORIES "${Boost_LIBRARY_DIR_RELEASE}")
+    endif()
+    list(APPEND LC_PYTHON_DEPENDENCY_SEARCH_DIRECTORIES ${Boost_LIBRARY_DIRS})
+    list(REMOVE_DUPLICATES LC_PYTHON_DEPENDENCY_SEARCH_DIRECTORIES)
     set(LC_PYTHON_RUNTIME_OTOOL "${_lc_otool_executable}")
     set(LC_PYTHON_RUNTIME_INSTALL_NAME_TOOL "${_lc_install_name_tool_executable}")
     configure_file(

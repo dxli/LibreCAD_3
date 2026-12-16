@@ -38,10 +38,14 @@ set(_python_stage_root
 set(_python_library_dir "${_install_prefix}/@CMAKE_INSTALL_LIBDIR@")
 file(GLOB _python_libraries_before "${_python_library_dir}/*.dylib")
 set(_python_stage_search_args)
-if(NOT "@LC_PYTHON_DEPENDENCY_SEARCH_DIRECTORY@" STREQUAL "")
+set(_python_search_directories "@LC_PYTHON_DEPENDENCY_SEARCH_DIRECTORIES@")
+foreach(_directory IN LISTS _python_search_directories)
+    if(_directory STREQUAL "")
+        continue()
+    endif()
     list(APPEND _python_stage_search_args
-        --search-directory "@LC_PYTHON_DEPENDENCY_SEARCH_DIRECTORY@")
-endif()
+        --search-directory "${_directory}")
+endforeach()
 execute_process(
     COMMAND "@LC_PYTHON_RUNTIME_EXECUTABLE@"
             "@LC_PYTHON_DEPENDENCY_STAGER@"

@@ -79,6 +79,13 @@ renderer test link. The Linux CLI source build now stages its kernel, viewer
 and RHI prerequisites under the same shared deadline. The required graph,
 tests and time limits remain unchanged. Fresh validation is pending.
 
+Run 49777298254 passed Intel UI compilation and widget smoke, then failed
+installation because a staged Boost log dylib referenced an unresolvable
+`@rpath/libboost_thread.dylib`. The install stager now searches the selected
+Boost library directory as well as the existing persistence directory. A
+CMake regression checks argument expansion and duplicate removal. Fresh
+validation is pending. Legacy remains default and all acceptance gates stay open.
+
 ### PR #453 staged UI and source analysis — 2026-12-15
 
 Dual UI source profiles install and relocate the application, verify loaded
