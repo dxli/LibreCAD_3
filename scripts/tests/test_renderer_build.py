@@ -233,8 +233,8 @@ class RendererBuildOptionsTests(unittest.TestCase):
         # the pre-fix block loses both separators and cannot open either file.
         cmake=shutil.which('cmake');self.assertIsNotNone(cmake)
         text=(ROOT/'lcviewernoqt/CMakeLists.txt').read_text()
-        start=text.index('    set(SHADER_PATH "${CMAKE_CURRENT_SOURCE_DIR}/painters/opengl/resources/shaders/")')
-        end=text.index('    add_library(lcviewer_opengl',start)
+        start=text.index('set(SHADER_PATH "${CMAKE_CURRENT_SOURCE_DIR}/painters/opengl/resources/shaders/")')
+        end=text.index('add_library(lcviewernoqt',start)
         block=text[start:end]
         with tempfile.TemporaryDirectory(prefix='legacy-resources-') as tmp:
             root=Path(tmp);source=root/'source with spaces';build=root/'build with spaces';build.mkdir()
@@ -250,7 +250,7 @@ class RendererBuildOptionsTests(unittest.TestCase):
                     'set(CMAKE_CURRENT_BINARY_DIR "'+build.as_posix()+'")\n'+fragment,encoding='utf-8')
                 result=subprocess.run([cmake,'-P',str(driver)],cwd=source,capture_output=True,text=True,timeout=30)
                 self.assertEqual(0,result.returncode,result.stdout+result.stderr)
-                generated=(build/'legacy-res.cpp').read_text()
+                generated=(build/'viewer-res.cpp').read_text()
                 import re
                 matches=dict(re.findall(r'const char\* (SHADER_PATH|FONT_PATH) = "([^"]*)";',generated))
                 self.assertEqual({'SHADER_PATH','FONT_PATH'},set(matches))
@@ -258,7 +258,7 @@ class RendererBuildOptionsTests(unittest.TestCase):
             paths=generate(block)
             self.assertEqual(b'shader',Path(paths['SHADER_PATH']+'basic_shader.shader').read_bytes())
             self.assertEqual(b'font',Path(paths['FONT_PATH']+'ABeeZee-Regular.otf').read_bytes())
-            old=block.replace('    string(APPEND SHADER_PATH "/")\n','').replace('    string(APPEND FONT_PATH "/")\n','')
+            old=block.replace('string(APPEND SHADER_PATH "/")\n','').replace('string(APPEND FONT_PATH "/")\n','')
             self.assertNotEqual(block,old)
             previous=generate(old)
             self.assertFalse(Path(previous['SHADER_PATH']+'basic_shader.shader').exists())

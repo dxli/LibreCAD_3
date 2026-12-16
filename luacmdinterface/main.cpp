@@ -122,7 +122,7 @@ static bool configureInstalledResources() {
             // The build directory normally does not exist on an installed host.
         }
         const fs::path root = executable.parent_path() / LC_CLI_INSTALL_DATA_RELATIVE;
-        auto& settings = lc::viewer::viewerSettings;
+        auto& settings = lc::viewer::viewerModuleSettings();
         const auto useInstalled = [&](const char* key, const char* source, const char* dir) {
             const std::string current = settings.get(key)->getString();
             std::string path = current == source ? (root / dir).string() : current;

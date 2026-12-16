@@ -1,4 +1,5 @@
 #include "viewersettings.h"
+#include "fontdirectory.h"
 #include <painters/opengl/resources/res.h>
 using namespace lc::storage::settings;
 
@@ -10,4 +11,10 @@ ModuleSettings lc::viewer::viewerSettings({
     {SETTINGS_GL_SHADER_PATH, &shaderpath},
     {SETTINGS_GL_FONT_PATH, &fontpath}
 });
+
+std::string lc::viewer::configuredFontDirectory() {
+    return viewerModuleSettings().get(SETTINGS_GL_FONT_PATH)->getString();
+}
+
+ModuleSettings& lc::viewer::viewerModuleSettings() { return viewerSettings; }
 

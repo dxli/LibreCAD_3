@@ -1,5 +1,12 @@
 # Python binding implementation plan
 
+**PR #453 configured CAD fonts (2026-12-16).** The RHI document painter
+loads the shared font setting and supports CAD font family and file-name
+identifiers. The embedded default remains available. Resource settings are
+shared across renderer builds. The production-factory regression and local
+Metal and unit suites pass. Hosted validation is pending. Python contracts,
+legacy defaults and acceptance gates remain unchanged.
+
 **PR #453 API and install follow-up (2026-12-16).** Shared RHI device types
 are independent of the offscreen API. Backend identity now has a standalone
 RHI header, and device information no longer imports renderer-selection policy.
@@ -3520,6 +3527,7 @@ the specific next action.
 
 | Review date | Affected gates | Plan change | Validation scope |
 |---|---|---|---|
+| 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Share viewer resource settings across renderer builds and load configured CAD font families and file names in the RHI document painter. The production factory has an isolated font regression. | Local Metal passes 81 tests and the unit suite passes 753 with one renderer-profile skip. Hosted validation remains pending. Legacy and acceptance gates are unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | PR #453 adds an optional region painter capability for solid CAD hatches, preserving the pending path and physical error bound. The staging test uses CMake-compatible Windows paths. The existing .gitignore change remains in the branch scope. | Focused region and staging regressions pass. Python binding behavior and acceptance gates remain unchanged. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Resolve selected Boost dependencies during macOS staging | Run 49777298254 passed Intel UI compilation and widget smoke but failed installation on an unresolved Boost thread load. Pass the selected Boost library directory to the existing runtime stager alongside the persistence directory. A CMake regression verifies argument expansion and deduplication. Stager tests pass 13/13. Fresh hosted validation is pending. Legacy remains default and acceptance gates remain open. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Stage Linux R4 CLI source prerequisites | Run 49774340136 reached the 300-second Linux R4 CLI-Python compile cap just before linking the renderer tests. Build kernel, viewer and RHI prerequisites separately under the same source deadline. The complete target graph, test selection, assertions and limits remain unchanged. A regression checks the build order. Legacy remains default and acceptance gates remain open. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |

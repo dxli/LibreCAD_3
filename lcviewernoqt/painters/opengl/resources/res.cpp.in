@@ -1,4 +1,4 @@
-#include "res.h"
+#include "painters/opengl/resources/res.h"
 
 namespace lc
 {

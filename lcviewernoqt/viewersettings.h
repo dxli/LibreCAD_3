@@ -7,5 +7,6 @@
 namespace lc {
 namespace viewer {
 extern lc::storage::settings::ModuleSettings viewerSettings;
+lc::storage::settings::ModuleSettings& viewerModuleSettings();
 }
 }

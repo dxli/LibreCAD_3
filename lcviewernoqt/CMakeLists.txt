@@ -7,6 +7,7 @@ message("***** LibreCAD lcviewernoqt *****")
 
 # SOURCE FILES
 set(viewer_srcs
+viewersettings.cpp
 lcdrawoptions.cpp
 drawitems/lcvdrawitem.cpp
 drawitems/mtextlayout.cpp
@@ -76,7 +77,6 @@ drawitems/lcvinsert.cpp
 )
 
 set(legacy_srcs
-viewersettings.cpp
 painters/opengl/createpainter.cpp
 painters/opengl/openglpainter.cpp
 painters/opengl/openglrenderpainter.cpp
@@ -175,6 +175,7 @@ drawables/tempentities.h
 drawables/CursorLocation.h
 drawitems/lcvinsert.h
 viewersettings.h
+fontdirectory.h
 )
 
 set(legacy_hdrs
@@ -250,7 +251,18 @@ else()
     include_directories("${CMAKE_SOURCE_DIR}/lcviewernoqt")
 endif()
 
-add_library(lcviewernoqt SHARED ${viewer_srcs} ${viewer_hdrs})
+# Resource locations are shared by both renderers. Keep their generated source
+# independent of the optional OpenGL target.
+set(SHADER_PATH "${CMAKE_CURRENT_SOURCE_DIR}/painters/opengl/resources/shaders/")
+set(FONT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/painters/opengl/resources/fonts/")
+file(TO_CMAKE_PATH "${SHADER_PATH}" SHADER_PATH)
+file(TO_CMAKE_PATH "${FONT_PATH}" FONT_PATH)
+string(APPEND SHADER_PATH "/")
+string(APPEND FONT_PATH "/")
+configure_file(painters/opengl/resources/res.cpp.in
+    "${CMAKE_CURRENT_BINARY_DIR}/viewer-res.cpp")
+add_library(lcviewernoqt SHARED ${viewer_srcs} ${viewer_hdrs}
+    "${CMAKE_CURRENT_BINARY_DIR}/viewer-res.cpp")
 target_link_libraries(lcviewernoqt PUBLIC lckernel
     PRIVATE ${Boost_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT})
 if(WITH_CAIRO)
@@ -291,21 +303,7 @@ if(WITH_LEGACY_OPENGL_RENDERER)
     find_package(GLEW REQUIRED)
     find_package(Freetype REQUIRED)
     find_package(glm CONFIG REQUIRED)
-    # The old resource source wrote into the checkout. Each build now owns its
-    # generated paths; independent builds cannot overwrite one another's inputs.
-    set(SHADER_PATH "${CMAKE_CURRENT_SOURCE_DIR}/painters/opengl/resources/shaders/")
-    set(FONT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/painters/opengl/resources/fonts/")
-    # Forward slashes keep generated C++ literals valid on Windows too.
-    file(TO_CMAKE_PATH "${SHADER_PATH}" SHADER_PATH)
-    file(TO_CMAKE_PATH "${FONT_PATH}" FONT_PATH)
-    # Renderer appends resource names directly; CMake path normalization strips
-    # the trailing slash, so restore it after conversion on every platform.
-    string(APPEND SHADER_PATH "/")
-    string(APPEND FONT_PATH "/")
-    configure_file(painters/opengl/resources/res.cpp.in
-        "${CMAKE_CURRENT_BINARY_DIR}/legacy-res.cpp")
-    add_library(lcviewer_opengl SHARED ${legacy_srcs} ${legacy_hdrs}
-        "${CMAKE_CURRENT_BINARY_DIR}/legacy-res.cpp")
+    add_library(lcviewer_opengl SHARED ${legacy_srcs} ${legacy_hdrs})
     install(DIRECTORY painters/opengl/resources/shaders painters/opengl/resources/fonts
         DESTINATION "${CMAKE_INSTALL_DATADIR}/librecad/opengl")
     install(FILES "${CMAKE_SOURCE_DIR}/unittest/rendering/fixtures/ABeeZee-OFL.txt"

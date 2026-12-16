@@ -1,8 +1,11 @@
 #include "nativefixture.h"
 #include "fontface_p.h"
 #include "textpainter_p.h"
+#include "documentpainter.h"
 #include "painters/textunicode.h"
+#include "viewersettings.h"
 #include <QRawFont>
+#include <QTemporaryDir>
 
 namespace {
 using namespace lc::rhi::test;
@@ -178,6 +181,34 @@ std::shared_ptr<FontRegistry> registry() {
     auto fonts=std::make_shared<FontRegistry>();
     fonts->add("ABeeZee",FontStyle::Regular,fontBytes());
     return fonts;
+}
+TEST_F(RenderTextTest, DocumentPainterLoadsConfiguredFonts) {
+    const QRawFont font(fontBytes(),16,QFont::PreferNoHinting);
+    check(font.isValid(),"Invalid pinned font");
+    const auto hasFamily=[&](const std::vector<std::string>& families) {
+        return std::find(families.begin(),families.end(),font.familyName().toStdString())!=families.end();
+    };
+    QTemporaryDir directory;
+    check(directory.isValid(),"Cannot create font directory");
+    QFile copy(directory.filePath("custom.otf"));
+    const auto bytes=fontBytes();
+    check(copy.open(QIODevice::WriteOnly) && copy.write(bytes)==bytes.size(),"Cannot write font fixture");
+    copy.close();
+    auto& settings=lc::viewer::viewerModuleSettings();
+    struct Restore {
+        lc::storage::settings::ModuleSettings& settings;
+        lc::storage::settings::StringSettingValue value;
+        ~Restore() { settings.set(SETTINGS_GL_FONT_PATH,value); }
+    } restore{settings,lc::storage::settings::StringSettingValue(settings.get(SETTINGS_GL_FONT_PATH)->getString())};
+    lc::storage::settings::StringSettingValue path(directory.path().toStdString());
+    settings.set(SETTINGS_GL_FONT_PATH,path);
+    const auto painter=lc::rhi::createDocumentPainter();
+    const auto families=painter->getFontList();
+    check(hasFamily(families) && std::find(families.begin(),families.end(),"custom")!=families.end(),
+          "Configured CAD fonts were not loaded by the document factory");
+    painter->select_font_face("custom","REGULAR");
+    painter->font_size(10,true);
+    check(painter->text_extends("H").x_advance>0,"Configured CAD font has no metrics");
 }
 lc::viewer::render::Frame frame(std::shared_ptr<FontRegistry> fonts,double size,const char* value="H") {
     TextPainter p(fonts,"ABeeZee");

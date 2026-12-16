@@ -1,11 +1,13 @@
 #include "textpainter_p.h"
 #include "documentpainter.h"
 #include "imageasset_p.h"
+#include "fontdirectory.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <QFile>
+#include <QFileInfo>
 #include <QDir>
 #include <QRawFont>
 
@@ -142,6 +144,7 @@ void TextPainter::addFontsFromPath(const std::vector<std::string>& paths) {
     // Publish a new registry only after all usable files have been read.
     auto next = std::make_shared<FontRegistry>(*fonts_);
     for (const auto& path : paths) {
+        if (path.empty()) continue;
         const QDir dir(QString::fromStdString(path));
         for (const auto& name : dir.entryList({"*.otf","*.ttf"},QDir::Files,QDir::Name)) {
             QFile file(dir.filePath(name));
@@ -152,7 +155,11 @@ void TextPainter::addFontsFromPath(const std::vector<std::string>& paths) {
             const bool bold=font.weight() >= QFont::DemiBold, italic=font.style() != QFont::StyleNormal;
             const auto style=bold ? (italic ? FontStyle::BoldItalic : FontStyle::Bold) :
                                     (italic ? FontStyle::Italic : FontStyle::Regular);
-            next->add(font.familyName().toStdString(),style,bytes);
+            const auto family=font.familyName().toStdString();
+            next->add(family,style,bytes);
+            // CAD styles may use the file name as their font identifier.
+            const auto nameKey=QFileInfo(name).completeBaseName().toStdString();
+            if (nameKey!=family && !next->contains(nameKey,style)) next->add(nameKey,style,bytes);
         }
     }
     fonts_=std::move(next); faces_.clear();
@@ -165,9 +172,14 @@ std::unique_ptr<viewer::render::RecordingAdapter> createDocumentPainter(std::fun
     (void)initialized;
     QFile font(":/librecad/rhi/ABeeZee-Regular.otf");
     if (!font.open(QIODevice::ReadOnly)) throw std::runtime_error("default-font-unavailable");
+    const auto bytes=font.readAll();
+    const QRawFont face(bytes,16,QFont::PreferNoHinting);
+    if (!face.isValid() || face.familyName().isEmpty()) throw std::runtime_error("default-font-unavailable");
     auto fonts=std::make_shared<detail::FontRegistry>();
-    fonts->add("ABeeZee-Regular",detail::FontStyle::Regular,font.readAll());
-    return std::make_unique<detail::TextPainter>(fonts,"ABeeZee-Regular",[imageDirectory=std::move(imageDirectory)](const std::string& path)
+    fonts->add("ABeeZee-Regular",detail::FontStyle::Regular,bytes);
+    if (face.familyName()!="ABeeZee-Regular")
+        fonts->add(face.familyName().toStdString(),detail::FontStyle::Regular,bytes);
+    auto painter=std::make_unique<detail::TextPainter>(fonts,"ABeeZee-Regular",[imageDirectory=std::move(imageDirectory)](const std::string& path)
         -> std::shared_ptr<const viewer::render::ImagePixels> {
         const QString name=QString::fromStdString(path);
         const QDir base(imageDirectory ? QString::fromStdString(imageDirectory()) : QString());
@@ -176,5 +188,7 @@ std::unique_ptr<viewer::render::RecordingAdapter> createDocumentPainter(std::fun
         try { return std::make_shared<const viewer::render::ImagePixels>(detail::decodeImage(file.readAll())); }
         catch (const std::invalid_argument&) { return {}; }
     });
+    painter->addFontsFromPath({viewer::configuredFontDirectory()});
+    return painter;
 }
 }}

@@ -180,6 +180,9 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderBuildTest.TextPainterRendersRetainedGlyphsInOrder',
 })
 RHI_REQUIRED_INPUTS = frozenset({
+    'lcviewernoqt/viewersettings.cpp', 'lcviewernoqt/viewersettings.h', 'lcviewernoqt/fontdirectory.h',
+    'lcviewernoqt/painters/opengl/resources/res.cpp.in', 'lcviewernoqt/painters/opengl/resources/res.h',
+    'lcviewernoqt/painters/opengl/renderer.cpp',
     'lcrenderer/rhi/renderer.cpp', 'lcrenderer/rhi/api.h', 'lcrenderer/rhi/deviceinfo.h', 'lcrenderer/rhi/renderstats.h', 'lcrenderer/rhi/device.cpp', 'lcrenderer/rhi/executor.cpp',
     'lcrenderer/rhi/buildidentity.cpp', 'lcrenderer/rhi/buildidentity.h',
     'lcrenderer/rhi/tests/production-build.json.in',

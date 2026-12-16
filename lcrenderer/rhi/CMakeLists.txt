@@ -61,10 +61,10 @@ if(WITH_RENDERER_TESTS)
     find_package(GTest REQUIRED)
     target_compile_definitions(lcrenderer_rhi PRIVATE LC_RHI_TEST_FAULTS)
     add_executable(lcrenderertest tests/buildtest.cpp tests/texttest.cpp tests/imagetest.cpp)
+    target_include_directories(lcrenderertest PRIVATE "${CMAKE_SOURCE_DIR}/lckernel")
     if(WITH_QT_UI)
         find_package(Eigen3 REQUIRED)
         target_sources(lcrenderertest PRIVATE tests/applicationtest.cpp)
-        target_include_directories(lcrenderertest PRIVATE "${CMAKE_SOURCE_DIR}/lckernel")
         target_link_libraries(lcrenderertest PRIVATE Eigen3::Eigen)
     endif()
     target_compile_definitions(lcrenderertest PRIVATE LC_RHI_TEST_FAULTS)
@@ -82,6 +82,9 @@ function(lc_configure_renderer_identity)
     # Bind the renderer to its selected inputs, including dirty
     # and untracked files. This is not a whole-project or SDK source manifest.
     set(_rhi_inputs CMakeLists.txt lcviewernoqt/CMakeLists.txt
+        lcviewernoqt/viewersettings.cpp lcviewernoqt/viewersettings.h lcviewernoqt/fontdirectory.h
+        lcviewernoqt/painters/opengl/resources/res.cpp.in lcviewernoqt/painters/opengl/resources/res.h
+        lcviewernoqt/painters/opengl/renderer.cpp
         lcviewernoqt/cmake/RendererOptions.cmake lcviewernoqt/painters/renderframe.cpp
         lcviewernoqt/painters/renderframe.h lcviewernoqt/painters/rendersnapshot.h lcviewernoqt/painters/imagepixels.h
         lcviewernoqt/painters/recordingadapter.cpp lcviewernoqt/painters/recordingadapter.h lcviewernoqt/painters/regionpainter.h

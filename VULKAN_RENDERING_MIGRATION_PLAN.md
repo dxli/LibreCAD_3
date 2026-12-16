@@ -10,6 +10,16 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 configured CAD fonts — 2026-12-16
+
+The document painter loads the shared configured font directory in both renderer
+builds. It retains the embedded default and registers font family and file-name
+identifiers for CAD styles. Viewer resource settings and generated paths now live
+in the shared viewer target. A native regression exercises the production factory
+with an isolated font directory and restores the setting afterward. Local Metal
+and unit tests pass. Fresh hosted validation remains required. Legacy stays default
+and all acceptance gates remain open.
+
 ### PR #453 direct solid hatch regions — 2026-12-16
 
 An optional private region-painting capability lets the recording renderer
