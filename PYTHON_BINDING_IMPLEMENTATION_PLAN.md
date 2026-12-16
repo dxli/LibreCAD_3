@@ -1,5 +1,11 @@
 # Python binding implementation plan
 
+**PR #453 hosted build follow-up (2026-12-16).** Stage macOS dependencies
+with short collision-checked names, preserve the selected source digest, and
+use private Intel UI header caches. Restore Windows software Vulkan for tested
+hosts. A timed-out version probe is retried with the same limit. Fresh hosted
+validation remains pending. Python contracts, defaults and gates remain unchanged.
+
 **PR #453 source drawable coverage (2026-12-16).** GUI-less source builds also
 compile and require the native CAD text and dimension regressions. Python
 contracts, legacy defaults and acceptance gates remain unchanged.
@@ -3547,6 +3553,7 @@ the specific next action.
 
 | Review date | Affected gates | Plan change | Validation scope |
 |---|---|---|---|
+| 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Repair hosted build scheduling and staging | Cache Intel UI headers privately, retain short collision-checked macOS dependency names, restore Windows software Vulkan for tested hosts and retry a timed-out version probe with the same limit. Fresh hosted validation is pending. Legacy and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Require CAD drawable checks in source CI | Compile and require native text and dimension readback in GUI-less source builds. Hosted validation is pending. Legacy and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Verify dimension drawables | Require native rendering of six dimension families in UI source CI, checking text and geometry output. Hosted validation is pending. Legacy and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Verify CAD text drawables | Add native readback checks for right-aligned text and rotated multiline text using the production drawables. Hosted validation is pending. Legacy and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |

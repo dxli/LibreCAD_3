@@ -10,6 +10,17 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 hosted build follow-up — 2026-12-16
+
+Run 49845247851 exposed the Intel UI profile's exhausted deadline, an
+un-padded Mach-O load command and missing Windows software Vulkan setup.
+Private Intel UI header caches reduce cold compilation, with graph checks
+accounting for generated cache artifacts. Staged dylibs retain short names
+with source digest and collision checks. Windows restores the pinned Vulkan
+provider for tested hosts. A timed-out CMake version probe gets one retry
+with its original per-attempt limit. All build and test limits remain in place.
+Fresh hosted validation is required. Legacy remains default and gates stay open.
+
 ### PR #453 source drawable coverage — 2026-12-16
 
 Compile the CAD drawable regressions into the GUI-less native renderer test as

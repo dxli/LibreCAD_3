@@ -240,7 +240,7 @@ jobs:
           Path('build-r1/msvc-environment.json').write_text(json.dumps(dict(evidence_kind='renderer-msvc-environment',
               script=str(script),script_sha256=hashlib.sha256(script.read_bytes()).hexdigest(),exported_keys=list(required)),indent=2)+'\n')
       - name: Restore pinned Windows software Vulkan inputs
-        if: runner.os == 'Windows' && inputs.tests == 'ON' && startsWith(inputs.contract_scope, 'libraries-')
+        if: runner.os == 'Windows' && (inputs.tests == 'ON' || inputs.contract_scope == 'ui' || inputs.contract_scope == 'both')
         run: |
           import json, os, shutil, subprocess, sys, tempfile, urllib.request
           from pathlib import Path

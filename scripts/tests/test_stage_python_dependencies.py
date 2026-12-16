@@ -170,6 +170,18 @@ class MachODependencyParsingTests(unittest.TestCase):
             commands,
         )
 
+    def test_external_library_keeps_short_install_name_and_rejects_collisions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve(); library=root/'lib'; library.mkdir()
+            first=root/'one'/'libboost_thread.dylib'; first.parent.mkdir(); first.write_bytes(b'first')
+            second=root/'two'/first.name; second.parent.mkdir(); second.write_bytes(b'different')
+            stager=RuntimeStager(root,root,library,'otool','install_name_tool','codesign',None,False,[],False)
+            staged=stager._stage_external(first)
+            self.assertEqual(library/first.name,staged)
+            self.assertEqual(b'first',staged.read_bytes())
+            with self.assertRaisesRegex(RuntimeError,'distinct Python dependencies share basename'):
+                stager._stage_external(second)
+
 
 class MacOSMinimumVersionTests(unittest.TestCase):
     def test_bundle_executable_is_sealed_only_by_final_bundle_signing(self):

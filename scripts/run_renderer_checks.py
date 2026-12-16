@@ -458,6 +458,16 @@ def build_corruption_probes(directory,selected,app,step):
     return results
 
 
+def cmake_version(cmake):
+    # A cold Windows runner can delay even --version. Retry this read-only
+    # probe once, retaining the same per-attempt limit and all build deadlines.
+    for attempt in range(2):
+        try:
+            return subprocess.check_output([str(cmake),'--version'],text=True,timeout=10)
+        except subprocess.TimeoutExpired:
+            if attempt:raise
+
+
 def run_build_contracts(args):
     selected=build_selection(args);helpers=helper_digests()
     sdk=build_sdk_options(args.cmake_option);overrides={v:{} for v in ('ordinary','empty','limit')}
@@ -468,7 +478,7 @@ def run_build_contracts(args):
         if key in overrides[variant]:raise ValueError('Duplicate case-specific SDK option')
         overrides[variant].update(record)
     cmake=Path(args.cmake or shutil.which('cmake') or '').resolve(strict=True)
-    version=subprocess.check_output([str(cmake),'--version'],text=True,timeout=10)
+    version=cmake_version(cmake)
     match=re.match(r'cmake version (\d+)\.(\d+)\.',version)
     if not match or tuple(map(int,match.groups()))<(3,15):raise ValueError('Build cases require the project CMake 3.15 floor')
     trace_format=args.trace_format
@@ -649,10 +659,13 @@ def host_object_batches(build,name):
     for artifact in artifacts:
         path=Path(artifact.get('path',''))
         if (target.get('type')!='OBJECT_LIBRARY' or path.is_absolute() or '..' in path.parts or
-                not path.is_relative_to(owner) or path.suffix not in ('.o','.obj') or
+                not path.is_relative_to(owner) or path.suffix not in ('.o','.obj','.pch','.gch') or
                 not (build/path).resolve().is_relative_to(build.resolve())):
             raise ValueError('Foreign UI object build output: '+name)
-        paths.append(path.as_posix())
+        if path.suffix in ('.pch','.gch'):
+            if path.name not in ('cmake_pch.hxx.pch','cmake_pch.hxx.gch'):
+                raise ValueError('Foreign UI precompiled header: '+name)
+        else:paths.append(path.as_posix())
     if not paths or len(paths)!=len(set(paths)):
         raise ValueError('Missing/duplicate UI object build outputs: '+name)
     paths=sorted(paths)
@@ -1189,6 +1202,19 @@ def host_object_graph(build,flags):
             units=[s for s in objects.get('sources',[]) if 'compileGroupIndex' in s]
             artifacts=[(build/a['path']).resolve() for a in objects.get('artifacts',[])]
             if not units or len(units)!=len(artifacts):raise ValueError('Missing compiled UI objects: '+name)
+            # CMake represents a private PCH as a generated compilation and
+            # artifact. It participates in the graph but is not a UI source.
+            pch=(build/'lcUI/CMakeFiles'/(name+'.dir')/'cmake_pch.hxx.cxx').resolve()
+            def source_path(s):
+                path=Path(s['path'])
+                return (path if path.is_absolute() else inventory.REPO_ROOT/path).resolve()
+            real_units=[s for s in units if source_path(s)!=pch]
+            for artifact in artifacts:
+                if artifact.suffix in ('.pch','.gch') and artifact not in (
+                        pch.with_suffix('.pch'),pch.with_suffix('.gch'),
+                        pch.parent/'cmake_pch.hxx.pch',pch.parent/'cmake_pch.hxx.gch'):
+                    raise ValueError('Foreign UI precompiled header: '+name)
+            artifacts=[p for p in artifacts if p.suffix not in ('.pch','.gch')]
             if name=='lcui_bindings_objects':
                 expected={'lcUI/lua/guibridge.cpp','lcUI/managers/copymanager.cpp'}
                 if flags['WITH_PYTHONSCRIPT']:expected.add('lcUI/python/pyguibridge.cpp')
@@ -1197,11 +1223,11 @@ def host_object_graph(build,flags):
                     raise ValueError('Binding objects omit, duplicate or generate UI code')
             if name=='lcui_widgets_objects':
                 widget_root=(inventory.REPO_ROOT/'lcUI/widgets').resolve()
-                actual=[(Path(s['path']) if Path(s['path']).is_absolute() else inventory.REPO_ROOT/s['path']).resolve() for s in units]
+                actual=[source_path(s) for s in real_units]
                 if (not all(p.is_relative_to(widget_root) and p.suffix=='.cpp' for p in actual) or
                         targets['lcui_objects']['id'] not in {d['id'] for d in objects.get('dependencies',[])} or name+'_autogen' in targets):
                     raise ValueError('Widget objects have foreign sources, missing UIC ownership dependency or redundant generation')
-            compiled+=units;outputs+=artifacts
+            compiled+=real_units;outputs+=artifacts
         names=[Path(s['path']).name for s in compiled]
         inputs=[(Path(s['path']) if Path(s['path']).is_absolute() else inventory.REPO_ROOT/s['path']).resolve() for s in compiled]
         if (len(outputs)!=len(compiled) or len(set(outputs))!=len(outputs) or

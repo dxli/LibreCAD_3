@@ -526,11 +526,17 @@ class RuntimeStager:
             )
         self.source_digests_by_name[source.name] = digest
 
-        suffix = source.suffix
-        stem = source.name[: -len(suffix)] if suffix else source.name
-        staged_name = "{}.{}{}".format(stem, digest, suffix)
+        # Keep load commands short enough for third-party Mach-O binaries
+        # without header padding. Basename collisions are rejected above and
+        # the full original digest remains bound to the selected source.
+        staged_name = source.name
         destination = self.library_dir / staged_name
         if destination.exists():
+            previous_source = self.staged_sources.get(destination.resolve())
+            if previous_source is None and hashlib.sha256(destination.read_bytes()).hexdigest() != digest:
+                raise RuntimeError("existing staged dependency has different original bytes: " + str(destination))
+            if previous_source is not None and previous_source != source:
+                raise RuntimeError("existing staged dependency has a different source: " + str(destination))
             staged_id = "@rpath/" + staged_name
             output = self._run([self.otool, "-D", str(destination)])
             ids = [line.strip() for line in output.splitlines()[1:] if line.strip()]

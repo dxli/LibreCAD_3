@@ -55,6 +55,19 @@ class BuildContractFixtures(unittest.TestCase):
 
     def result(self):return runner.build_contract_results(self.root,self.selection)
 
+    def test_cmake_version_retries_only_a_timed_out_probe(self):
+        timeout=subprocess.TimeoutExpired(['cmake','--version'],10)
+        with patch.object(runner.subprocess,'check_output',side_effect=[timeout,'cmake version 3.27.0\n']) as probe:
+            self.assertEqual('cmake version 3.27.0\n',runner.cmake_version('cmake'))
+            self.assertEqual(2,probe.call_count)
+            self.assertTrue(all(call.kwargs['timeout']==10 for call in probe.call_args_list))
+        with patch.object(runner.subprocess,'check_output',side_effect=timeout) as probe:
+            with self.assertRaises(subprocess.TimeoutExpired):runner.cmake_version('cmake')
+            self.assertEqual(2,probe.call_count)
+        with patch.object(runner.subprocess,'check_output',side_effect=subprocess.CalledProcessError(1,'cmake')) as probe:
+            with self.assertRaises(subprocess.CalledProcessError):runner.cmake_version('cmake')
+            self.assertEqual(1,probe.call_count)
+
     def test_cpu_deadline_rounding_keeps_the_command_cap_and_expiry(self):
         args=SimpleNamespace(cmake_option=[],case_cmake_option=[],cmake=Path(sys.executable),
             trace_format='auto',expected_revision=None,report_dir=self.root,timeout=300,generator=None)

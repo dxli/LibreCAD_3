@@ -1588,6 +1588,20 @@ class HostSourceTests(unittest.TestCase):
             runner.host_object_batches(build,'lcui_objects')
         path.write_text(original)
 
+    def test_ui_private_pch_does_not_count_as_a_compiled_ui_object(self):
+        directory=self.execute();build=directory/'build';reply=build/'.cmake/api/v1/reply'
+        flags=json.loads((directory/'host-build.json').read_text())['options']
+        for name in ('lcui_objects','lcui_widgets_objects'):
+            path=reply/(name+'.json');data=json.loads(path.read_text())
+            owner='lcUI/CMakeFiles/'+name+'.dir/'
+            data['sources'].append(dict(path=str(build/owner/'cmake_pch.hxx.cxx'),compileGroupIndex=0))
+            data['artifacts'].append(dict(path=owner+'cmake_pch.hxx.pch'))
+            path.write_text(json.dumps(data))
+        self.assertGreater(runner.host_object_graph(build,flags)['ui_compilations'],0)
+        self.assertTrue(all(not p.endswith('.pch') for batch in runner.host_object_batches(build,'lcui_objects') for p in batch))
+        data['artifacts'][-1]['path']=owner+'foreign.pch';path.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError,'Foreign UI precompiled header'):runner.host_object_graph(build,flags)
+
     def test_bindings_group_cannot_be_missing_duplicated_or_regenerated(self):
         directory=self.execute();build=directory/'build';reply=build/'.cmake/api/v1/reply'
         flags=json.loads((directory/'host-build.json').read_text())['options']

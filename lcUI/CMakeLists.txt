@@ -386,6 +386,14 @@ foreach(ui_objects lcui_objects lcui_bindings_objects lcui_widgets_objects)
         add_dependencies(${ui_objects} lcuipy_build_tree)
     endif()
 endforeach()
+if(LC_RENDERER_SOURCE_PCH AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND
+        CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64)$")
+    # Private caches reduce cold source-profile compilation of the shared UI
+    # objects. Keep Qt and Python headers out of the cache to preserve include order.
+    foreach(ui_objects lcui_objects lcui_widgets_objects)
+        target_precompile_headers(${ui_objects} PRIVATE <Eigen/Dense> <memory> <string> <vector>)
+    endforeach()
+endif()
 set(UI_OBJECTS $<TARGET_OBJECTS:lcui_objects> $<TARGET_OBJECTS:lcui_bindings_objects> $<TARGET_OBJECTS:lcui_widgets_objects>)
 
 # Create library for unit tests without recompiling the application sources.
