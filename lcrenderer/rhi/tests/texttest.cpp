@@ -5,6 +5,7 @@
 #include "painters/textunicode.h"
 #include "viewersettings.h"
 #include <QRawFont>
+#include <QDir>
 #include <QTemporaryDir>
 
 namespace {
@@ -217,6 +218,29 @@ TEST_F(RenderTextTest, TextMetricsIncludeTrailingSpaces) {
     EXPECT_GT(padded.width,glyph.width);
     EXPECT_DOUBLE_EQ(padded.width,padded.x_advance);
     EXPECT_DOUBLE_EQ(painter->text_extends("  ").width,painter->text_extends("  ").x_advance);
+}
+TEST_F(RenderTextTest, DocumentFontDirectoryRelocation) {
+    QTemporaryDir root;
+    ASSERT_TRUE(root.isValid());
+    const QDir dir(root.path());
+    ASSERT_TRUE(QDir().mkpath(dir.filePath("bin")));
+    ASSERT_TRUE(QDir().mkpath(dir.filePath("share/librecad/fonts")));
+    ASSERT_TRUE(QDir().mkpath(dir.filePath("Contents/MacOS")));
+    ASSERT_TRUE(QDir().mkpath(dir.filePath("Contents/Resources/librecad/fonts")));
+    const auto installed=dir.filePath("share/librecad/fonts/ABeeZee-Regular.otf");
+    const auto bundle=dir.filePath("Contents/Resources/librecad/fonts/ABeeZee-Regular.otf");
+    ASSERT_TRUE(QFile::copy(QString::fromUtf8(LC_RENDERER_FONT_PATH),installed));
+    ASSERT_TRUE(QFile::copy(QString::fromUtf8(LC_RENDERER_FONT_PATH),bundle));
+    const auto resolve=[&](const QString& exe) {
+        return documentFontDirectory("source","source",exe,dir.filePath("build/bin"),"../share/librecad/fonts");
+    };
+    EXPECT_EQ(dir.filePath("share/librecad/fonts").toStdString(),resolve(dir.filePath("bin")));
+    EXPECT_EQ(QDir(dir.filePath("Contents/Resources/librecad/fonts")).absolutePath().toStdString(),
+              resolve(dir.filePath("Contents/MacOS")));
+    EXPECT_EQ("source",resolve(dir.filePath("build/bin")));
+    EXPECT_EQ("custom",documentFontDirectory("custom","source",dir.filePath("bin"),"build","fonts"));
+    EXPECT_TRUE(QFile::remove(installed));
+    EXPECT_TRUE(resolve(dir.filePath("bin")).empty());
 }
 lc::viewer::render::Frame frame(std::shared_ptr<FontRegistry> fonts,double size,const char* value="H") {
     TextPainter p(fonts,"ABeeZee");

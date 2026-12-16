@@ -320,6 +320,11 @@ if(WITH_LEGACY_OPENGL_RENDERER)
     collect_lib("lcviewer_opengl")
 endif()
 
+if(WITH_RHI_RENDERER)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/painters/opengl/resources/fonts/ABeeZee-Regular.otf"
+        "${CMAKE_SOURCE_DIR}/unittest/rendering/fixtures/ABeeZee-OFL.txt"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/librecad/fonts")
+endif()
 if(WITH_RHI_RENDERER AND NOT WITH_LEGACY_OPENGL_RENDERER)
     install(FILES "${CMAKE_SOURCE_DIR}/unittest/rendering/fixtures/ABeeZee-OFL.txt"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/librecad/rhi/fonts")

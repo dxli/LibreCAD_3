@@ -41,6 +41,10 @@ target_compile_features(lcrenderer_rhi PRIVATE cxx_std_17)
 target_include_directories(lcrenderer_rhi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/lcviewernoqt")
 target_link_libraries(lcrenderer_rhi PRIVATE lcviewernoqt Qt6::Gui Qt6::GuiPrivate)
+file(RELATIVE_PATH _rhi_installed_fonts "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_DATADIR}/librecad/fonts")
+file(TO_CMAKE_PATH "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" _rhi_build_bin)
+target_compile_definitions(lcrenderer_rhi PRIVATE
+    "LC_RHI_BUILD_BIN=\"${_rhi_build_bin}\"" "LC_RHI_INSTALLED_FONTS=\"${_rhi_installed_fonts}\"")
 qt_add_resources(lcrenderer_rhi lc_rhi_fonts PREFIX "/librecad/rhi"
     BASE "${CMAKE_SOURCE_DIR}/lcviewernoqt/painters/opengl/resources/fonts"
     FILES "${CMAKE_SOURCE_DIR}/lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf")

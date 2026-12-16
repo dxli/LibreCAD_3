@@ -3,8 +3,12 @@
 #include "painters/recordingadapter.h"
 #include <map>
 #include <tuple>
+#include <QString>
 
 namespace lc { namespace rhi { namespace detail {
+std::string documentFontDirectory(const std::string& configured, const std::string& sourceDefault,
+                                  const QString& executableDirectory, const QString& buildDirectory,
+                                  const QString& installedRelative);
 // Explicit font sources, owner-thread layout and retained glyph images.
 class TextPainter final : public viewer::render::RecordingAdapter {
 public:

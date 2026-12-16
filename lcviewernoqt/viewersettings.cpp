@@ -16,5 +16,7 @@ std::string lc::viewer::configuredFontDirectory() {
     return viewerModuleSettings().get(SETTINGS_GL_FONT_PATH)->getString();
 }
 
+std::string lc::viewer::defaultFontDirectory() { return lc::viewer::opengl::FONT_PATH; }
+
 ModuleSettings& lc::viewer::viewerModuleSettings() { return viewerSettings; }
 

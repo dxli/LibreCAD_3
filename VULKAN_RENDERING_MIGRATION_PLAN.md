@@ -12,6 +12,11 @@ this checkout's unrelated changes; distinguish it from published candidates.
 
 ### PR #453 configured CAD fonts — 2026-12-16
 
+Installed RHI hosts resolve the default font directory relative to the executable,
+including macOS bundles. Explicit overrides remain intact. The installed font
+and license are staged with the shared resources. The relocation resolver is
+covered with isolated directory tests and never falls back to the checkout.
+
 Text measurement uses the line advance for alignment, including trailing spaces
 and space-only lines, matching the legacy CAD alignment contract. A native
 regression checks both cases. The 82-test Metal suite passes locally.
