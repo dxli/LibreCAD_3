@@ -135,7 +135,7 @@ function(lc_configure_renderer_identity)
         lcrenderer/rhi/shaders/image.vert lcrenderer/rhi/shaders/image.frag
         lcrenderer/rhi/tests/buildtest.cpp lcrenderer/rhi/tests/apiheadercheck.cpp lcrenderer/rhi/tests/applicationtest.cpp
         lcrenderer/rhi/tests/texttest.cpp lcrenderer/rhi/tests/imagetest.cpp
-        lcrenderer/rhi/tests/nativefixture.h lcrenderer/rhi/tests/faults_p.h lcrenderer/rhi/tests/headercheck.cpp lcrenderer/rhi/tests/apiheadercheck.cpp
+        lcrenderer/rhi/tests/nativefixture.h lcrenderer/rhi/tests/faults_p.h lcrenderer/rhi/tests/headercheck.cpp
         lcrenderer/rhi/tests/provenance.h lcrenderer/rhi/tests/build.json.in
         lcrenderer/rhi/spike/cmake/LegacyQtMacSdk.cmake)
     list(SORT _rhi_inputs)

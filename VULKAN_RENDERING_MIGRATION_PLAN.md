@@ -52,9 +52,13 @@ including the offscreen header. Backend identity now has its own `api.h`, and
 CLI translate selection at their host boundary. A C++14 compile check includes
 only the RHI directory and is required by the source-check aggregate and input
 manifest. The local build passes, all 80 native Metal renderer tests pass, and
-the full script suite passes 946 tests with 12 expected macOS skips. Fresh
-exact-head five-platform validation is pending. Legacy remains the default
-and acceptance gates remain open.
+the full script suite passes 947 tests with 12 expected macOS skips. Fresh
+exact-head run 49726291344 found a duplicate `apiheadercheck.cpp` input entry
+in the RHI identity manifest on multiple Linux ARM64 and x64 R3/R4 profiles. The duplicate is
+removed, and a source regression enforces unique manifest paths. Local
+reconfiguration now emits 123 unique inputs. Fresh exact-head five-platform
+validation of the correction is pending. Legacy remains the default and
+acceptance gates remain open.
 
 ### PR #453 staged UI and source analysis — 2026-12-15
 

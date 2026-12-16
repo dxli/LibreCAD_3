@@ -4,6 +4,7 @@ import copy
 import json
 import os
 import platform
+import re
 import shutil
 from pathlib import Path
 import subprocess
@@ -419,6 +420,12 @@ class RhiRunnerTests(unittest.TestCase):
                 if 'rhi_build' in p:p['rhi_build']=json.dumps(data)
             self.write_results()
             with self.subTest(key=key),self.assertRaises(ValueError):self.result()
+
+    def test_cmake_input_manifest_paths_are_unique_and_cover_required_inputs(self):
+        cmake=(inventory.REPO_ROOT/'lcrenderer/rhi/CMakeLists.txt').read_text()
+        paths=re.search(r'set\(_rhi_inputs\s+([^)]*)\)',cmake).group(1).split()
+        self.assertEqual(len(paths),len(set(paths)))
+        self.assertTrue(runner.RHI_REQUIRED_INPUTS<=set(paths))
 
     def test_source_digest_cannot_be_rebound_to_current_checkout(self):
         data=dict(self.metadata);inputs=data['rhi_inputs'];data['rhi_inputs']='0'*64+inputs[64:]
