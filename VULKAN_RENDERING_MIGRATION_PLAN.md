@@ -25,9 +25,14 @@ exposed the missing surface-readiness boundary; it passes after the fix. The
 renderer/CI-helper script suite passes 581 tests with 11 expected macOS skips.
 Intel source profiles compile with `-O0 -DNDEBUG` to
 reduce compile cost while preserving release assertion mode; the 300-second
-command and 1,200-second profile limits are unchanged. Hosted timing and the new
-exact-head five-platform run are pending. Legacy remains default and acceptance
-gates remain open.
+command and 1,200-second profile limits are unchanged. Hosted run
+[49674432862](https://github.com/dxli/LibreCAD_3/actions/runs/49674432862) exposed
+a MAC-X64 UI install failure because the stager added an unnecessary rpath to
+GLEW, whose Mach-O load-command area had no room. It now leaves libraries with
+system-only loads untouched, with a focused regression test. The full 945-test
+script suite and all 11 dependency-stager tests pass locally. A fresh exact-head
+five-platform run is pending. Legacy remains default and acceptance gates remain
+open.
 
 ### PR #453 RHI API boundaries — 2026-12-15
 

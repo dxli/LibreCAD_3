@@ -94,6 +94,35 @@ class MachODependencyParsingTests(unittest.TestCase):
 
         self.assertEqual(dependency.resolve(), resolved)
 
+    def test_library_with_only_system_loads_needs_no_local_rpath(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prefix = Path(directory).resolve()
+            library_dir = prefix / "lib"
+            library_dir.mkdir()
+            python_root = prefix / "python"
+            python_root.mkdir()
+            executable = prefix / "bin" / "librecad"
+            executable.parent.mkdir()
+            executable.touch()
+            (library_dir / "libGLEW.dylib").touch()
+            stager = RuntimeStager(
+                prefix, python_root, library_dir, "otool", "install_name_tool",
+                "codesign", executable, False, [], False,
+            )
+            with patch.object(stager, "_loads", return_value=[]), \
+                 patch.object(stager, "_rpaths", return_value=[]), \
+                 patch.object(stager, "_remove_external_rpaths"), \
+                 patch.object(stager, "_record_bundle_minimum_os"), \
+                 patch.object(stager, "_run", return_value="") as run:
+                stager.stage()
+
+        commands = [args[0] for args, _ in run.call_args_list]
+        self.assertNotIn(
+            ["install_name_tool", "-add_rpath", "@loader_path",
+             str(library_dir / "libGLEW.dylib")],
+            commands,
+        )
+
 
 class MacOSMinimumVersionTests(unittest.TestCase):
     def test_bundle_executable_is_sealed_only_by_final_bundle_signing(self):

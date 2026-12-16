@@ -661,9 +661,6 @@ class RuntimeStager:
             processed.add(binary)
             self._capture_origin(binary, self.staged_sources.get(binary))
 
-            if binary.parent == self.library_dir and binary not in self.staged:
-                self._add_local_rpath(binary)
-
             for load in self._loads(binary):
                 if load.startswith(SYSTEM_PREFIXES):
                     continue
