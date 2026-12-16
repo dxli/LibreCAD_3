@@ -178,14 +178,9 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderBuildTest.DefaultPathValuesAreSafe',
     'RenderBuildTest.TexturedDrawsPreserveOrientationAlphaAndOrder',
     'RenderBuildTest.TextPainterRendersRetainedGlyphsInOrder',
+    'RenderCadTextIntegration.CadTextAlignmentAndRotatedMText',
+    'RenderCadTextIntegration.DimensionFamiliesRenderTextAndGeometry',
 })
-RHI_UI_SOURCE_SMOKE_IDS = frozenset({'RenderCadTextIntegration.CadTextAlignmentAndRotatedMText',
-                                     'RenderCadTextIntegration.DimensionFamiliesRenderTextAndGeometry'})
-
-
-def rhi_source_smoke(selection):
-    ui = selection['configuration']['expected_options']['WITH_QT_UI']
-    return RHI_SOURCE_SMOKE_IDS | (RHI_UI_SOURCE_SMOKE_IDS if ui else frozenset())
 RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/viewersettings.cpp', 'lcviewernoqt/viewersettings.h', 'lcviewernoqt/fontdirectory.h',
     'lcviewernoqt/painters/opengl/resources/res.cpp.in', 'lcviewernoqt/painters/opengl/resources/res.h',
@@ -2083,7 +2078,7 @@ def rhi_results(args, directory, selection):
     cli = getattr(args, 'r4_cli', False)
     text = getattr(args, 'r3_text', False)
     focused = canvas or cli or text
-    smoke = frozenset() if focused else rhi_source_smoke(selection)
+    smoke = frozenset() if focused else RHI_SOURCE_SMOKE_IDS
     if focused and set(discovered) != set(required):
         raise ValueError('R4 discovery differs from required IDs')
     if not smoke <= tests.keys():
@@ -2272,7 +2267,7 @@ def run_rhi(args):
                 required = {r['test'] for r in selection['requirements']}
                 if (canvas or cli or text) and set(discovered) != required:
                     raise ValueError('R4 filtered discovery differs from required IDs')
-                if not (required | (set() if canvas or cli or text else rhi_source_smoke(selection))) <= set(discovered):
+                if not (required | (set() if canvas or cli or text else RHI_SOURCE_SMOKE_IDS)) <= set(discovered):
                     raise ValueError('Required manifest test compiled out')
     result = rhi_results(args,directory,selection)
     if (sha256(app.read_bytes()) != binary_hash or

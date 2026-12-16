@@ -10,6 +10,13 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 source drawable coverage — 2026-12-16
+
+Compile the CAD drawable regressions into the GUI-less native renderer test as
+well as UI builds. Require both text and dimension checks in the source smoke
+inventory so all five source platforms execute them with device attestation.
+Legacy remains default and all acceptance gates remain open.
+
 ### PR #453 configured CAD fonts — 2026-12-16
 
 The native application regression renders real CAD text and rotated multiline

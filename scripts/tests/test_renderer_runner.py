@@ -91,13 +91,13 @@ class CaseObservationTests(unittest.TestCase):
 class RhiSourceSmokeInventoryTests(unittest.TestCase):
     def test_smoke_ids_use_the_device_fixture(self):
         self.assertTrue(runner.RHI_SOURCE_SMOKE_IDS)
-        self.assertTrue(all(name.startswith('RenderBuildTest.') for name in runner.RHI_SOURCE_SMOKE_IDS))
+        self.assertTrue(all(name.startswith(('RenderBuildTest.', 'RenderCadTextIntegration.'))
+                            for name in runner.RHI_SOURCE_SMOKE_IDS))
 
-    def test_cad_drawable_smoke_requires_ui_configuration(self):
-        for ui in (False, True):
-            selection={'configuration': {'expected_options': {'WITH_QT_UI': ui}}}
-            smoke=runner.rhi_source_smoke(selection)
-            self.assertEqual(ui,runner.RHI_UI_SOURCE_SMOKE_IDS <= smoke)
+    def test_cad_drawable_smoke_is_required_for_source_builds(self):
+        self.assertTrue({'RenderCadTextIntegration.CadTextAlignmentAndRotatedMText',
+                         'RenderCadTextIntegration.DimensionFamiliesRenderTextAndGeometry'}
+                        <= runner.RHI_SOURCE_SMOKE_IDS)
 
 
 class RhiRunnerTests(unittest.TestCase):
