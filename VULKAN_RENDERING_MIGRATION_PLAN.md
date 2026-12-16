@@ -10,6 +10,13 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 shared image policy — 2026-12-16
+
+Centralize CPU image size and frame budgets in the Qt-free image contract.
+Recording, preparation, validation and decoding use the same checks. Name the
+independent device cache budgets at the RHI boundary. Boundary regressions cover
+the shared checks. Legacy stays default and acceptance gates remain open.
+
 ### PR #453 native test dependency — 2026-12-16
 
 Declare Boost.Log on the native renderer test target so CAD drawable tests

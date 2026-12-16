@@ -19,7 +19,7 @@ ImageAsset decodeImage(const QByteArray& encoded, std::size_t limit) {
     const auto size = reader.size();
     if (!size.isValid() || size.isEmpty()) throw std::invalid_argument("image-decode-failed");
     const auto w = std::size_t(size.width()), h = std::size_t(size.height());
-    if (w > 16384 || h > 16384 || w > limit / 4 / h)
+    if (!viewer::render::validImageSize(size.width(), size.height(), limit))
         throw std::invalid_argument("image-budget-limit");
     const auto image = reader.read();
     if (image.isNull() || image.size() != size) throw std::invalid_argument("image-decode-failed");

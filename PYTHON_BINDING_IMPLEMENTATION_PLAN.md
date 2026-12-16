@@ -1,5 +1,9 @@
 # Python binding implementation plan
 
+**PR #453 shared image policy (2026-12-16).** Centralize CPU image limits and
+name device cache budgets. Local Metal and focused CPU tests pass. Python
+contracts, legacy defaults and acceptance gates remain unchanged.
+
 **PR #453 native test dependency (2026-12-16).** Link the native renderer
 test target to Boost.Log so isolated builds receive its headers. Local Metal
 and source checks pass. Hosted validation remains pending. Python contracts,
@@ -3563,6 +3567,7 @@ the specific next action.
 
 | Review date | Affected gates | Plan change | Validation scope |
 |---|---|---|---|
+| 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Share image validation and name cache limits | Recording, frame preparation, validation and decoding share CPU image policy. Local Metal and focused CPU tests pass. Python contracts and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Declare native renderer test Boost dependency | Propagate Boost.Log headers to isolated CAD drawable test builds. Local Metal and source checks pass. Hosted validation is pending. Python contracts, legacy defaults and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Validate owned UI cache graph | Account for private UI cache outputs listed as noncompiled host sources. Reject foreign caches. Fresh hosted validation is pending. Legacy and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Repair hosted build scheduling and staging | Cache Intel UI headers privately, retain short collision-checked macOS dependency names, restore Windows software Vulkan for tested hosts and retry a timed-out version probe with the same limit. Fresh hosted validation is pending. Legacy and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |

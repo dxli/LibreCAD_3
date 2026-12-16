@@ -2,6 +2,11 @@
 #include <cstddef>
 
 namespace lc { namespace rhi {
+// Per-device cache ceilings. Frame and image caches have independent budgets.
+constexpr std::size_t MaxImageCacheEntries = 4096;
+constexpr std::size_t MaxImageCacheBytes = 64u * 1024u * 1024u;
+constexpr std::size_t MaxFrameCacheEntries = 64;
+constexpr std::size_t MaxFrameCacheBytes = 64u * 1024u * 1024u;
 struct FrameCacheStats { std::size_t uploads = 0, hits = 0; };
 // Device-local allocations owned by the executor and retained frames.
 struct ImageCacheStats {

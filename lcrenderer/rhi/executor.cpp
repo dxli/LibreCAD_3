@@ -127,11 +127,10 @@ public:
         return entries.front().get();
     }
     void insert(std::unique_ptr<CachedBuffers> entry) {
-        constexpr std::size_t limit = 64u * 1024u * 1024u, count = 64;
-        if (entry->bytes > limit) throw std::invalid_argument("cache-budget-limit");
+        if (entry->bytes > MaxFrameCacheBytes) throw std::invalid_argument("cache-budget-limit");
         const auto size = entry->bytes;
         entries.push_front(std::move(entry));
-        while (entries.size() > count || size > limit - bytes) {
+        while (entries.size() > MaxFrameCacheEntries || size > MaxFrameCacheBytes - bytes) {
             bytes -= entries.back()->bytes; entries.pop_back();
         }
         bytes += size;
@@ -225,7 +224,7 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
         const auto vb = packed.size() * sizeof(Vertex), lb = frame.analyticLines.size() * sizeof(AnalyticLine),
             bb = frame.coverageBoundaries.size() * sizeof(CoverageBoundary), ib = frame.indices.size() * sizeof(std::uint32_t);
         entry->bytes = vb + lb + bb + ib;
-        require(entry->bytes <= 64u * 1024u * 1024u, "cache-budget-limit");
+        require(entry->bytes <= MaxFrameCacheBytes, "cache-budget-limit");
         entry->vertices = immutableBuffer(device, QRhiBuffer::VertexBuffer, vb);
         entry->lines = immutableBuffer(device, QRhiBuffer::VertexBuffer, lb);
         entry->boundaries = immutableBuffer(device, QRhiBuffer::VertexBuffer, bb);

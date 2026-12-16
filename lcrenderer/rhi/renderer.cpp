@@ -218,9 +218,9 @@ DeviceInfo OffscreenRenderer::deviceInfo() const { impl->checkOwner(); return im
 std::unique_ptr<OffscreenRenderer> createOffscreenRenderer(Api api, OffscreenOptions options) {
     if (options.textureLimit < 1 || options.textureLimit > viewer::render::MaxFrameDimension)
         throw std::invalid_argument("Texture policy must be within the CPU resource bound");
-    if (options.imageCacheEntries == 0 || options.imageCacheEntries > 4096)
+    if (options.imageCacheEntries == 0 || options.imageCacheEntries > MaxImageCacheEntries)
         throw std::invalid_argument("Invalid image cache policy");
-    if (!options.imageCacheBytes || options.imageCacheBytes > 64u*1024u*1024u)
+    if (!options.imageCacheBytes || options.imageCacheBytes > MaxImageCacheBytes)
         throw std::invalid_argument("Invalid image cache byte policy");
     return std::unique_ptr<OffscreenRenderer>(new OffscreenRenderer(api, options));
 }

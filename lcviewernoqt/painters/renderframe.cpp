@@ -11,7 +11,7 @@ void validateFrame(const Frame& f) {
         f.vertices.size() > MaxFrameElements || f.analyticLines.size() > MaxFrameElements - f.vertices.size() ||
         f.coverageBoundaries.size() > MaxFrameElements - f.vertices.size() - f.analyticLines.size() ||
         f.indices.size() > MaxFrameElements || f.imageVertices.size() > MaxFrameElements ||
-        f.images.size() > 4096 ||
+        f.images.size() > MaxFrameImages ||
         f.draws.size() > MaxFrameElements ||
         (f.draws.empty() && (!f.analyticLines.empty() || !f.coverageBoundaries.empty() ||
          (f.indices.empty() ? f.vertices.size() % 3 != 0 : f.indices.size() % 3 != 0))) ||
@@ -37,10 +37,7 @@ void validateFrame(const Frame& f) {
             throw std::invalid_argument("Frame coverage boundary is invalid");
     std::size_t imageBytes = 0;
     for (const auto& image : f.images) {
-        if (!image || image->width <= 0 || image->height <= 0 || image->width > 16384 || image->height > 16384 ||
-            std::size_t(image->width) > (64u*1024u*1024u)/4/std::size_t(image->height) ||
-            image->rgba.size() != std::size_t(image->width)*std::size_t(image->height)*4 ||
-            image->rgba.size() > 256u*1024u*1024u-imageBytes)
+        if (!image || !validImagePixels(*image) || image->rgba.size() > MaxFrameImageBytes-imageBytes)
             throw std::invalid_argument("Invalid frame image");
         imageBytes += image->rgba.size();
         for (std::size_t i=0;i<image->rgba.size();i+=4)

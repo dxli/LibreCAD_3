@@ -22,6 +22,19 @@ Frame triangle() {
     return f;
 }
 }
+TEST(RenderFrameTest, ImageSizePolicyHandlesBoundaries) {
+    using namespace lc::viewer::render;
+    EXPECT_TRUE(validImageSize(MaxImageDimension, MaxImageBytes / 4 / MaxImageDimension));
+    EXPECT_FALSE(validImageSize(MaxImageDimension, MaxImageBytes / 4 / MaxImageDimension + 1));
+    EXPECT_FALSE(validImageSize(MaxImageDimension + 1, 1));
+    EXPECT_FALSE(validImageSize(1, 0));
+    EXPECT_FALSE(validImageSize(1, 1, 3));
+    EXPECT_TRUE(validImageSize(1, 1, 4));
+    ImagePixels pixels{1, 1, {0, 0, 0, 0}};
+    EXPECT_TRUE(validImagePixels(pixels));
+    pixels.rgba.pop_back();
+    EXPECT_FALSE(validImagePixels(pixels));
+}
 TEST(RenderFrameTest, InvalidFrames) {
     auto f = triangle(); EXPECT_NO_THROW(validateFrame(f));
     f.width = -1; EXPECT_THROW(validateFrame(f), std::invalid_argument);

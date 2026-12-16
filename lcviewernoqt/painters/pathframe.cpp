@@ -216,9 +216,7 @@ void PreparedFrameBuilder::append(const PreparedTiledHatch& hatch) {
 }
 
 void PreparedFrameBuilder::appendImage(std::shared_ptr<const ImagePixels> image, Point origin, Point u, Point v) {
-    check(image && image->width > 0 && image->height > 0 && image->width <= 16384 && image->height <= 16384 &&
-          std::size_t(image->width) <= 64u*1024u*1024u / 4 / std::size_t(image->height) &&
-          image->rgba.size() == std::size_t(image->width)*std::size_t(image->height)*4, "invalid-image-asset");
+    check(image && validImagePixels(*image), "invalid-image-asset");
     const double scale = std::max({std::abs(u.x),std::abs(u.y),std::abs(v.x),std::abs(v.y)});
     check(std::isfinite(scale) && scale > 0 && (u.x/scale)*(v.y/scale) != (u.y/scale)*(v.x/scale),
           "invalid-image-placement");
@@ -238,10 +236,10 @@ void PreparedFrameBuilder::appendImage(std::shared_ptr<const ImagePixels> image,
     auto it = std::find(frame_.images.begin(),frame_.images.end(),image);
     const auto index = std::size_t(it-frame_.images.begin());
     if (it == frame_.images.end()) {
-        check(frame_.images.size() < 4096, "image-budget-limit");
+        check(frame_.images.size() < MaxFrameImages, "image-budget-limit");
         std::size_t total = 0;
         for (const auto& item : frame_.images) total += item->rgba.size();
-        check(image->rgba.size() <= 256u*1024u*1024u-total, "image-budget-limit");
+        check(image->rgba.size() <= MaxFrameImageBytes-total, "image-budget-limit");
     }
     if (frame_.imageVertices.capacity()-frame_.imageVertices.size() < 6)
         frame_.imageVertices.reserve(std::min(MaxFrameElements,std::max<std::size_t>(6,frame_.imageVertices.size()*2)));

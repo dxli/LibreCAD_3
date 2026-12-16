@@ -14,7 +14,8 @@ class ImageCache;
 class Executor {
 public:
     struct Counts { unsigned draws = 0, indexed = 0; };
-    explicit Executor(std::size_t imageCacheEntries = 4096, std::size_t imageCacheBytes = 64u*1024u*1024u);
+    explicit Executor(std::size_t imageCacheEntries = MaxImageCacheEntries,
+                      std::size_t imageCacheBytes = MaxImageCacheBytes);
     ~Executor();
     void releasePassPipelines(); // Call before destroying the pass descriptor.
     bool needsCoverageStencil(const viewer::render::Frame& frame) const;

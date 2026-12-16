@@ -51,13 +51,11 @@ long RecordingAdapter::image_create(const std::string& name) {
     if (!imageResolver_) throw std::logic_error("unsupported-painter-operation");
     auto existing = imageNames_.find(name);
     if (existing != imageNames_.end()) return existing->second;
-    require(images_.size() < 4096 && nextImage_ < std::numeric_limits<long>::max(), "image-budget-limit");
+    require(images_.size() < MaxFrameImages && nextImage_ < std::numeric_limits<long>::max(), "image-budget-limit");
     auto image = imageResolver_(name);
     if (!image) return -1;
-    require(image->width > 0 && image->height > 0 && image->width <= 16384 && image->height <= 16384 &&
-            std::size_t(image->width) <= 64u*1024u*1024u/4/std::size_t(image->height) &&
-            image->rgba.size() == std::size_t(image->width)*image->height*4, "invalid-image-asset");
-    require(image->rgba.size() <= 256u*1024u*1024u-imageBytes_, "image-budget-limit");
+    require(validImagePixels(*image), "invalid-image-asset");
+    require(image->rgba.size() <= MaxFrameImageBytes-imageBytes_, "image-budget-limit");
     const long id = ++nextImage_;
     images_.emplace(id,image);
     try { imageNames_.emplace(name,id); } catch (...) { images_.erase(id); throw; }
