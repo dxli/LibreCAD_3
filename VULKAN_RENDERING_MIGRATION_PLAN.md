@@ -28,11 +28,19 @@ reduce compile cost while preserving release assertion mode; the 300-second
 command and 1,200-second profile limits are unchanged. Hosted run
 [49674432862](https://github.com/dxli/LibreCAD_3/actions/runs/49674432862) exposed
 a MAC-X64 UI install failure because the stager added an unnecessary rpath to
-GLEW, whose Mach-O load-command area had no room. It now leaves libraries with
-system-only loads untouched, with a focused regression test. The full 945-test
-script suite and all 11 dependency-stager tests pass locally. A fresh exact-head
-five-platform run is pending. Legacy remains default and acceptance gates remain
-open.
+GLEW, whose Mach-O load-command area had no room. The first fix removed an
+unconditional installed-library edit, but exact-head run
+[49699781006](https://github.com/dxli/LibreCAD_3/actions/runs/49699781006) showed
+the staged-library preparation path also added that rpath before inspecting
+loads. That eager edit is now removed too; dependency traversal still adds a
+local path when an `@rpath` dependency requires it. The regression covers both
+installed and staged system-only libraries. This run also recorded one separate
+MacPorts installer timeout at its unchanged 300-second command cap and ARM Mac
+runner-acquisition cancellations before steps. After the staged-path fix, the
+full script suite passes 946 with 12 expected macOS skips, the dependency-stager
+tests pass 12/12, and plan full/worktree/actual-base checks plus 31 checker tests
+pass. Fresh exact-head validation is pending. Legacy remains default and
+acceptance gates remain open.
 
 ### PR #453 RHI API boundaries — 2026-12-15
 

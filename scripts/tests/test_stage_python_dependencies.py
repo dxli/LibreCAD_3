@@ -123,6 +123,24 @@ class MachODependencyParsingTests(unittest.TestCase):
             commands,
         )
 
+    def test_staged_library_with_only_system_loads_needs_no_local_rpath(self):
+        with tempfile.TemporaryDirectory() as directory:
+            library = Path(directory) / "libGLEW.dylib"
+            library.touch()
+            stager = self.make_stager()
+            with patch.object(stager, "_run", return_value="") as run:
+                stager._prepare_staged_library(library)
+
+        commands = [args[0] for args, _ in run.call_args_list]
+        self.assertIn(
+            ["install_name_tool", "-id", "@rpath/libGLEW.dylib", str(library)],
+            commands,
+        )
+        self.assertNotIn(
+            ["install_name_tool", "-add_rpath", "@loader_path", str(library)],
+            commands,
+        )
+
 
 class MacOSMinimumVersionTests(unittest.TestCase):
     def test_bundle_executable_is_sealed_only_by_final_bundle_signing(self):

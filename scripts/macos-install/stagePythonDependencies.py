@@ -560,7 +560,6 @@ class RuntimeStager:
         identifier = "@rpath/" + binary.name
         self._run([self.install_name_tool, "-id", identifier, str(binary)])
         self.changed.add(binary)
-        self._add_local_rpath(binary)
 
     def _framework_binaries(self) -> List[Path]:
         binaries = []
