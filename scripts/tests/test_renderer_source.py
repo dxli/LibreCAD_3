@@ -799,6 +799,15 @@ class SourceBuildTests(unittest.TestCase):
                 runner.build_rhi_source(self.args)
             self.assertIn('-DWITH_LUACMDINTERFACE:BOOL=ON',run.call_args.args[0])
 
+    def test_linux_cli_source_builds_cold_dependencies_under_the_same_deadline(self):
+        self.selected['configuration']['expected_options']['WITH_LUACMDINTERFACE']=True
+        self.args.r4_cli=True
+        with patch.object(sys,'platform','linux'):
+            self.execute()
+        targets=[command[command.index('--target')+1] for command,_ in self.commands if '--target' in command]
+        self.assertEqual(['lckernel','lcviewernoqt','lcrenderer_rhi','lcrenderertest'],targets[:4])
+        self.assertEqual('lcrenderer_source_checks',targets[-1])
+
     def test_wrong_prelude_or_failed_cpu_execution_rejected(self):
         self.noise=True
         with self.assertRaises(ValueError):self.execute()

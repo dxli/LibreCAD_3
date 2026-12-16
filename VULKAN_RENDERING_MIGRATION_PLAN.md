@@ -74,6 +74,11 @@ Intel UI profile now builds widget and unit-test targets in one Ninja invocation
 as ARM64 already does. The existing command and profile limits and all tests
 remain unchanged. Fresh exact-head validation is pending.
 
+Run 49774340136 reached the Linux R4 CLI-Python compile cap just before the
+renderer test link. The Linux CLI source build now stages its kernel, viewer
+and RHI prerequisites under the same shared deadline. The required graph,
+tests and time limits remain unchanged. Fresh validation is pending.
+
 ### PR #453 staged UI and source analysis — 2026-12-15
 
 Dual UI source profiles install and relocate the application, verify loaded

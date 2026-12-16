@@ -1927,7 +1927,10 @@ def build_rhi_source(args):
     step(command,'configure')
     checks=source_check_graph(build)
     workers='10' if sys.platform=='darwin' and platform.machine().lower() in ('x86_64','amd64') else source_parallelism()
-    targets=(*checks['required_targets'],'lcrenderer_source_checks')
+    # Cold Linux R4 builds can hit the command cap just before the test link.
+    # Build the same graph in dependency order under the shared source deadline.
+    prerequisites=('lckernel','lcviewernoqt','lcrenderer_rhi') if cli and sys.platform.startswith('linux') else ()
+    targets=(*prerequisites,*checks['required_targets'],'lcrenderer_source_checks')
     for target in targets:
         step([str(cmake),'--build',str(build),'--config','Release','--target',target,'--parallel',workers],
              'compile-'+target)
