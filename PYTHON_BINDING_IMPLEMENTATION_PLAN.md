@@ -2,6 +2,7 @@
 
 **PR #453 CAD text integration (2026-12-16).** A native regression renders
 real aligned text and rotated multiline text drawables and checks their placement.
+The UI source lane also requires native readback of all six dimension families.
 Python contracts and acceptance gates remain unchanged.
 
 **PR #453 installed font resources (2026-12-16).** RHI hosts resolve the
@@ -3542,6 +3543,7 @@ the specific next action.
 
 | Review date | Affected gates | Plan change | Validation scope |
 |---|---|---|---|
+| 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Verify dimension drawables | Require native rendering of six dimension families in UI source CI, checking text and geometry output. Hosted validation is pending. Legacy and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Verify CAD text drawables | Add native readback checks for right-aligned text and rotated multiline text using the production drawables. Hosted validation is pending. Legacy and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Resolve installed RHI fonts | Stage the shared default font and license and resolve resources relative to the executable or bundle. Explicit overrides remain intact. Isolated relocation tests cover missing resources. Hosted validation is pending. Legacy and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Preserve CAD text alignment width | Report line advance as width, including trailing spaces and whitespace-only lines. A native regression and 82 local Metal tests pass. Hosted validation remains pending. Legacy and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |

@@ -11,6 +11,12 @@
 #include <drawitems/lcvmtext.h>
 #include <lcdrawoptions.h>
 #include <cad/geometry/geoarea.h>
+#include <drawitems/lcdimlinear.h>
+#include <drawitems/lcdimaligned.h>
+#include <drawitems/lcdimradial.h>
+#include <drawitems/lcdimdiametric.h>
+#include <drawitems/lcdimangular.h>
+#include <drawitems/lcdimordinate.h>
 #include <cad/operations/entitybuilder.h>
 #include <cad/operations/layerops.h>
 #include <QTemporaryDir>
@@ -21,6 +27,39 @@ using namespace lc::rhi::test;
 // Exercise the real DocumentCanvas through the production document painter.
 using RenderApplicationCheck = lc::rhi::test::RenderBuildTest;
 using RenderCadTextIntegration = lc::rhi::test::RenderBuildTest;
+TEST_F(RenderCadTextIntegration, DimensionFamiliesRenderTextAndGeometry) {
+    using namespace lc;
+    using P=geo::Coordinate;
+    using namespace viewer;
+    const auto layer=std::make_shared<meta::Layer>("dimensions");
+    const auto attach=TextConst::Top_center;
+    const auto spacing=TextConst::Exact;
+    const P definition(30,55), text(45,65), a(20,25), b(70,25);
+    std::vector<std::unique_ptr<LCVDrawItem>> items;
+    items.emplace_back(new LCDimLinear(std::make_shared<entity::DimLinear>(definition,text,attach,0,1,spacing,"12",a,b,0,0,layer)));
+    items.emplace_back(new LCDimAligned(std::make_shared<entity::DimAligned>(definition,text,attach,0,1,spacing,"12",a,b,layer)));
+    items.emplace_back(new LCDimRadial(std::make_shared<entity::DimRadial>(a,text,attach,0,1,spacing,"12",b,0,layer)));
+    items.emplace_back(new LCDimDiametric(std::make_shared<entity::DimDiametric>(a,text,attach,0,1,spacing,"12",b,0,layer)));
+    items.emplace_back(new LCDimAngular(std::make_shared<entity::DimAngular>(definition,P(55,55),attach,0,1,spacing,"12",
+        P(10,30),P(70,30),P(40,10),P(40,70),layer)));
+    items.emplace_back(new LCDimOrdinate(std::make_shared<entity::DimOrdinate>(definition,text,attach,0,1,spacing,"12",a,b,true,layer)));
+    const LcDrawOptions options;
+    const geo::Area area(P(0,0),P(96,96));
+    for (std::size_t i=0;i<items.size();++i) {
+        SCOPED_TRACE(i);
+        auto painter=lc::rhi::createDocumentPainter();
+        painter->new_device_size(96,96); painter->clear(0,0,0); painter->translate(0,96); painter->source_rgb(1,1,1);
+        items[i]->draw(*painter,options,area);
+        const auto frame=painter->prepareFrame();
+        ASSERT_FALSE(frame.images.empty()); // Glyphs were emitted by the real dimension drawable.
+        ASSERT_FALSE(frame.vertices.empty() && frame.indices.empty() && frame.analyticLines.empty());
+        const auto image=renderer->render(frame);
+        ASSERT_TRUE(image.targetReady);
+        bool ink=false;
+        for (std::size_t p=0;p<image.rgba.size();p+=4) ink |= image.rgba[p]>64;
+        EXPECT_TRUE(ink);
+    }
+}
 TEST_F(RenderCadTextIntegration, CadTextAlignmentAndRotatedMText) {
     auto layer=std::make_shared<lc::meta::Layer>("text");
     const lc::geo::Coordinate insertion(45,35);

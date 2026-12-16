@@ -14,6 +14,8 @@ this checkout's unrelated changes; distinguish it from published candidates.
 
 The native application regression renders real CAD text and rotated multiline
 text drawables. It checks alignment and the direction of line spacing in readback.
+The UI source lane also requires native checks of linear, aligned, radial,
+diametric, angular and ordinate dimension text and geometry.
 
 Installed RHI hosts resolve the default font directory relative to the executable,
 including macOS bundles. Explicit overrides remain intact. The installed font

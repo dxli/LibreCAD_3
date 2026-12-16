@@ -179,7 +179,8 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderBuildTest.TexturedDrawsPreserveOrientationAlphaAndOrder',
     'RenderBuildTest.TextPainterRendersRetainedGlyphsInOrder',
 })
-RHI_UI_SOURCE_SMOKE_IDS = frozenset({'RenderCadTextIntegration.CadTextAlignmentAndRotatedMText'})
+RHI_UI_SOURCE_SMOKE_IDS = frozenset({'RenderCadTextIntegration.CadTextAlignmentAndRotatedMText',
+                                     'RenderCadTextIntegration.DimensionFamiliesRenderTextAndGeometry'})
 
 
 def rhi_source_smoke(selection):
