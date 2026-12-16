@@ -68,6 +68,12 @@ test selection and assertions are unchanged. Mac ARM64 runner-acquisition
 cancellations before steps also require a fresh cohort. Legacy remains default
 and all acceptance gates remain open.
 
+Run 49748047618 passed the Intel CLI-persistence profile after the flag change,
+but Intel UI tests-ON exhausted its total budget compiling unit tests. The
+Intel UI profile now builds widget and unit-test targets in one Ninja invocation,
+as ARM64 already does. The existing command and profile limits and all tests
+remain unchanged. Fresh exact-head validation is pending.
+
 ### PR #453 staged UI and source analysis — 2026-12-15
 
 Dual UI source profiles install and relocate the application, verify loaded

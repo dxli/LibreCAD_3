@@ -1418,14 +1418,12 @@ class HostSourceTests(unittest.TestCase):
                     self.assertLess(stages.index('lcui_widgets_objects'),stages.index('librecad'))
                     widgets=next(c for c,e in self.commands if '--target' in c and c[c.index('--target')+1]=='lcui_widgets_objects')
                     widget_targets=widgets[widgets.index('--target')+1:widgets.index('--parallel')]
-                    overlap=tests=='ON' and self.args.platform=='MAC-ARM64'
+                    overlap=tests=='ON' and self.args.platform in ('MAC-ARM64','MAC-X64')
                     self.assertEqual(overlap,'lcunittest' in widget_targets)
                     self.assertEqual(overlap,'lcviewer_cpu_headercheck' in widget_targets)
                     if tests=='ON' and self.args.platform=='MAC-X64':
                         self.assertEqual(['lcui_widgets_objects'],widget_targets)
-                        test_targets=next(c[c.index('--target')+1:c.index('--parallel')] for c,e in self.commands
-                                          if '--target' in c and c[c.index('--target')+1]=='lcunittest')
-                        self.assertEqual(['lcunittest','lcviewer_cpu_headercheck'],test_targets)
+                        self.assertTrue({'lcunittest','lcviewer_cpu_headercheck'}.issubset(widget_targets))
                     configure=self.commands[0][0]
                     for flag in ('WITH_QT_UI','WITH_LUACMDINTERFACE','WITH_PERSISTENCE'):
                         self.assertIn('-D'+flag+':BOOL=ON',configure)
@@ -1451,11 +1449,9 @@ class HostSourceTests(unittest.TestCase):
                 builds=[c[c.index('--target')+1:c.index('--parallel')] for c,e in self.commands if '--target' in c]
                 widget_build=next(targets for targets in builds if targets[0]=='lcui_widgets_objects')
                 if platform=='MAC-X64':
-                    self.assertEqual(['lcui_widgets_objects'],widget_build)
+                    self.assertEqual(['lcui_widgets_objects','lcunittest','lcviewer_cpu_headercheck'],widget_build)
                     host_targets=next(targets for targets in builds if targets[0]=='librecad')
                     self.assertEqual(['librecad','lcui'],host_targets)
-                    test_targets=next(targets for targets in builds if targets[0]=='lcunittest')
-                    self.assertEqual(['lcunittest','lcviewer_cpu_headercheck'],test_targets)
                     lua_targets=next(targets for targets in builds if targets[0]=='lcluascript')
                     self.assertEqual(['lcluascript'],lua_targets)
                     python_targets=next(targets for targets in builds if targets[0]=='lcpythonscript')
@@ -1463,7 +1459,7 @@ class HostSourceTests(unittest.TestCase):
                     if kind=='both':self.assertLess(builds.index(python_targets),builds.index(['lcui_bindings_objects']))
                     test_command=next(c for c,e in self.commands if '--target' in c and
                                       'lcunittest' in c[c.index('--target')+1:c.index('--parallel')])
-                    self.assertEqual('20',test_command[test_command.index('--parallel')+1])
+                    self.assertEqual('24',test_command[test_command.index('--parallel')+1])
                     self.assertEqual([
                         ['lckernel','lcviewernoqt'],
                         ['lcviewer_opengl','lcscripting','lcrenderer_rhi','lcviewer_cpu_headercheck'],
