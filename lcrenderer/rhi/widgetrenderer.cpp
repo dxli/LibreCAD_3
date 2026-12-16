@@ -26,9 +26,8 @@ void WidgetRenderer::release() {
 DeviceInfo WidgetRenderer::deviceInfo() const {
     impl_->checkThread();
     if (!impl_->device) throw std::logic_error("widget-device-unavailable");
-    const int min=impl_->device->resourceLimit(QRhi::TextureSizeMin);
-    const int max=impl_->device->resourceLimit(QRhi::TextureSizeMax);
-    return detail::describeDevice(impl_->device,impl_->api,{min,max,max},impl_->executor.shaderIdentity().toStdString());
+    return detail::describeDevice(impl_->device,impl_->api,detail::deviceTextureLimits(impl_->device,impl_->api),
+                                  impl_->executor.shaderIdentity().toStdString());
 }
 void WidgetRenderer::render(QRhiRenderTarget* target, QRhiCommandBuffer* commands, const viewer::render::Frame& frame) {
     impl_->checkThread();
@@ -36,10 +35,9 @@ void WidgetRenderer::render(QRhiRenderTarget* target, QRhiCommandBuffer* command
     if (!frame.width || !frame.height) return;
     if (!target || !commands || !target->rhi() || target->rhi() != commands->rhi())
         throw std::invalid_argument("invalid-widget-target");
-    if (target->rhi()->backend() != (impl_->api == Api::Metal ? QRhi::Metal : QRhi::Vulkan))
-        throw std::runtime_error("widget-backend-mismatch");
     if (impl_->device && impl_->device != target->rhi())
         throw std::logic_error("widget-device-changed-without-release");
+    if (!impl_->device) detail::deviceTextureLimits(target->rhi(), impl_->api);
     impl_->device = target->rhi();
     impl_->executor.render(target,frame,commands);
 }

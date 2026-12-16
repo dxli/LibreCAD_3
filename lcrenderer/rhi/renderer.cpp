@@ -120,15 +120,12 @@ struct OffscreenRenderer::Impl {
         device.reset(QRhi::create(QRhi::Vulkan, &params));
 #endif
         require(bool(device), "Requested RHI device creation failed (no fallback)");
-        require(device->backend() == (api == Api::Metal ? QRhi::Metal : QRhi::Vulkan), "RHI backend mismatch");
+        auto limits = detail::deviceTextureLimits(device.get(), api);
         require(device->isTextureFormatSupported(QRhiTexture::RGBA8, QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource) &&
-                device->supportedSampleCounts().contains(1) && device->resourceLimit(QRhi::MaxUniformBufferRange) >= 64,
-                "RHI device lacks required RGBA8/readback/uniform capabilities");
-        const int minimum = device->resourceLimit(QRhi::TextureSizeMin);
-        const int maximum = device->resourceLimit(QRhi::TextureSizeMax);
-        require(minimum > 0 && maximum >= minimum, "Unavailable RHI texture capability limits");
-        if (policyLimit < minimum) throw std::invalid_argument("Texture policy is below the device minimum");
-        info=detail::describeDevice(device.get(),api,{minimum,maximum,std::min(policyLimit,maximum)},
+                device->supportedSampleCounts().contains(1), "RHI device lacks required RGBA8/readback capabilities");
+        if (policyLimit < limits.minimum) throw std::invalid_argument("Texture policy is below the device minimum");
+        limits.configuredMaximum = std::min(policyLimit, limits.maximum);
+        info=detail::describeDevice(device.get(),api,limits,
                                     executor.shaderIdentity().toStdString());
     }
     void checkOwner() const {

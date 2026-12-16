@@ -669,6 +669,8 @@ TEST_F(RenderBuildTest, WrongBackendDoesNotFallback) {
     pixel(renderer->render(ordinary()), 10, 10, {{255, 0, 0, 255}});
 }
 TEST(RenderDeviceClassificationTest, RequiresVerifiedPlatformAndIdentity) {
+    EXPECT_THROW(lc::rhi::detail::deviceTextureLimits(nullptr, Api::Metal), std::runtime_error);
+    EXPECT_THROW(lc::rhi::detail::deviceTextureLimits(nullptr, Api::Unknown), std::runtime_error);
     using D = QRhiDriverInfo;
     using lc::rhi::detail::deviceClass;
     using lc::rhi::detail::MetalPlatform;

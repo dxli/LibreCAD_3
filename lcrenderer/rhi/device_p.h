@@ -12,6 +12,8 @@ struct MetalIdentity {
     std::string registryClass;
 };
 MetalIdentity selectedMetalIdentity(QRhi* device);
+// Validate common device requirements before either host creates resources.
+TextureSizeLimits deviceTextureLimits(QRhi* device, Api api);
 DeviceInfo describeDevice(QRhi* device, Api api, TextureSizeLimits limits, std::string shaderHash);
 inline std::string deviceClass(QRhiDriverInfo::DeviceType type, MetalPlatform platform,
                                const MetalIdentity& identity) {

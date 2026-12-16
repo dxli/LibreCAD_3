@@ -10,6 +10,12 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 shared device requirements — 2026-12-16
+
+Validate the native backend, uniform and texture limits through one private
+device helper used by both widget and offscreen hosts. Offscreen readback
+capabilities remain host-specific. Legacy stays default and gates remain open.
+
 ### PR #453 shared image policy — 2026-12-16
 
 Centralize CPU image size and frame budgets in the Qt-free image contract.

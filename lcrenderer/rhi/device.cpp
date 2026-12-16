@@ -1,5 +1,6 @@
 #include "device_p.h"
 #include <rhi/qrhi_platform.h>
+#include <stdexcept>
 #if defined(Q_OS_MACOS)
 #include <IOKit/IOKitLib.h>
 #include <objc/message.h>
@@ -7,6 +8,18 @@
 #endif
 
 namespace lc { namespace rhi { namespace detail {
+TextureSizeLimits deviceTextureLimits(QRhi* device, Api api) {
+    if (!device || (api != Api::Metal && api != Api::Vulkan) ||
+        device->backend() != (api == Api::Metal ? QRhi::Metal : QRhi::Vulkan))
+        throw std::runtime_error("RHI backend mismatch");
+    if (device->resourceLimit(QRhi::MaxUniformBufferRange) < 64)
+        throw std::runtime_error("RHI device lacks required uniform capabilities");
+    const int minimum = device->resourceLimit(QRhi::TextureSizeMin);
+    const int maximum = device->resourceLimit(QRhi::TextureSizeMax);
+    if (minimum <= 0 || maximum < minimum)
+        throw std::runtime_error("Unavailable RHI texture capability limits");
+    return {minimum, maximum, maximum};
+}
 MetalIdentity selectedMetalIdentity(QRhi* device) {
     MetalIdentity result;
 #if defined(Q_OS_MACOS)
