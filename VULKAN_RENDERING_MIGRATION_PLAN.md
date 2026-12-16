@@ -10,6 +10,13 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 UI cache graph follow-up — 2026-12-16
+
+The Intel UI build exposed CMake listing object-library PCH outputs as
+noncompiled host sources. Validate the two private UI caches and allow their
+owned outputs only on the UI consumers. Foreign caches remain rejected.
+Fresh hosted validation remains required. Legacy and acceptance gates are unchanged.
+
 ### PR #453 hosted build follow-up — 2026-12-16
 
 Run 49845247851 exposed the Intel UI profile's exhausted deadline, an

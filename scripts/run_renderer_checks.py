@@ -797,20 +797,41 @@ def source_check_graph(build):
 def source_private_pch_graph(targets,tests=True):
     """Require the exact target-owned cache set; no consumer/header leakage."""
     expected={name:value for name,value in SOURCE_PRIVATE_PCH.items() if name!='lcunittest' or tests}
+    # Intel UI source profiles opt into two additional private object caches.
+    ui_names=('lcui_objects','lcui_widgets_objects')
+    ui_cached=[name for name in ui_names if name in targets and
+               any(g.get('precompileHeaders') for g in targets[name].get('compileGroups',[]))]
+    if ui_cached and len(ui_cached)!=len(ui_names):raise ValueError('Incomplete private UI source PCH set')
+    for name in ui_cached:
+        expected[name]=(None,('<Eigen/Dense>','<memory>','<string>','<vector>'))
     private={}
     for name,(standard,headers) in expected.items():
         standard=standard or project_cxx_standard()
         item=targets.get(name,{});groups=item.get('compileGroups',[])
-        if (item.get('type')!=('EXECUTABLE' if name=='lcunittest' else 'SHARED_LIBRARY') or not groups or any(
+        kind='OBJECT_LIBRARY' if name in ('lcui_objects','lcui_widgets_objects') else 'EXECUTABLE' if name=='lcunittest' else 'SHARED_LIBRARY'
+        if (item.get('type')!=kind or not groups or any(
                 g.get('language')!='CXX' or g.get('languageStandard',{}).get('standard')!=standard or
                 not isinstance(g.get('precompileHeaders'),list) or len(g['precompileHeaders'])!=len(headers) or
                 any(not isinstance(h,dict) for h in g['precompileHeaders']) or
                 [h.get('header') for h in g['precompileHeaders']]!=list(headers) for g in groups)):
             raise ValueError('Missing/changed private source PCH: '+name)
         private[name]=dict(target=item['id'],standard=standard,headers=list(headers),private=True)
+    def linked_ui_cache(name,source):
+        # CMake lists the object libraries' PCH outputs as noncompiled sources
+        # of their shared-library/executable consumers.
+        path=Path(source.get('path',''))
+        path=(path if path.is_absolute() else inventory.REPO_ROOT/path).resolve()
+        owned={((Path(s['path']) if Path(s['path']).is_absolute() else inventory.REPO_ROOT/s['path']).resolve().parent)
+               for n in ui_cached for s in targets[n].get('sources',[])
+               if Path(s.get('path','')).name in ('cmake_pch.hxx','cmake_pch.cxx','cmake_pch.hxx.cxx')}
+        return (name in ('lcui','librecad') and 'compileGroupIndex' not in source and
+                path.name in ('cmake_pch.hxx.pch','cmake_pch.hxx.gch') and
+                path.parent in owned and path.parent.name in (n+'.dir' for n in ui_cached) and
+                path.parent.parent.name=='CMakeFiles' and path.parent.parent.parent.name=='lcUI')
     if any(any(g.get('precompileHeaders') or any('cmake_pch' in f.get('fragment','')
             for f in g.get('compileCommandFragments',[])) for g in item.get('compileGroups',[])) or
-            any(Path(s.get('path','')).name.startswith('cmake_pch') for s in item.get('sources',[]))
+            any(Path(s.get('path','')).name.startswith('cmake_pch') and not linked_ui_cache(name,s)
+                for s in item.get('sources',[]))
             for name,item in targets.items() if name not in expected):
         raise ValueError('Private source PCH leaked into another target')
     return private

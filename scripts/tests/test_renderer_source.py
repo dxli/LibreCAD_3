@@ -1602,6 +1602,21 @@ class HostSourceTests(unittest.TestCase):
         data['artifacts'][-1]['path']=owner+'foreign.pch';path.write_text(json.dumps(data))
         with self.assertRaisesRegex(ValueError,'Foreign UI precompiled header'):runner.host_object_graph(build,flags)
 
+    def test_ui_private_pch_only_links_into_its_own_hosts(self):
+        directory=self.execute();build=directory/'build';reply=build/'.cmake/api/v1/reply'
+        for name in ('lcui_objects','lcui_widgets_objects'):
+            path=reply/(name+'.json');data=json.loads(path.read_text())
+            owner=build/'lcUI/CMakeFiles'/(name+'.dir')
+            data['sources'].append(dict(path=str(owner/'cmake_pch.hxx.cxx'),compileGroupIndex=0))
+            data['compileGroups'][0]['precompileHeaders']=[dict(header=h) for h in ('<Eigen/Dense>','<memory>','<string>','<vector>')]
+            path.write_text(json.dumps(data))
+        host=reply/'librecad.json';data=json.loads(host.read_text())
+        data['sources'].append(dict(path=str(owner/'cmake_pch.hxx.pch')));host.write_text(json.dumps(data))
+        targets=runner.source_targets(build)
+        self.assertIn('lcui_objects',runner.source_private_pch_graph(targets))
+        data['sources'][-1]['path']=str(build/'foreign/cmake_pch.hxx.pch');host.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError,'leaked'):runner.source_private_pch_graph(runner.source_targets(build))
+
     def test_bindings_group_cannot_be_missing_duplicated_or_regenerated(self):
         directory=self.execute();build=directory/'build';reply=build/'.cmake/api/v1/reply'
         flags=json.loads((directory/'host-build.json').read_text())['options']
