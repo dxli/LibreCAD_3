@@ -1,5 +1,6 @@
 #pragma once
 #include "painters/renderframe.h"
+#include "api.h"
 #include "deviceinfo.h"
 #include "renderstats.h"
 #include "painters/rendersnapshot.h"

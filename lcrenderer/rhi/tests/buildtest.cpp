@@ -663,10 +663,6 @@ TEST_F(RenderBuildTest, OwnerThread) {
     pixel(renderer->render(ordinary()), 10, 10, {{255, 0, 0, 255}});
 }
 TEST_F(RenderBuildTest, WrongBackendDoesNotFallback) {
-    using lc::viewer::render::RendererChoice;
-    EXPECT_EQ(Api::Metal, lc::rhi::apiForRenderer(RendererChoice::Metal));
-    EXPECT_EQ(Api::Vulkan, lc::rhi::apiForRenderer(RendererChoice::Vulkan));
-    EXPECT_THROW(lc::rhi::apiForRenderer(RendererChoice::Legacy), std::invalid_argument);
     const auto wrong = nativeApi == Api::Metal ? Api::Vulkan : Api::Metal;
     EXPECT_THROW(lc::rhi::createOffscreenRenderer(wrong), std::invalid_argument);
     EXPECT_THROW(lc::rhi::createOffscreenRenderer(Api::Unknown), std::invalid_argument);

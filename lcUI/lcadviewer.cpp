@@ -13,6 +13,7 @@
 #include <QTimer>
 #include <algorithm>
 #include <iostream>
+#include <stdexcept>
 #ifdef LC_WITH_RHI_RENDERER
 #include <QRhiWidget>
 #include <rhi/qrhi.h>
@@ -26,6 +27,19 @@
 
 using namespace lc;
 using namespace lc::ui;
+
+#ifdef LC_WITH_RHI_RENDERER
+namespace {
+rhi::Api rhiApi(RendererChoice choice) {
+    switch (choice) {
+    case RendererChoice::Vulkan: return rhi::Api::Vulkan;
+    case RendererChoice::Metal: return rhi::Api::Metal;
+    case RendererChoice::Legacy: break;
+    }
+    throw std::logic_error("Legacy renderer has no RHI API");
+}
+}
+#endif
 
 // The surface owns the GL context; the viewer owns input and document state.
 #ifdef LC_WITH_LEGACY_RENDERER
@@ -56,8 +70,8 @@ private:
 class LCADViewer::RhiSurface final : public QRhiWidget {
 public:
     explicit RhiSurface(LCADViewer* owner) : QRhiWidget(owner), owner_(owner),
-        renderer_(rhi::apiForRenderer(rendererChoice())) {
-        setApi(rhi::apiForRenderer(rendererChoice()) == rhi::Api::Metal ? Api::Metal : Api::Vulkan);
+        renderer_(rhiApi(rendererChoice())) {
+        setApi(rendererChoice() == RendererChoice::Metal ? Api::Metal : Api::Vulkan);
         setAttribute(Qt::WA_TransparentForMouseEvents); setFocusPolicy(Qt::NoFocus);
         connect(this,&QRhiWidget::frameSubmitted,owner,[this] {
             if (rendered_ && !failed_) emit owner_->rendererFrameSubmitted();

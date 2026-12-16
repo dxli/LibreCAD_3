@@ -1,10 +1,14 @@
 # Python binding implementation plan
 
-**PR #453 API and install follow-up (2026-12-15).** Shared RHI device types
-are independent of the offscreen API. Native Metal tests pass 80/80. The
-relocated UI fixture now handles Linux's xvfb-run wrapper. Hosted validation
-is required for the new candidate. Legacy remains default and acceptance
-gates remain open.
+**PR #453 API and install follow-up (2026-12-16).** Shared RHI device types
+are independent of the offscreen API. Backend identity now has a standalone
+RHI header, and device information no longer imports renderer-selection policy.
+The UI and CLI translate the choice at their host boundary. A separate C++14
+header check is part of the five-platform source-check aggregate. Native Metal
+tests pass 80/80 and all 946 script tests pass with 12 expected macOS skips.
+The relocated UI fixture still handles Linux's xvfb-run wrapper. Fresh hosted
+validation is pending for the new candidate. Legacy remains default and
+acceptance gates remain open.
 
 The offscreen host now has one `OffscreenOptions` factory API. On the UI surface,
 Python document selection sees the RHI painter only after a successful submitted
@@ -3516,6 +3520,7 @@ the specific next action.
 
 | Review date | Affected gates | Plan change | Validation scope |
 |---|---|---|---|
+| 2026-12-16 | S0, S1, S2, S3, S4, S5, S6, S7, DOC, PLAN-SYNC, LINUX-X64, LINUX-ARM64, APPIMAGE-X64, SNAP-AMD64, WIN-X64, MAC-ARM64, MAC-X64 | Decouple RHI backend identity from viewer selection policy | Move `Api` to a standalone RHI header and keep `deviceinfo.h` independent of renderer-selection policy. UI and CLI translate the selected renderer at their host boundary. Add an isolated C++14 header check to the source-check aggregate, RHI input manifest and runner requirements. Local build passes; all 80 native Metal renderer tests and 946 script tests pass with 12 expected macOS skips. No Python or Lua runtime contract changes. Fresh exact-head five-platform CI is pending. Legacy remains default and all acceptance gates remain open. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Avoid unnecessary macOS runtime rpath edits | Hosted MAC-X64 UI tests-OFF install showed `install_name_tool` could not add `@loader_path` to GLEW because its Mach-O load-command area was full. Removing the unconditional installed-library edit was incomplete. Exact-head run 49699781006 showed `_prepare_staged_library()` also added the path to staged GLEW before examining loads. It now only rewrites the staged install ID; dependency traversal adds local paths when required. Regression tests cover both installed and staged system-only libraries. After the staged-path fix, the full suite passes 946 with 12 expected macOS skips, dependency-stager tests pass 12/12, and plan full/worktree/actual-base checks plus 31 checker tests pass. Run 49699781006 also has one separate MacPorts installer timeout at its unchanged 300-second cap and ARM Mac runner-acquisition cancellations before steps. Fresh exact-head five-platform validation is required. Legacy remains default and acceptance gates remain open. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-15 | S0, S1, S2, S3, S4, S5, S6, S7, DOC, PLAN-SYNC, LINUX-X64, LINUX-ARM64, APPIMAGE-X64, SNAP-AMD64, WIN-X64, MAC-ARM64, MAC-X64 | Refine compact renderer API and surface readiness | Consolidate offscreen creation on `OffscreenOptions`; expose the document painter only after a submitted RHI frame and clear it on release/failure. The existing Python unpainted-canvas regression passes; `lcunittest` passes 750 with one explicit renderer-profile skip and `lcrenderertest` passes 80/80 locally. Renderer/CI-helper scripts pass 581 with 11 expected macOS skips. Intel source C++ Release flags use `-O0 -DNDEBUG`; assertion mode and 300/1,200-second command/profile ceilings are unchanged. Fresh hosted qualification is pending. Legacy remains default and acceptance gates remain open. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-15 | S0, S1, S2, S3, S4, S5, S6, S7, DOC, PLAN-SYNC, LINUX-X64, LINUX-ARM64, APPIMAGE-X64, SNAP-AMD64, WIN-X64, MAC-ARM64, MAC-X64 | Bound Intel combined-host qualification | The Intel combined-host tests-ON build exhausted its budget compiling duplicate unit tests. The tests-OFF combined host now builds and exercises both Python-enabled hosts. Separate UI and CLI lanes retain their test coverage. Legacy remains default and acceptance remains open. Exemption: .gitignore retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |

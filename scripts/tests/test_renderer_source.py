@@ -666,7 +666,7 @@ class SourceBuildTests(unittest.TestCase):
                 patch.object(runner.time,'time',return_value=1700000000.9):directory=self.execute()
         record=json.loads((directory/'source-build.json').read_text())
         self.assertIs(record['phase_or_platform_accepted'],False)
-        self.assertEqual(sorted({'S.A','S.B'}|runner.TGA_TEST_IDS|runner.GLEW_TEST_IDS|runner.LIFETIME_TEST_IDS),record['cpu_executed_ids']);self.assertEqual(8,len(self.commands))
+        self.assertEqual(sorted({'S.A','S.B'}|runner.TGA_TEST_IDS|runner.GLEW_TEST_IDS|runner.LIFETIME_TEST_IDS),record['cpu_executed_ids']);self.assertEqual(9,len(self.commands))
         for command,env in self.commands:
             self.assertNotIn('GTEST_FILTER',env);self.assertEqual('1700000000',env['SOURCE_DATE_EPOCH'])
         configure=self.commands[0][0];build=self.commands[1][0]
@@ -674,7 +674,7 @@ class SourceBuildTests(unittest.TestCase):
             self.assertIn('-D'+flag+':BOOL=OFF',configure)
         self.assertEqual('lcrenderertest',build[build.index('--target')+1])
         self.assertEqual([*record['source_checks']['required_targets'],'lcrenderer_source_checks'],
-                         [command[command.index('--target')+1] for command,_ in self.commands[1:6]])
+                         [command[command.index('--target')+1] for command,_ in self.commands[1:7]])
         self.assertEqual(1200,record['profile_budget_seconds'])
         self.assertEqual(record['profile_budget_seconds']-record['command_timeout_seconds'],
                          record['source_build_budget_seconds'])
@@ -702,14 +702,15 @@ class SourceBuildTests(unittest.TestCase):
         def command(argv,where,timeout,env):
             observed.append((where.name,timeout))
             return self.command(argv,where,timeout,env)
-        with patch.object(runner.time,'monotonic',side_effect=[0,0,100,200,310,550,860,870,880]), \
+        with patch.object(runner.time,'monotonic',side_effect=[0,0,100,200,310,550,600,860,870,880]), \
                 patch.object(runner,'rhi_selection',return_value=self.selected), \
                 patch.object(runner,'run_command',side_effect=command):
             directory=runner.build_rhi_source(self.args)
         self.assertEqual(['configure','compile-lcrenderertest','compile-lcrenderer_headercheck',
-                          'compile-lcviewer_cpu_headercheck','compile-lcunittest','compile-lcrenderer_source_checks',
+                          'compile-lcrenderer_api_headercheck','compile-lcviewer_cpu_headercheck',
+                          'compile-lcunittest','compile-lcrenderer_source_checks',
                           'cpu-discovery','cpu-tests'],[name for name,_ in observed])
-        for (_,actual),expected in zip(observed,(300,300,300,300,300,40,30,20)):
+        for (_,actual),expected in zip(observed,(300,300,300,300,300,300,40,30,20)):
             self.assertAlmostEqual(expected,actual)
             self.assertTrue(0<actual<=300)
         record=json.loads((directory/'source-build.json').read_text())
@@ -736,7 +737,7 @@ class SourceBuildTests(unittest.TestCase):
             directory=self.execute()
         prebuild.assert_not_called()
         commands=json.loads((directory/'source-build.json').read_text())['commands']
-        self.assertEqual(8,len(commands))
+        self.assertEqual(9,len(commands))
 
     def test_source_rejects_missing_aggregate_dependency_before_compilation(self):
         def command(argv,where,timeout,env):
@@ -858,7 +859,7 @@ def library_graph(build,flags):
     if flags['WITH_UNITTESTS']:names+=['lcunittest','lcbuildcontracttest','lcviewer_cpu_headercheck']
     if flags['WITH_LEGACY_OPENGL_RENDERER']:names+=['lcviewer_opengl']
     if flags['WITH_RHI_RENDERER']:names+=['lcrenderer_rhi']
-    if flags.get('WITH_RENDERER_TESTS'):names+=['lcrenderertest','lcrenderer_headercheck','lcrenderer_source_checks']
+    if flags.get('WITH_RENDERER_TESTS'):names+=['lcrenderertest','lcrenderer_headercheck','lcrenderer_api_headercheck','lcrenderer_source_checks']
     if flags['WITH_PYTHONSCRIPT']:names+=['lcpythonscript','lcuipy_build_tree']
     for name in names:
         sources=[dict(path='lcviewernoqt/painters/opengl/createpainter.cpp' if name=='lcviewer_opengl' else name+'/fixture.cpp')]
@@ -880,14 +881,16 @@ def library_graph(build,flags):
             path.write_text(json.dumps(data))
         if name=='lcuipy_build_tree':
             (reply/(name+'.json')).write_text(json.dumps(dict(name=name,id=name+'::fixture',sources=[],type='UTILITY')))
-        if name=='lcunittest' or flags.get('WITH_RENDERER_TESTS') and name in ('lcrenderertest','lcrenderer_headercheck'):
+        if name=='lcunittest' or flags.get('WITH_RENDERER_TESTS') and name in (
+                'lcrenderertest','lcrenderer_headercheck','lcrenderer_api_headercheck'):
             path=reply/(name+'.json');data=json.loads(path.read_text())
-            data['type']='OBJECT_LIBRARY' if name=='lcrenderer_headercheck' else 'EXECUTABLE'
+            data['type']='OBJECT_LIBRARY' if name in ('lcrenderer_headercheck','lcrenderer_api_headercheck') else 'EXECUTABLE'
             path.write_text(json.dumps(data))
         if name=='lcrenderer_source_checks':
             (reply/(name+'.json')).write_text(json.dumps(dict(name=name,id=name+'::fixture',type='UTILITY',
                 dependencies=[dict(id=n+'::fixture') for n in (
-                    'lcrenderertest','lcrenderer_headercheck','lcviewer_cpu_headercheck','lcunittest')]))
+                    'lcrenderertest','lcrenderer_headercheck','lcrenderer_api_headercheck',
+                    'lcviewer_cpu_headercheck','lcunittest')]))
             )
     directory=build/'lcviewernoqt/cpu-headers';directory.mkdir(parents=True)
     template=(inventory.REPO_ROOT/runner.CPU_HEADER_TEMPLATE).read_text();sources=[];objects=[]
@@ -1990,7 +1993,7 @@ class LibraryMatrixTests(unittest.TestCase):
         self.args.case_cmake_option=['dual:CMAKE_TOOLCHAIN_FILE=/sdk/dual']
         directory=self.execute();record=json.loads((directory/'source-build.json').read_text())
         self.assertEqual(list(runner.LIBRARY_PROFILES),[r['profile'] for r in record['library_matrix']])
-        self.assertEqual(82,len(self.commands))
+        self.assertEqual(83,len(self.commands))
         for r in record['library_matrix']:
             self.assertEqual(sorted({'S.A','S.B'}|runner.TGA_TEST_IDS|runner.GLEW_TEST_IDS|runner.LIFETIME_TEST_IDS),r['base_cpu_ids']);self.assertIs(r['phase_or_platform_accepted'],False)
             self.assertEqual(2 if r['options']['WITH_PYTHONSCRIPT'] else 0,len(r['python_ids']))
@@ -2297,7 +2300,7 @@ class ProductionBuildTests(unittest.TestCase):
 
 
 class SourceCheckGraphTests(unittest.TestCase):
-    required=('lcrenderertest','lcrenderer_headercheck','lcviewer_cpu_headercheck','lcunittest')
+    required=('lcrenderertest','lcrenderer_headercheck','lcrenderer_api_headercheck','lcviewer_cpu_headercheck','lcunittest')
 
     def setUp(self):
         temporary=tempfile.TemporaryDirectory(prefix='renderer-source-check-graph-');self.addCleanup(temporary.cleanup)
@@ -2311,7 +2314,7 @@ class SourceCheckGraphTests(unittest.TestCase):
 
     def write(self,value):self.path.write_text(json.dumps(value))
 
-    def test_owned_aggregate_keeps_all_four_exact_direct_targets(self):
+    def test_owned_aggregate_keeps_all_five_exact_direct_targets(self):
         graph=self.check()
         expected={name:name+'::fixture' for name in self.required}
         self.assertEqual('lcrenderer_source_checks::fixture',graph['target'])

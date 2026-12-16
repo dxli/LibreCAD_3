@@ -466,7 +466,7 @@ if(WITH_RENDERER_TESTS)
     endif()
     # One graph avoids repeated MSBuild invocations/relinks for shared targets.
     add_custom_target(lcrenderer_source_checks DEPENDS
-        lcrenderertest lcrenderer_headercheck lcviewer_cpu_headercheck lcunittest)
+        lcrenderertest lcrenderer_headercheck lcrenderer_api_headercheck lcviewer_cpu_headercheck lcunittest)
 endif()
 
 if(MSVC)

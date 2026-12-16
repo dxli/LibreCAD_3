@@ -42,13 +42,18 @@ tests pass 12/12, and plan full/worktree/actual-base checks plus 31 checker test
 pass. Fresh exact-head validation is pending. Legacy remains default and
 acceptance gates remain open.
 
-### PR #453 RHI API boundaries — 2026-12-15
+### PR #453 RHI API boundaries — 2026-12-16
 
 Shared device identity and backend selection now live in a Qt-free header.
 Widget rendering and the executor no longer import the offscreen host API.
-Statistics have a separate Qt-free header. Existing callers
-can continue including the offscreen header. The standalone header check and
-all 80 native Metal renderer tests pass locally. Legacy remains the default
+Statistics have a separate Qt-free header. Existing callers can continue
+including the offscreen header. Backend identity now has its own `api.h`, and
+`deviceinfo.h` no longer depends on viewer renderer-selection policy. UI and
+CLI translate selection at their host boundary. A C++14 compile check includes
+only the RHI directory and is required by the source-check aggregate and input
+manifest. The local build passes, all 80 native Metal renderer tests pass, and
+the full script suite passes 946 tests with 12 expected macOS skips. Fresh
+exact-head five-platform validation is pending. Legacy remains the default
 and acceptance gates remain open.
 
 ### PR #453 staged UI and source analysis — 2026-12-15

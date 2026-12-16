@@ -180,12 +180,12 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderBuildTest.TextPainterRendersRetainedGlyphsInOrder',
 })
 RHI_REQUIRED_INPUTS = frozenset({
-    'lcrenderer/rhi/renderer.cpp', 'lcrenderer/rhi/deviceinfo.h', 'lcrenderer/rhi/renderstats.h', 'lcrenderer/rhi/device.cpp', 'lcrenderer/rhi/executor.cpp',
+    'lcrenderer/rhi/renderer.cpp', 'lcrenderer/rhi/api.h', 'lcrenderer/rhi/deviceinfo.h', 'lcrenderer/rhi/renderstats.h', 'lcrenderer/rhi/device.cpp', 'lcrenderer/rhi/executor.cpp',
     'lcrenderer/rhi/buildidentity.cpp', 'lcrenderer/rhi/buildidentity.h',
     'lcrenderer/rhi/tests/production-build.json.in',
     'lcrenderer/rhi/executor_p.h',
     'lcrenderer/rhi/shader.cpp', 'lcrenderer/rhi/shader_p.h', 'lcrenderer/rhi/device_p.h',
-    'lcrenderer/rhi/tests/buildtest.cpp', 'lcrenderer/rhi/tests/faults_p.h', 'lcrenderer/rhi/tests/provenance.h',
+    'lcrenderer/rhi/tests/buildtest.cpp', 'lcrenderer/rhi/tests/apiheadercheck.cpp', 'lcrenderer/rhi/tests/faults_p.h', 'lcrenderer/rhi/tests/provenance.h',
     'lcrenderer/rhi/tests/applicationtest.cpp', 'lcrenderer/rhi/tests/nativefixture.h',
     'lcrenderer/rhi/tests/texttest.cpp',
     'lcrenderer/rhi/tests/imagetest.cpp',
@@ -751,10 +751,10 @@ def owns_test_source(target,expected):
 
 
 def source_check_graph(build):
-    """Bind the one source-check build to its four explicit graph dependencies."""
+    """Bind the one source-check build to its five explicit graph dependencies."""
     targets=source_targets(build);target=targets.get('lcrenderer_source_checks',{})
     required={name:targets.get(name,{}).get('id') for name in
-        ('lcrenderertest','lcrenderer_headercheck','lcviewer_cpu_headercheck','lcunittest')}
+        ('lcrenderertest','lcrenderer_headercheck','lcrenderer_api_headercheck','lcviewer_cpu_headercheck','lcunittest')}
     edges=target.get('dependencies',[]);ids=[edge.get('id') for edge in edges if isinstance(edge,dict)]
     if (target.get('type')!='UTILITY' or target.get('isGeneratorProvided',False) is not False or
             target.get('artifacts') or target.get('compileGroups') or
@@ -887,7 +887,7 @@ def library_profile_graph(build,flags,hosts=False):
               'luacmdinterface':cli,'persistence':flags['WITH_PERSISTENCE'],'dxfrw':flags['WITH_PERSISTENCE'],
               'lcpythonscript':flags['WITH_PYTHONSCRIPT'],'lcuipy':False,
               'lcuipy_build_tree':flags['WITH_PYTHONSCRIPT'],
-              'lcrenderertest':False,'lcrenderer_headercheck':False}
+              'lcrenderertest':False,'lcrenderer_headercheck':False,'lcrenderer_api_headercheck':False}
     for key,present in expected.items():
         if (key in targets)!=present:raise ValueError('Library matrix target mismatch: '+key)
     if not re.search(r'^LC_RENDERER_SOURCE_PCH:BOOL=ON$',cache,re.M):

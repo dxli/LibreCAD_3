@@ -124,7 +124,7 @@ function(lc_configure_renderer_identity)
         lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf
         lcrenderer/rhi/imageasset.cpp lcrenderer/rhi/imageasset_p.h
         lcviewernoqt/painters/pathhatchtile.h lcviewernoqt/painters/hatchtiler.cpp lcrenderer/rhi/CMakeLists.txt
-        lcrenderer/rhi/renderer.cpp lcrenderer/rhi/renderer.h lcrenderer/rhi/deviceinfo.h lcrenderer/rhi/renderstats.h lcrenderer/rhi/device.cpp lcrenderer/rhi/device_p.h
+        lcrenderer/rhi/renderer.cpp lcrenderer/rhi/renderer.h lcrenderer/rhi/api.h lcrenderer/rhi/deviceinfo.h lcrenderer/rhi/renderstats.h lcrenderer/rhi/device.cpp lcrenderer/rhi/device_p.h
         lcrenderer/rhi/executor.cpp lcrenderer/rhi/executor_p.h
         lcrenderer/rhi/pipelinecache.cpp lcrenderer/rhi/pipelinecache_p.h
         lcrenderer/rhi/shader.cpp lcrenderer/rhi/shader_p.h
@@ -133,9 +133,9 @@ function(lc_configure_renderer_identity)
         lcrenderer/rhi/shaders/analytic_line.vert lcrenderer/rhi/shaders/analytic_line.frag
         lcrenderer/rhi/shaders/coverage_boundary.vert lcrenderer/rhi/shaders/coverage_boundary.frag
         lcrenderer/rhi/shaders/image.vert lcrenderer/rhi/shaders/image.frag
-        lcrenderer/rhi/tests/buildtest.cpp lcrenderer/rhi/tests/applicationtest.cpp
+        lcrenderer/rhi/tests/buildtest.cpp lcrenderer/rhi/tests/apiheadercheck.cpp lcrenderer/rhi/tests/applicationtest.cpp
         lcrenderer/rhi/tests/texttest.cpp lcrenderer/rhi/tests/imagetest.cpp
-        lcrenderer/rhi/tests/nativefixture.h lcrenderer/rhi/tests/faults_p.h lcrenderer/rhi/tests/headercheck.cpp
+        lcrenderer/rhi/tests/nativefixture.h lcrenderer/rhi/tests/faults_p.h lcrenderer/rhi/tests/headercheck.cpp lcrenderer/rhi/tests/apiheadercheck.cpp
         lcrenderer/rhi/tests/provenance.h lcrenderer/rhi/tests/build.json.in
         lcrenderer/rhi/spike/cmake/LegacyQtMacSdk.cmake)
     list(SORT _rhi_inputs)
@@ -225,6 +225,9 @@ function(lc_configure_renderer_identity)
         target_include_directories(lcrenderer_headercheck PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/lcviewernoqt")
         set_target_properties(lcrenderer_headercheck PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED ON)
+        add_library(lcrenderer_api_headercheck OBJECT tests/apiheadercheck.cpp)
+        target_include_directories(lcrenderer_api_headercheck PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+        set_target_properties(lcrenderer_api_headercheck PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED ON)
     endif()
 endfunction()
 lc_configure_renderer_identity()
