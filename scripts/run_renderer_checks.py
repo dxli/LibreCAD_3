@@ -2067,31 +2067,35 @@ def case_observations(selection, tests, property_prefix):
 
 @contextlib.contextmanager
 def legacy_smoke_application(app, directory, environment):
-    """Use Qt's software WGL provider for the isolated Windows legacy process."""
+    """Use the pinned software WGL provider for the isolated Windows legacy process."""
     if sys.platform != 'win32':
         yield app, environment, None
         return
-    root = environment.get('QT_ROOT_DIR')
+    from restore_renderer_mesa_windows import checked_pin, verify
+    root = environment.get('R1_MESA_ROOT')
     if not root:
-        raise ValueError('Windows legacy smoke requires the selected Qt SDK')
-    provider = Path(root) / 'bin' / 'opengl32sw.dll'
-    if not provider.is_file():
-        raise ValueError('Windows legacy smoke requires Qt software OpenGL')
-    provider_hash = sha256(provider.read_bytes())
+        raise ValueError('Windows legacy smoke requires the pinned Mesa provider')
+    provider = Path(root)
+    pin = checked_pin()
+    verify(provider, pin)
     app_hash = sha256(app.read_bytes())
-    # GLEW imports opengl32.dll directly. Give both Qt and GLEW the same WGL
-    # implementation in an isolated application directory.
+    # GLEW imports opengl32.dll directly. Stage the complete WGL pair
+    # beside the isolated executable so Qt and GLEW share one provider.
     with tempfile.TemporaryDirectory(prefix='legacy-wgl-', dir=directory) as temp:
         staged = Path(temp) / app.name
-        library = Path(temp) / 'opengl32.dll'
         shutil.copy2(app, staged)
-        shutil.copy2(provider, library)
-        if sha256(staged.read_bytes()) != app_hash or sha256(library.read_bytes()) != provider_hash:
-            raise ValueError('Windows legacy smoke staging changed its inputs')
-        env = dict(environment, QT_OPENGL='software', QT_OPENGL_DLL='opengl32',
+        for name, item in pin['files'].items():
+            library = Path(temp) / name
+            shutil.copy2(provider / name, library)
+            if sha256(library.read_bytes()) != item['sha256']:
+                raise ValueError('Windows legacy smoke staging changed its inputs')
+        if sha256(staged.read_bytes()) != app_hash:
+            raise ValueError('Windows legacy smoke executable changed')
+        env = dict(environment, QT_OPENGL='software', QT_OPENGL_DLL='opengl32', GALLIUM_DRIVER='llvmpipe',
                    PATH=os.pathsep.join(filter(None, (str(app.parent), environment.get('PATH')))))
-        yield staged, env, dict(provider='qt-opengl32sw', sha256=provider_hash)
-        if sha256(provider.read_bytes()) != provider_hash or sha256(app.read_bytes()) != app_hash:
+        yield staged, env, dict(provider='mesa-wgl', version=pin['version'], files=pin['files'])
+        verify(provider, pin)
+        if sha256(app.read_bytes()) != app_hash:
             raise ValueError('Windows legacy smoke inputs changed during execution')
 
 

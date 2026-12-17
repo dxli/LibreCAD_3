@@ -23,24 +23,28 @@ import validate_renderer_inventory as inventory
 class CaseObservationTests(unittest.TestCase):
     def test_windows_legacy_provider_is_scoped_and_bound_to_inputs(self):
         with tempfile.TemporaryDirectory() as temp:
-            root=Path(temp);qt=root/'qt';(qt/'bin').mkdir(parents=True)
+            root=Path(temp);mesa=root/'mesa';mesa.mkdir()
             app=root/'librecad.exe';app.write_bytes(b'application')
-            provider=qt/'bin/opengl32sw.dll'
-            env={'QT_ROOT_DIR':str(qt),'PATH':'original'}
-            with patch.object(runner.sys,'platform','win32'):
-                with self.assertRaisesRegex(ValueError,'requires Qt software'):
-                    with runner.legacy_smoke_application(app,root,env): pass
-                provider.write_bytes(b'mesa')
+            files={'opengl32.dll':b'gl','libgallium_wgl.dll':b'gallium'}
+            for name,data in files.items():(mesa/name).write_bytes(data)
+            pin=dict(version='fixture',files={name:dict(sha256=runner.sha256(data)) for name,data in files.items()})
+            env={'R1_MESA_ROOT':str(mesa),'PATH':'original'}
+            with patch.object(runner.sys,'platform','win32'), \
+                 patch('restore_renderer_mesa_windows.checked_pin',return_value=pin), \
+                 patch('restore_renderer_mesa_windows.verify') as verify:
+                with self.assertRaisesRegex(ValueError,'requires the pinned Mesa'):
+                    with runner.legacy_smoke_application(app,root,{}): pass
                 with runner.legacy_smoke_application(app,root,env) as (staged,child,receipt):
                     self.assertEqual(app.read_bytes(),staged.read_bytes())
-                    self.assertEqual(provider.read_bytes(),(staged.parent/'opengl32.dll').read_bytes())
+                    for name,data in files.items():self.assertEqual(data,(staged.parent/name).read_bytes())
                     self.assertEqual('opengl32',child['QT_OPENGL_DLL'])
-                    self.assertEqual('software',child['QT_OPENGL'])
-                    self.assertEqual(runner.sha256(b'mesa'),receipt['sha256'])
+                    self.assertEqual('llvmpipe',child['GALLIUM_DRIVER'])
+                    self.assertEqual(pin['files'],receipt['files'])
                     staged_dir=staged.parent
                 self.assertFalse(staged_dir.exists())
+                self.assertEqual(2,verify.call_count)
                 with self.assertRaisesRegex(ValueError,'inputs changed'):
-                    with runner.legacy_smoke_application(app,root,env): provider.write_bytes(b'changed')
+                    with runner.legacy_smoke_application(app,root,env): app.write_bytes(b'changed')
 
     def test_text_observations_require_bounded_metrics_and_exact_bindings(self):
         selection=inventory.select_case_requirements(inventory.validate_case_manifest(),'R3',

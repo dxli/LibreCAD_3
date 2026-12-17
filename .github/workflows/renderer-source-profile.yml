@@ -239,6 +239,16 @@ jobs:
           with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:out.write(''.join(key+'='+selected[key]+'\n' for key in required))
           Path('build-r1/msvc-environment.json').write_text(json.dumps(dict(evidence_kind='renderer-msvc-environment',
               script=str(script),script_sha256=hashlib.sha256(script.read_bytes()).hexdigest(),exported_keys=list(required)),indent=2)+'\n')
+      - name: Restore pinned Windows legacy WGL inputs
+        if: runner.os == 'Windows' && inputs.contract_scope == 'ui' && inputs.tests == 'ON'
+        run: |
+          import os, subprocess, sys
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])/'renderer-r1-mesa'
+          subprocess.run([sys.executable,'-B','scripts/restore_renderer_mesa_windows.py',
+                          '--destination',str(root)],check=True,
+                         stdout=Path('build-r1/mesa-restore.json').open('wb'))
+          with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:out.write('R1_MESA_ROOT='+str(root)+'\n')
       - name: Restore pinned Windows software Vulkan inputs
         if: runner.os == 'Windows' && (inputs.tests == 'ON' || inputs.contract_scope == 'ui' || inputs.contract_scope == 'both')
         run: |
