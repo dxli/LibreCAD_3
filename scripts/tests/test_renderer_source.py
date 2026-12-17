@@ -131,6 +131,23 @@ class KernelObjectTests(unittest.TestCase):
         self.assertEqual(65,len(objects));self.assertEqual(65,len(set(objects)))
         self.assertTrue(all(path.startswith('lckernel/CMakeFiles/lckernel.dir/') for path in objects))
 
+    def test_unit_test_objects_use_their_own_graph_and_reject_foreign_outputs(self):
+        owner=self.build/'unittest/CMakeFiles/lcunittest.dir'
+        for entry in self.entries:
+            entry['output']=str(owner/Path(entry['output']).name)
+        self.target['paths']['build']='unittest'
+        self.write()
+        with patch.object(runner,'source_targets',return_value={'lcunittest':self.target}):
+            outputs=runner.source_object_targets(self.build,'lcunittest')
+            self.assertEqual(65,len(outputs))
+            self.assertTrue(all(p.startswith('unittest/CMakeFiles/lcunittest.dir/') for p in outputs))
+            with self.assertRaisesRegex(ValueError,'Unknown source object target'):
+                runner.source_object_targets(self.build,'foreign')
+            self.entries[0]['output']=str(self.build/'lckernel/CMakeFiles/lckernel.dir/foreign.o')
+            self.write()
+            with self.assertRaisesRegex(ValueError,'Foreign, escaping or duplicate'):
+                runner.source_object_targets(self.build,'lcunittest')
+
     def test_private_cache_requires_its_exact_owned_source_output_pair(self):
         owner=self.build/'lckernel/CMakeFiles/lckernel.dir'
         source=owner/'cmake_pch.hxx.cxx';output=owner/'cmake_pch.hxx.pch'
@@ -1471,11 +1488,12 @@ class HostSourceTests(unittest.TestCase):
             with self.subTest(platform=platform,kind=kind),patch.object(runner,'native_platform',return_value=platform):
                 self.args.platform=platform;self.args.host_kind=kind
                 self.args.host_profile='dual-python';self.args.host_tests='ON';self.commands=[]
-                directory=self.execute()
+                with patch.object(runner,'source_object_targets',return_value=['unittest/CMakeFiles/lcunittest.dir/test'+str(i)+'.o' for i in range(9)]):
+                    directory=self.execute()
                 builds=[c[c.index('--target')+1:c.index('--parallel')] for c,e in self.commands if '--target' in c]
                 widget_build=next(targets for targets in builds if targets[0]=='lcui_widgets_objects')
                 if platform=='MAC-X64':
-                    self.assertEqual(['lcui_widgets_objects'],widget_build)
+                    self.assertEqual('lcui_widgets_objects',widget_build[0])
                     test_targets=next(targets for targets in builds if targets[0]=='lcunittest')
                     self.assertEqual(['lcunittest','lcviewer_cpu_headercheck'],test_targets)
                     host_targets=next(targets for targets in builds if targets[0]=='librecad')
@@ -1504,8 +1522,11 @@ class HostSourceTests(unittest.TestCase):
                     any('/lcui_objects.dir/' in target for target in c[c.index('--target')+1:c.index('--parallel')])]
                 if platform=='MAC-X64':
                     object_batches=[c[c.index('--target')+1:c.index('--parallel')] for c in object_commands]
-                    self.assertEqual(runner.host_object_batches(directory/'build','lcui_objects'),object_batches)
-                    self.assertTrue(all(len(batch)<=14 for batch in object_batches))
+                    ui_batches=runner.host_object_batches(directory/'build','lcui_objects')
+                    self.assertEqual(ui_batches,[[p for p in batch if '/lcui_objects.dir/' in p] for batch in object_batches])
+                    self.assertTrue(all(len(batch)<=14 for batch in ui_batches))
+                    scheduled=[p for batch in object_batches+[widget_build] for p in batch if '/lcunittest.dir/' in p]
+                    self.assertEqual(['unittest/CMakeFiles/lcunittest.dir/test'+str(i)+'.o' for i in range(9)],scheduled)
                     object_command=object_commands[0]
                 else:
                     object_command=next(c for c,e in self.commands if '--target' in c and c[c.index('--target')+1]=='lcui_objects')

@@ -13,7 +13,9 @@ this checkout's unrelated changes; distinguish it from published candidates.
 ### PR #453 Intel UI build scheduling — 2026-12-17
 
 The combined Intel widget and unit-test build reached the 300-second command
-limit. Schedule those targets separately under the existing profile deadline.
+limit. The separate builds then exhausted the 1,200-second profile budget.
+Distribute graph-owned unit-test objects across the bounded UI batches and
+widget command, then link the original test target. Both limits remain unchanged.
 Fresh hosted validation remains pending. Legacy and gates are unchanged.
 
 ### PR #453 Windows legacy WGL source smoke — 2026-12-17

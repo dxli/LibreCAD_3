@@ -559,9 +559,10 @@ def source_parallelism():
     return str(max(1,min(4,os.cpu_count() or 1)))
 
 
-def kernel_object_targets(build):
-    """Bind Ninja's objects and private cache bijectively to the kernel graph."""
-    build=build.resolve();target=source_targets(build)['lckernel'];groups=target.get('compileGroups',[])
+def source_object_targets(build, name):
+    """Bind Ninja objects and private caches bijectively to an owned source graph."""
+    if name not in ('lckernel','lcunittest'):raise ValueError('Unknown source object target')
+    build=build.resolve();target=source_targets(build)[name];groups=target.get('compileGroups',[])
     sources=set()
     for item in target.get('sources',[]):
         if 'compileGroupIndex' not in item:continue
@@ -574,7 +575,7 @@ def kernel_object_targets(build):
     directory=Path(target['paths']['build'])
     if not sources or directory.is_absolute() or '..' in directory.parts:
         raise ValueError('Missing/foreign kernel source graph')
-    owner=build/directory/'CMakeFiles/lckernel.dir';objects={}
+    owner=build/directory/'CMakeFiles'/(name+'.dir');objects={}
     entries=read_json(build/'compile_commands.json')
     if not isinstance(entries,list):raise ValueError('Missing kernel compilation database')
     for item in entries:
@@ -594,6 +595,10 @@ def kernel_object_targets(build):
         objects[source]=output
     if objects.keys()!=sources:raise ValueError('Incomplete kernel source/object mapping')
     return sorted(path.relative_to(build).as_posix() for path in objects.values())
+
+
+def kernel_object_targets(build):
+    return source_object_targets(build,'lckernel')
 
 
 def prebuild_cold_kernel(cmake,build,step,workers=None):
@@ -1623,7 +1628,8 @@ def build_host_source(args):
     else:
         for name in libraries:
             step([cmake,'--build',str(build),'--config','Release','--target',name,'--parallel',host_workers],'library-'+name)
-    # Share the ARM Mac graph. Intel combined widget/test builds can exceed the command cap.
+    # Share the ARM Mac graph. On Intel, overlap test objects with UI objects
+    # in bounded commands to preserve the total profile budget.
     for label,names in (('ui-bindings',['lcui_bindings_objects'] if ui else []),
             ('ui-objects',['lcui_objects'] if ui else []),
             ('ui-widgets',(['lcui_widgets_objects'] if ui else [])+
@@ -1642,9 +1648,19 @@ def build_host_source(args):
             if args.platform=='MAC-X64' and label=='ui-objects':
                 # Bound each C++ batch separately; one cold object target can
                 # exceed 300 s on the Intel runner even when all objects finish.
-                for index,targets in enumerate(host_object_batches(build,'lcui_objects'),1):
-                    step([cmake,'--build',str(build),'--config','Release','--target',*targets,
+                batches=host_object_batches(build,'lcui_objects')
+                test_objects=source_object_targets(build,'lcunittest') if tests else []
+                # The widget target supplies its own bounded build below. Spread
+                # test compilation across UI batches and the widget command.
+                stride=(len(test_objects)+len(batches))//(len(batches)+1)
+                for index,targets in enumerate(batches,1):
+                    extra=test_objects[(index-1)*stride:index*stride]
+                    step([cmake,'--build',str(build),'--config','Release','--target',*targets,*extra,
                           '--parallel',workers],'ui-objects-'+str(index))
+                pending_test_objects=test_objects[len(batches)*stride:]
+            elif args.platform=='MAC-X64' and label=='ui-widgets' and tests:
+                step([cmake,'--build',str(build),'--config','Release','--target',*names,*pending_test_objects,
+                      '--parallel',workers],label)
             else:
                 step([cmake,'--build',str(build),'--config','Release','--target',*names,'--parallel',workers],label)
     if install:
