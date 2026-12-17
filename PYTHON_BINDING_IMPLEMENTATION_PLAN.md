@@ -1,5 +1,9 @@
 # Python binding implementation plan
 
+**PR #453 Intel shared UI scheduling (2026-12-17).** Distribute owned UI
+objects across bounded builds. Python contracts and acceptance gates remain
+unchanged. Hosted validation is pending.
+
 **PR #453 Windows Mesa source provider (2026-12-17).** Pin the newer Mesa
 WGL binaries for legacy source smoke. Python contracts and gates remain
 unchanged. Hosted validation is pending.
@@ -3591,6 +3595,7 @@ the specific next action.
 
 | Review date | Affected gates | Plan change | Validation scope |
 |---|---|---|---|
+| 2026-12-17 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Balance Intel UI objects | Retain original targets and profile limits. Python contracts and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-17 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Pin Windows Mesa source smoke | Verify archive and WGL DLL identities for the isolated legacy smoke. Python contracts and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-17 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Schedule Intel UI test objects with UI batches | Keep command and profile caps unchanged. Python contracts and gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-17 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Scope Windows legacy software WGL | Stage the selected Qt software DLL for source smoke and retain geometry checks. Python contracts and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |

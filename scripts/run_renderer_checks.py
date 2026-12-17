@@ -1630,39 +1630,27 @@ def build_host_source(args):
             step([cmake,'--build',str(build),'--config','Release','--target',name,'--parallel',host_workers],'library-'+name)
     # Share the ARM Mac graph. On Intel, overlap test objects with UI objects
     # in bounded commands to preserve the total profile budget.
-    for label,names in (('ui-bindings',['lcui_bindings_objects'] if ui else []),
+    stages=(('ui-bindings',['lcui_bindings_objects'] if ui else []),
             ('ui-objects',['lcui_objects'] if ui else []),
-            ('ui-widgets',(['lcui_widgets_objects'] if ui else [])+
-                (test_names if overlap_tests else [])),
-            ('hosts',host_targets),
-            ('tests',test_targets)):
+            ('ui-widgets',(['lcui_widgets_objects'] if ui else [])+(test_names if overlap_tests else [])),
+            ('hosts',host_targets),('tests',test_targets))
+    if args.platform=='MAC-X64' and ui:
+        # Widget and binding objects can compile alongside the shared UI objects
+        # once UIC has run. Balance owned Ninja outputs across the same commands.
+        groups=host_object_batches(build,'lcui_objects')
+        extra=[p for name in ('lcui_widgets_objects','lcui_bindings_objects')
+               for batch in host_object_batches(build,name) for p in batch]
+        if tests:extra+=source_object_targets(build,'lcunittest')
+        for index,group in enumerate(groups):
+            step([cmake,'--build',str(build),'--config','Release','--target',*group,*extra[index::len(groups)],
+                  '--parallel','24'],'ui-objects-'+str(index+1))
+        stages=stages[3:]
+    for label,names in stages:
         if names:
-            # Keep expensive Intel Mac UI objects, widgets, and tests within the command cap.
-            if overlap_tests and args.platform=='MAC-ARM64' and label=='ui-widgets':
-                workers='6'
-            elif args.platform=='MAC-X64' and label in ('ui-objects','ui-widgets'):
-                workers='24'
-            elif args.platform=='MAC-X64' and label=='tests':
-                workers='20'
+            if overlap_tests and label=='ui-widgets':workers='6'
+            elif args.platform=='MAC-X64' and label=='tests':workers='20'
             else:workers=host_workers
-            if args.platform=='MAC-X64' and label=='ui-objects':
-                # Bound each C++ batch separately; one cold object target can
-                # exceed 300 s on the Intel runner even when all objects finish.
-                batches=host_object_batches(build,'lcui_objects')
-                test_objects=source_object_targets(build,'lcunittest') if tests else []
-                # The widget target supplies its own bounded build below. Spread
-                # test compilation across UI batches and the widget command.
-                stride=(len(test_objects)+len(batches))//(len(batches)+1)
-                for index,targets in enumerate(batches,1):
-                    extra=test_objects[(index-1)*stride:index*stride]
-                    step([cmake,'--build',str(build),'--config','Release','--target',*targets,*extra,
-                          '--parallel',workers],'ui-objects-'+str(index))
-                pending_test_objects=test_objects[len(batches)*stride:]
-            elif args.platform=='MAC-X64' and label=='ui-widgets' and tests:
-                step([cmake,'--build',str(build),'--config','Release','--target',*names,*pending_test_objects,
-                      '--parallel',workers],label)
-            else:
-                step([cmake,'--build',str(build),'--config','Release','--target',*names,'--parallel',workers],label)
+            step([cmake,'--build',str(build),'--config','Release','--target',*names,'--parallel',workers],label)
     if install:
         # This C archive is installed by TinySpline but is not a CLI link
         # dependency. Build it before freezing binaries/testing; a later ALL

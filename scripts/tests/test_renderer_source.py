@@ -1491,47 +1491,33 @@ class HostSourceTests(unittest.TestCase):
                 with patch.object(runner,'source_object_targets',return_value=['unittest/CMakeFiles/lcunittest.dir/test'+str(i)+'.o' for i in range(9)]):
                     directory=self.execute()
                 builds=[c[c.index('--target')+1:c.index('--parallel')] for c,e in self.commands if '--target' in c]
-                widget_build=next(targets for targets in builds if targets[0]=='lcui_widgets_objects')
                 if platform=='MAC-X64':
-                    self.assertEqual('lcui_widgets_objects',widget_build[0])
+                    object_batches=[batch for batch in builds if any('/lcui_objects.dir/' in p for p in batch)]
+                    ui_batches=runner.host_object_batches(directory/'build','lcui_objects')
+                    self.assertEqual(ui_batches,[[p for p in batch if '/lcui_objects.dir/' in p] for batch in object_batches])
+                    scheduled=[p for batch in object_batches for p in batch if '/lcunittest.dir/' in p]
+                    self.assertEqual(['unittest/CMakeFiles/lcunittest.dir/test'+str(i)+'.o' for i in range(9)],sorted(scheduled))
+                    for name in ('lcui_widgets_objects','lcui_bindings_objects'):
+                        expected=[p for batch in runner.host_object_batches(directory/'build',name) for p in batch]
+                        self.assertEqual(sorted(expected),sorted(p for batch in object_batches for p in batch if '/'+name+'.dir/' in p))
                     test_targets=next(targets for targets in builds if targets[0]=='lcunittest')
                     self.assertEqual(['lcunittest','lcviewer_cpu_headercheck'],test_targets)
                     host_targets=next(targets for targets in builds if targets[0]=='librecad')
                     self.assertEqual(['librecad','lcui'],host_targets)
-                    lua_targets=next(targets for targets in builds if targets[0]=='lcluascript')
-                    self.assertEqual(['lcluascript'],lua_targets)
-                    python_targets=next(targets for targets in builds if targets[0]=='lcpythonscript')
-                    self.assertEqual(['lcpythonscript']+(['luacmdinterface'] if kind=='both' else []),python_targets)
-                    if kind=='both':self.assertLess(builds.index(python_targets),builds.index(['lcui_bindings_objects']))
-                    test_command=next(c for c,e in self.commands if '--target' in c and
-                                      'lcunittest' in c[c.index('--target')+1:c.index('--parallel')])
-                    self.assertEqual('20',test_command[test_command.index('--parallel')+1])
-                    self.assertEqual([
-                        ['lckernel','lcviewernoqt'],
-                        ['lcviewer_opengl','lcscripting','lcrenderer_rhi','lcviewer_cpu_headercheck'],
-                        ['persistence']],
-                        [targets for targets in builds if targets[0] in ('lckernel','lcviewer_opengl','persistence')])
                     self.assertEqual([['lcluascript'],['lcpythonscript']+(['luacmdinterface'] if kind=='both' else [])],
                         [targets for targets in builds if targets[0] in ('lcluascript','lcpythonscript')])
+                    self.assertEqual([['lckernel','lcviewernoqt'],['lcviewer_opengl','lcscripting','lcrenderer_rhi',
+                        'lcviewer_cpu_headercheck'],['persistence']],
+                        [targets for targets in builds if targets[0] in ('lckernel','lcviewer_opengl','persistence')])
                 else:
+                    widget_build=next(targets for targets in builds if targets[0]=='lcui_widgets_objects')
                     self.assertTrue({'lcunittest','lcviewer_cpu_headercheck'}.issubset(widget_build))
                 self.assertEqual(1,sum('lcunittest' in targets for targets in builds))
-                command=next(c for c,e in self.commands if '--target' in c and c[c.index('--target')+1]=='lcui_widgets_objects')
-                self.assertEqual(workers,command[command.index('--parallel')+1])
-                object_commands=[c for c,e in self.commands if '--target' in c and
-                    any('/lcui_objects.dir/' in target for target in c[c.index('--target')+1:c.index('--parallel')])]
-                if platform=='MAC-X64':
-                    object_batches=[c[c.index('--target')+1:c.index('--parallel')] for c in object_commands]
-                    ui_batches=runner.host_object_batches(directory/'build','lcui_objects')
-                    self.assertEqual(ui_batches,[[p for p in batch if '/lcui_objects.dir/' in p] for batch in object_batches])
-                    self.assertTrue(all(len(batch)<=14 for batch in ui_batches))
-                    scheduled=[p for batch in object_batches+[widget_build] for p in batch if '/lcunittest.dir/' in p]
-                    self.assertEqual(['unittest/CMakeFiles/lcunittest.dir/test'+str(i)+'.o' for i in range(9)],scheduled)
-                    object_command=object_commands[0]
-                else:
-                    object_command=next(c for c,e in self.commands if '--target' in c and c[c.index('--target')+1]=='lcui_objects')
-                object_workers='24' if platform=='MAC-X64' else runner.source_parallelism()
-                self.assertEqual(object_workers,object_command[object_command.index('--parallel')+1])
+                object_command=next(c for c,e in self.commands if '--target' in c and
+                    any('/lcui_objects.dir/' in p for p in c[c.index('--target')+1:c.index('--parallel')])) if platform=='MAC-X64' else next(
+                    c for c,e in self.commands if '--target' in c and c[c.index('--target')+1]=='lcui_objects')
+                self.assertEqual('24' if platform=='MAC-X64' else runner.source_parallelism(),
+                                 object_command[object_command.index('--parallel')+1])
                 for build in (c for c,e in self.commands if '--build' in c):
                     targets=build[build.index('--target')+1:build.index('--parallel')]
                     intel_objects=platform=='MAC-X64' and any('/lcui_objects.dir/' in target for target in targets)

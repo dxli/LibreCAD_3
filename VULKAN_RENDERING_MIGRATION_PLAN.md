@@ -10,6 +10,14 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 Intel shared UI scheduling — 2026-12-17
+
+The Intel UI source job rendered successfully but exhausted its profile
+deadline before installation. Distribute owned widget and binding objects
+alongside shared UI batches, retaining the original target links and test
+selection. The command and profile deadlines remain unchanged. Hosted
+validation is pending. Legacy stays default and all acceptance gates remain open.
+
 ### PR #453 Windows Mesa source provider — 2026-12-17
 
 The Qt software OpenGL provider loaded on Windows but lacked GLSL 1.40/1.50.
