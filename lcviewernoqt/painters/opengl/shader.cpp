@@ -132,6 +132,11 @@ unsigned int Shader::linkProgram(unsigned int vertexShaderID,
     if(fragmentShaderID!=0)
         glAttachShader(programID,fragmentShaderID);
 
+    // VertexArray::addBuffer assigns position to slot 0 and the path
+    // distance to slot 1. Drivers may otherwise choose different locations.
+    // Specialized shaders can override these bindings in variableBinder.
+    glBindAttribLocation(programID, 0, "pos");
+    glBindAttribLocation(programID, 1, "prev_distance");
     variableBinder(programID);
 
     glLinkProgram(programID);

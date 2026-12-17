@@ -10,6 +10,14 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 legacy vertex bindings — 2026-12-17
+
+Windows source smoke submits frames with Mesa but reports no fixture geometry.
+Bind legacy shader positions and path distances to the vertex buffer slots
+before linking, allowing specialized shaders to override the bindings.
+The native geometry assertion and timeouts remain unchanged. Fresh hosted
+validation is pending. Legacy stays default and all acceptance gates remain open.
+
 ### PR #453 Intel shared UI scheduling — 2026-12-17
 
 The Intel UI source job rendered successfully but exhausted its profile

@@ -228,6 +228,16 @@ class RendererBuildOptionsTests(unittest.TestCase):
         self.assertIn('createCairoImagePainter', cpu)
         self.assertIn('createOpenGLPainter', legacy)
 
+    def test_legacy_shader_bindings_match_vertex_layout(self):
+        shader = (ROOT/'lcviewernoqt/painters/opengl/shader.cpp').read_text()
+        link = shader[shader.index('unsigned int Shader::linkProgram('):]
+        self.assertLess(link.index('glBindAttribLocation(programID, 0, "pos")'),
+                        link.index('variableBinder(programID)'))
+        self.assertLess(link.index('glBindAttribLocation(programID, 1, "prev_distance")'),
+                        link.index('glLinkProgram(programID)'))
+        layout = (ROOT/'lcviewernoqt/painters/opengl/shape_entity.cpp').read_text()
+        self.assertLess(layout.index('layout.push<float>(3)'), layout.index('layout.push<float>(1)'))
+
     def test_generated_legacy_resource_directories_resolve_files(self):
         # Execute the actual CMake generation block, including normalization;
         # the pre-fix block loses both separators and cannot open either file.
