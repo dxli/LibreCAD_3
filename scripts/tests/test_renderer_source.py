@@ -1062,6 +1062,8 @@ class InstalledCliTests(unittest.TestCase):
     def test_cmake_installs_cli_and_gives_both_hosts_relative_loader_paths(self):
         root=(inventory.REPO_ROOT/'CMakeLists.txt').read_text()
         cli=(inventory.REPO_ROOT/'luacmdinterface/CMakeLists.txt').read_text()
+        self.assertIn('if(WIN32)\n    # Windows min/max macros',cli)
+        self.assertIn('target_compile_definitions(luacmdinterface PRIVATE NOMINMAX)',cli)
         self.assertIn('install(TARGETS luacmdinterface\n    ${LC_INSTALL_RUNTIME_DEPENDENCY_SET_ARGS}',cli)
         block=root.split('# library-to-library dependencies from each library\'s own directory.\n',1)[1].split('\n# On macOS, Python\'s embed target',1)[0]
         fixture=self.root/'rpath-fixture';fixture.mkdir()

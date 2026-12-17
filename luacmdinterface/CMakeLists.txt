@@ -93,6 +93,10 @@ endif()
 
 add_executable(luacmdinterface ${src} ${hdrs})
 target_include_directories(luacmdinterface PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+if(WIN32)
+    # Windows min/max macros otherwise expand std::min/max in Kaguya headers.
+    target_compile_definitions(luacmdinterface PRIVATE NOMINMAX)
+endif()
 
 # kaguya's headers use uint8_t without including <cstdint>; see the top-level
 # CMakeLists.txt. Applied here rather than project-wide so it cannot reach a C

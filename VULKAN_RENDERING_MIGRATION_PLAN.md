@@ -10,6 +10,12 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 Windows CLI macro isolation — 2026-12-17
+
+The Windows CLI source build exposed min/max macros expanding Kaguya's
+standard-library calls. Define NOMINMAX on the CLI target before any headers
+are included. Hosted validation remains pending. Legacy and gates are unchanged.
+
 ### PR #453 macOS source SDK relocation — 2026-12-16
 
 The ARM Mac installed widget smoke exposed a missing Qt framework search path.
