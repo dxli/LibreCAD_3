@@ -10,6 +10,14 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 Windows legacy WGL source smoke — 2026-12-17
+
+The hosted Windows UI smoke reported a missing GL version. Stage the pinned
+Qt SDK's software OpenGL DLL beside an isolated copy of the application so
+Qt and GLEW share the WGL provider. Bind the provider and executable hashes
+and retain the framebuffer geometry check. Native validation remains pending.
+Legacy stays default and all acceptance gates remain open.
+
 ### PR #453 Windows CLI macro isolation — 2026-12-17
 
 The Windows CLI source build exposed min/max macros expanding Kaguya's

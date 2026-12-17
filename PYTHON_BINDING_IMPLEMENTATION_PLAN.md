@@ -1,5 +1,9 @@
 # Python binding implementation plan
 
+**PR #453 Windows legacy WGL smoke (2026-12-17).** Scope the Qt software
+OpenGL provider to an isolated source-smoke application. Python contracts and
+acceptance gates remain unchanged. Hosted validation is pending.
+
 **PR #453 Windows CLI macro isolation (2026-12-17).** Define NOMINMAX on the
 CLI target to protect Kaguya calls. Python contracts, defaults and gates remain
 unchanged. Hosted validation is pending.
@@ -3579,6 +3583,7 @@ the specific next action.
 
 | Review date | Affected gates | Plan change | Validation scope |
 |---|---|---|---|
+| 2026-12-17 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Scope Windows legacy software WGL | Stage the selected Qt software DLL for source smoke and retain geometry checks. Python contracts and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-17 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Isolate Windows CLI min/max macros | Define NOMINMAX before CLI headers. Focused CMake regression passes. Python contracts and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Preserve selected Qt SDK RPATH for source installs | Keep the explicit SDK path during Python runtime staging; bundle staging retains its closure policy. Focused regression tests pass. Python contracts and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Share device capability checks | Widget and offscreen hosts share backend and device limit checks. Local Metal tests pass. Python contracts and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |

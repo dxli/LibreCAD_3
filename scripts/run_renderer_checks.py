@@ -2049,6 +2049,36 @@ def case_observations(selection, tests, property_prefix):
     return observed
 
 
+@contextlib.contextmanager
+def legacy_smoke_application(app, directory, environment):
+    """Use Qt's software WGL provider for the isolated Windows legacy process."""
+    if sys.platform != 'win32':
+        yield app, environment, None
+        return
+    root = environment.get('QT_ROOT_DIR')
+    if not root:
+        raise ValueError('Windows legacy smoke requires the selected Qt SDK')
+    provider = Path(root) / 'bin' / 'opengl32sw.dll'
+    if not provider.is_file():
+        raise ValueError('Windows legacy smoke requires Qt software OpenGL')
+    provider_hash = sha256(provider.read_bytes())
+    app_hash = sha256(app.read_bytes())
+    # GLEW imports opengl32.dll directly. Give both Qt and GLEW the same WGL
+    # implementation in an isolated application directory.
+    with tempfile.TemporaryDirectory(prefix='legacy-wgl-', dir=directory) as temp:
+        staged = Path(temp) / app.name
+        library = Path(temp) / 'opengl32.dll'
+        shutil.copy2(app, staged)
+        shutil.copy2(provider, library)
+        if sha256(staged.read_bytes()) != app_hash or sha256(library.read_bytes()) != provider_hash:
+            raise ValueError('Windows legacy smoke staging changed its inputs')
+        env = dict(environment, QT_OPENGL='software', QT_OPENGL_DLL='opengl32',
+                   PATH=os.pathsep.join(filter(None, (str(app.parent), environment.get('PATH')))))
+        yield staged, env, dict(provider='qt-opengl32sw', sha256=provider_hash)
+        if sha256(provider.read_bytes()) != provider_hash or sha256(app.read_bytes()) != app_hash:
+            raise ValueError('Windows legacy smoke inputs changed during execution')
+
+
 def run_legacy_contracts(args, host=None):
     """Run each legacy widget case in its own native application process."""
     selection=inventory.select_case_requirements(inventory.validate_case_manifest(),'R4',args.configuration)
@@ -2072,8 +2102,9 @@ def run_legacy_contracts(args, host=None):
     report_dir=host['directory'] if host else args.report_dir
     report_dir.mkdir(parents=True,exist_ok=True)
     directory=Path(tempfile.mkdtemp(prefix='legacy-',dir=report_dir)).resolve()
-    env=dict(os.environ,QT_QPA_PLATFORM=config['qpa'],LIBRECAD_SETTINGS_DIR=str(directory/'settings'))
-    commands=[];props={};builds=[]
+    env=dict(host['env'] if host else os.environ,QT_QPA_PLATFORM=config['qpa'],
+             LIBRECAD_SETTINGS_DIR=str(directory/'settings'))
+    commands=[];props={};builds=[];provider=None
     for row in selection['requirements']:
         variant=row['variant'];report=directory/(variant+'.json')
         inputs=corpus[variant]['inputs']
@@ -2087,18 +2118,19 @@ def run_legacy_contracts(args, host=None):
         request=inputs.get('renderer-request',{}).get('value','legacy-opengl')
         command=[str(app),'--renderer='+request,'--render-smoke=legacy','--legacy-case='+variant,
                  '--renderer-report='+str(report)]
-        if sys.platform=='linux':
-            xvfb=shutil.which('xvfb-run') if host else args.xvfb_run
-            if not xvfb:raise ValueError('Legacy widget smoke requires xvfb-run')
-            xvfb=Path(xvfb)
-            command=[str(xvfb.resolve(strict=True)),'-a',*command]
-        if host:
-            host['step'](command,'legacy-'+variant,environment=dict(host['env'],**{
-                'QT_QPA_PLATFORM':config['qpa'],'LIBRECAD_SETTINGS_DIR':str(directory/'settings')}))
-            commands.append(dict(command=command))
-        else:
-            where=directory/variant;where.mkdir()
-            commands.append(run_command(command,where,args.timeout,env))
+        with legacy_smoke_application(app,directory,env) as (executable,smoke_env,provider):
+            command[0]=str(executable)
+            if sys.platform=='linux':
+                xvfb=shutil.which('xvfb-run') if host else args.xvfb_run
+                if not xvfb:raise ValueError('Legacy widget smoke requires xvfb-run')
+                xvfb=Path(xvfb)
+                command=[str(xvfb.resolve(strict=True)),'-a',*command]
+            if host:
+                host['step'](command,'legacy-'+variant,environment=smoke_env)
+                commands.append(dict(command=command))
+            else:
+                where=directory/variant;where.mkdir()
+                commands.append(run_command(command,where,args.timeout,smoke_env))
         data=read_json(report)
         if data.get('schema')!=1 or data.get('kind')!='legacy-compatibility' or data.get('case')!=variant:
             raise ValueError('Invalid legacy widget report')
@@ -2110,7 +2142,7 @@ def run_legacy_contracts(args, host=None):
     (directory/'checks.json').write_text(json.dumps(dict(schema_version=1,evidence_kind='host-legacy-widget' if host else 'r4-legacy-widget',
         phase_or_platform_accepted=False,configuration=selection['configuration_id'] if not host else None,
         oracle_configuration=selection['configuration_id'],app_sha256=before,
-        build=builds[0],observations=observations,commands=commands,**helpers),indent=2)+'\n')
+        build=builds[0],observations=observations,commands=commands,provider=provider,**helpers),indent=2)+'\n')
     print('R4 legacy widget contracts: PASS; '+str(directory))
     return dict(report=str(directory/'checks.json'),sha256=sha256((directory/'checks.json').read_bytes()))
 
