@@ -170,6 +170,16 @@ class MachODependencyParsingTests(unittest.TestCase):
             commands,
         )
 
+    def test_only_explicit_system_sdk_rpath_survives_source_install(self):
+        binary=Path('/prefix/bin/librecad')
+        stager=RuntimeStager(Path('/prefix'),Path('/prefix/python'),Path('/prefix/lib'),
+            'otool','install_name_tool','codesign',binary,True,[],False,
+            keep_rpaths=[Path('/selected/sdk/lib')])
+        with patch.object(stager,'_rpaths',return_value=['@loader_path','/selected/sdk/lib','/foreign/lib']), \
+             patch.object(stager,'_run',return_value='') as run:
+            stager._remove_external_rpaths(binary)
+        self.assertEqual([call(['install_name_tool','-delete_rpath','/foreign/lib',str(binary)])],run.call_args_list)
+
     def test_external_library_keeps_short_install_name_and_rejects_collisions(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory).resolve(); library=root/'lib'; library.mkdir()

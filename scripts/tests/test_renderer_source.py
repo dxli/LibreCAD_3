@@ -1096,6 +1096,17 @@ endforeach()
                     actual=dict(line.split('=',1) for line in (build/'rpaths.txt').read_text().splitlines())
                     self.assertEqual({name:library if name in shared else host if name in hosts else 'untouched'
                                       for name in names},actual)
+                    if platform=='macos':
+                        sdk=fixture/'selected-sdk'/'lib'/'cmake'/'Qt6'
+                        result=subprocess.run(['cmake','-S',str(fixture),'-B',str(build)+'-sdk',
+                            '-DFIXTURE_APPLE=ON','-DFIXTURE_UNIX=ON','-DFIXTURE_TARGETS='+';'.join(names),
+                            '-DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON','-DQt6_DIR='+str(sdk)],
+                            capture_output=True,text=True,timeout=30)
+                        self.assertEqual(0,result.returncode,result.stdout+result.stderr)
+                        actual=dict(line.split('=',1) for line in (Path(str(build)+'-sdk')/'rpaths.txt').read_text().splitlines())
+                        qt=';'+str(sdk.parents[1])
+                        self.assertEqual({name:library+qt if name in shared else host+qt if name in hosts else 'untouched'
+                                          for name in names},actual)
 
     def test_windows_runtime_artifacts_and_actual_module_report_are_bound(self):
         (self.build/'CMakeCache.txt').write_text('CMAKE_INSTALL_BINDIR:PATH=bin\n')

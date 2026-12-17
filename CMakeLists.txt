@@ -506,18 +506,30 @@ elseif(UNIX)
     set(_lc_host_install_rpath "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
 endif()
 if(APPLE OR UNIX)
+    # CMake may omit framework directories from its automatic link-path RPATH
+    # on macOS. Opt-in system-SDK installs need the selected Qt frameworks too.
+    set(_lc_install_qt_rpath "")
+    if(APPLE AND CMAKE_INSTALL_RPATH_USE_LINK_PATH AND Qt6_DIR)
+        get_filename_component(_lc_install_qt_rpath "${Qt6_DIR}/../.." ABSOLUTE)
+    endif()
     foreach(_librecad_shared_target
             lckernel lcscripting persistence lcluascript lcpythonscript
             lcviewernoqt lcviewer_opengl lcui)
         if(TARGET ${_librecad_shared_target})
             set_target_properties(${_librecad_shared_target} PROPERTIES
                 INSTALL_RPATH "${_lc_shared_install_rpath}")
+            if(_lc_install_qt_rpath)
+                set_property(TARGET ${_librecad_shared_target} APPEND PROPERTY INSTALL_RPATH "${_lc_install_qt_rpath}")
+            endif()
         endif()
     endforeach()
     foreach(_librecad_host librecad luacmdinterface)
         if(TARGET ${_librecad_host})
             set_target_properties(${_librecad_host} PROPERTIES
                 INSTALL_RPATH "${_lc_host_install_rpath}")
+            if(_lc_install_qt_rpath)
+                set_property(TARGET ${_librecad_host} APPEND PROPERTY INSTALL_RPATH "${_lc_install_qt_rpath}")
+            endif()
         endif()
     endforeach()
 endif()

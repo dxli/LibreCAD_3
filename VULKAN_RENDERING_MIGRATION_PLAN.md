@@ -10,6 +10,14 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 macOS source SDK relocation — 2026-12-16
+
+The ARM Mac installed widget smoke exposed a missing Qt framework search path.
+For opt-in system-SDK installs, retain the selected Qt library RPATH through
+Python runtime staging. Bundle staging continues removing external RPATHs.
+Regression tests cover the selected path and removal of foreign paths. Legacy
+remains default and all acceptance gates remain open.
+
 ### PR #453 shared device requirements — 2026-12-16
 
 Validate the native backend, uniform and texture limits through one private

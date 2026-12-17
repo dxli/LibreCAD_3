@@ -296,6 +296,7 @@ class RuntimeStager:
         project_version: Optional[str] = None,
         relocate_python_runtime: Optional[Sequence[str]] = None,
         origin_capture: Optional[Sequence[Path]] = None,
+        keep_rpaths: Sequence[Path] = (),
     ) -> None:
         self.prefix = prefix.resolve()
         self.python_root = python_root.resolve()
@@ -315,6 +316,7 @@ class RuntimeStager:
         self.scan_directories = [path.resolve() for path in scan_directories]
         self.scan_frameworks = scan_frameworks
         self.search_directories = [path.resolve() for path in search_directories]
+        self.keep_rpaths = {str(path) for path in keep_rpaths}
         self.bundle_info_plist = bundle_info_plist
         self.changed: Set[Path] = set()
         self.staged: Set[Path] = set()
@@ -494,6 +496,8 @@ class RuntimeStager:
 
     def _remove_external_rpaths(self, binary: Path) -> None:
         for rpath in self._rpaths(binary):
+            if rpath in self.keep_rpaths:
+                continue
             if not rpath.startswith("/") or rpath.startswith(SYSTEM_PREFIXES):
                 continue
             if self._inside_prefix(Path(rpath)):
@@ -788,6 +792,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--defer-frameworks", action="store_true")
     parser.add_argument("--scan-directory", type=Path, action="append", default=[])
     parser.add_argument("--search-directory", type=Path, action="append", default=[])
+    parser.add_argument("--keep-rpath", type=Path, action="append", default=[])
     parser.add_argument("--scan-frameworks", action="store_true")
     parser.add_argument("--bundle-info-plist", type=Path)
     parser.add_argument("--origin-manifest", type=Path)
@@ -826,6 +831,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             arguments.project_version,
             arguments.relocate_python_runtime,
             arguments.origin_capture,
+            arguments.keep_rpath,
         ).stage()
     except (OSError, RuntimeError, ValueError) as error:
         print("macOS Python runtime staging failed: {}".format(error), file=sys.stderr)

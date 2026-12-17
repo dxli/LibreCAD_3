@@ -1,5 +1,9 @@
 # Python binding implementation plan
 
+**PR #453 macOS source SDK relocation (2026-12-16).** Preserve the selected Qt
+SDK RPATH during opt-in system-SDK install staging. Bundle staging retains its
+existing closure policy. Python contracts, defaults and gates remain unchanged.
+
 **PR #453 shared device requirements (2026-12-16).** Share device capability
 checks between RHI hosts. Python contracts, legacy defaults and gates remain
 unchanged.
@@ -3571,6 +3575,7 @@ the specific next action.
 
 | Review date | Affected gates | Plan change | Validation scope |
 |---|---|---|---|
+| 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Preserve selected Qt SDK RPATH for source installs | Keep the explicit SDK path during Python runtime staging; bundle staging retains its closure policy. Focused regression tests pass. Python contracts and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Share device capability checks | Widget and offscreen hosts share backend and device limit checks. Local Metal tests pass. Python contracts and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Share image validation and name cache limits | Recording, frame preparation, validation and decoding share CPU image policy. Local Metal and focused CPU tests pass. Python contracts and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-16 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Declare native renderer test Boost dependency | Propagate Boost.Log headers to isolated CAD drawable test builds. Local Metal and source checks pass. Hosted validation is pending. Python contracts, legacy defaults and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |

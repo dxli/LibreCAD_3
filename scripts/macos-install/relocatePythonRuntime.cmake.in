@@ -38,6 +38,12 @@ set(_python_stage_root
 set(_python_library_dir "${_install_prefix}/@CMAKE_INSTALL_LIBDIR@")
 file(GLOB _python_libraries_before "${_python_library_dir}/*.dylib")
 set(_python_stage_search_args)
+if("@CMAKE_INSTALL_RPATH_USE_LINK_PATH@" AND NOT "@_lc_install_qt_rpath@" STREQUAL "")
+    # Source installs may use the selected system Qt SDK. Bundle deployment
+    # invokes the stager separately and removes external RPATHs as usual.
+    list(APPEND _python_stage_search_args --keep-rpath "@_lc_install_qt_rpath@"
+        --search-directory "@_lc_install_qt_rpath@")
+endif()
 set(_python_search_directories "@LC_PYTHON_DEPENDENCY_SEARCH_DIRECTORIES@")
 foreach(_directory IN LISTS _python_search_directories)
     if(_directory STREQUAL "")
