@@ -1594,7 +1594,7 @@ def build_host_source(args):
     # the entire profile shares the same 1,200-second deadline, including tests.
     host_names=(['librecad']+(['lcui'] if tests else []) if ui else [])+(['luacmdinterface'] if cli else [])
     test_names=['lcunittest','lcviewer_cpu_headercheck'] if tests else []
-    overlap_tests=ui and tests and args.platform in ('MAC-ARM64','MAC-X64')
+    overlap_tests=ui and tests and args.platform == 'MAC-ARM64'
     early_cli=ui and cli and args.platform=='MAC-X64'
     host_targets=[name for name in host_names if not (early_cli and name=='luacmdinterface')]
     test_targets=test_names if not overlap_tests else []
@@ -1623,7 +1623,7 @@ def build_host_source(args):
     else:
         for name in libraries:
             step([cmake,'--build',str(build),'--config','Release','--target',name,'--parallel',host_workers],'library-'+name)
-    # Share the widget and unit-test build graph on Macs to reduce cold-build time.
+    # Share the ARM Mac graph. Intel combined widget/test builds can exceed the command cap.
     for label,names in (('ui-bindings',['lcui_bindings_objects'] if ui else []),
             ('ui-objects',['lcui_objects'] if ui else []),
             ('ui-widgets',(['lcui_widgets_objects'] if ui else [])+
