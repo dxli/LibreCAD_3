@@ -1872,6 +1872,35 @@ def build_host_source(args):
             source_production_build(data['build'],flags)
             installation['appimage_candidate']=dict(artifact_sha256=installed_file_digest(image),
                 render=evidence,accepted=False)
+        if getattr(args,'host_snap',False):
+            if args.platform!='LINUX-X64' or not ui or not flags['WITH_RHI_RENDERER']:
+                raise ValueError('Snap qualification requires a native Linux x64 RHI UI host')
+            project=directory/'snap-project'
+            step([str(inventory.REPO_ROOT/'scripts/ubuntu-install/createRendererSnap.sh'),
+                  str(relocated),str(project)],'snap-create')
+            snaps=list(project.glob('*.snap'))
+            if len(snaps)!=1:raise ValueError('Expected one renderer Snap')
+            snap=snaps[0];name='librecad-renderer-ci'
+            if Path('/snap/bin',name).exists():raise ValueError('Renderer Snap already installed')
+            step(['sudo','snap','install','--dangerous','--devmode',str(snap)],'snap-install')
+            try:
+                report=directory/'snap-widget.json';png=directory/'snap-widget.png'
+                smoke_env={k:v for k,v in clean.items() if not k.startswith(('LD_','QT_','PYTHON','VK_'))}
+                smoke_env.update(QT_QPA_PLATFORM='xcb',PYTHONHOME='/__librecad_python_poison__',
+                                 PYTHONPATH='/__librecad_python_poison__')
+                xvfb=shutil.which('xvfb-run')
+                if not xvfb:raise ValueError('Snap qualification requires xvfb-run')
+                step([xvfb,'-a','/snap/bin/'+name,'--renderer=vulkan','--render-smoke=widget',
+                      '--renderer-report='+str(report),'--render-output='+str(png)],'snap-widget',environment=smoke_env)
+                evidence=validate_widget_smoke(report,png,args.platform,'software')
+                data=read_json(report)
+                if data.get('qpa')!='xcb' or any(data.get(k) is not True for k in ('exposed','submitted','recreated')):
+                    raise ValueError('Missing Snap presentation evidence')
+                source_production_build(data['build'],flags)
+                installation['snap_candidate']=dict(artifact_sha256=installed_file_digest(snap),
+                    render=evidence,accepted=False)
+            finally:
+                step(['sudo','snap','remove','--purge',name],'snap-remove')
         if getattr(args,'host_nsis',False):
             if not windows or not ui or not flags['WITH_RHI_RENDERER']:
                 raise ValueError('NSIS qualification requires a native Windows RHI UI host')
@@ -1907,7 +1936,7 @@ def build_host_source(args):
                 raise ValueError('Missing NSIS Python smoke evidence')
             installation['nsis_candidate']=dict(artifact_sha256=installed_file_digest(installer),
                 launcher_sha256=installed_file_digest(launcher),render=evidence,python_enabled=python,accepted=False)
-        if installed_host_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render','python','bundle_candidate','appimage_candidate','nsis_candidate')}:
+        if installed_host_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render','python','bundle_candidate','appimage_candidate','nsis_candidate','snap_candidate')}:
             raise ValueError('Host install changed during execution')
     before=dict(helpers=helpers,inputs=inputs,graph=observed,objects=objects,artifacts=artifacts)
     after=dict(helpers=helper_digests(),inputs=production_inputs(hosts=True),
@@ -2706,6 +2735,7 @@ def main():
     parser.add_argument('--host-bundle',action='store_true',help='Create and exercise a native Mac UI bundle candidate')
     parser.add_argument('--host-appimage',action='store_true',help='Create and exercise a Linux x64 AppImage candidate')
     parser.add_argument('--host-nsis',action='store_true',help='Create and exercise a native Windows NSIS candidate')
+    parser.add_argument('--host-snap',action='store_true',help='Create and exercise a Linux x64 Snap candidate')
     parser.add_argument('--host-widget-smoke',action='store_true',help='Render a real document on the selected native RHI widget')
     parser.add_argument('--host-legacy-smoke',action='store_true',help='Check legacy widget cases on a tested dual UI host')
     parser.add_argument('--host-cli-smoke',action='store_true',help='Render a real script through the native RHI CLI')
@@ -2792,6 +2822,8 @@ def main():
             parser.error('--host-appimage requires an installed Linux x64 UI profile')
         if args.host_nsis and (not args.host_install or args.host_kind!='ui' or args.platform!='WIN-X64'):
             parser.error('--host-nsis requires an installed Windows UI profile')
+        if args.host_snap and (not args.host_install or args.host_kind!='ui' or args.platform!='LINUX-X64'):
+            parser.error('--host-snap requires an installed Linux x64 UI profile')
         if args.host_tests is None:args.host_tests='ON'
         if args.host_widget_smoke and (args.host_kind=='cli' or not host_uses_rhi(args.host_profile)):
             parser.error('--host-widget-smoke requires an RHI UI host')
@@ -2799,7 +2831,7 @@ def main():
             parser.error('--host-legacy-smoke requires a tested dual UI-only host')
         if args.host_cli_smoke and (args.host_kind=='ui' or not host_uses_rhi(args.host_profile)):
             parser.error('--host-cli-smoke requires an RHI CLI host')
-    elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install or args.host_bundle or args.host_appimage or args.host_nsis or args.host_widget_smoke or args.host_cli_smoke or args.host_legacy_smoke:
+    elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install or args.host_bundle or args.host_appimage or args.host_nsis or args.host_snap or args.host_widget_smoke or args.host_cli_smoke or args.host_legacy_smoke:
         parser.error('Host profile/test/Cairo arguments require --host-builds')
     if args.production_builds or args.host_builds or args.library_tests:
         if not args.platform:parser.error('Production/host builds require --platform')

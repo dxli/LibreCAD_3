@@ -269,6 +269,16 @@ jobs:
           if not manifest.is_file():raise ValueError('Missing restored ICD')
           with open(os.environ['GITHUB_ENV'],'a') as out:
               out.write('VK_DRIVER_FILES='+str(manifest)+'\nR1_VULKAN_ROOT='+str(root/'inputs')+'\n')
+      - name: Restore Snapcraft for renderer package candidate
+        if: inputs.platform == 'LINUX-X64' && inputs.contract_scope == 'rhi-ui' && inputs.tests == 'OFF'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if sudo snap list snapcraft >/dev/null 2>&1; then
+            sudo snap refresh snapcraft --channel=latest/stable
+          else
+            sudo snap install snapcraft --classic --channel=latest/stable
+          fi
       - name: Require clean source before compilation
         run: |
           import subprocess
@@ -326,6 +336,7 @@ jobs:
                       command+=['--host-bundle']
                   if scope=='rhi-ui' and platform=='LINUX-X64':
                       command+=['--host-appimage']
+                      if os.environ['R1_TESTS']=='OFF':command+=['--host-snap']
                   if scope=='rhi-ui' and platform=='WIN-X64':
                       command+=['--host-nsis']
               if profile.endswith('-python'):command+=[
@@ -483,6 +494,7 @@ jobs:
             build-r1/**/mutated.bin
             build-r1/**/LibreCAD.zip
             build-r1/**/appimage/*.AppImage
+            build-r1/**/snap-project/*.snap
             build-r1/debian-packages.txt
             build-r1/macports-packages.txt
           if-no-files-found: error
