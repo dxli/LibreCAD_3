@@ -237,6 +237,8 @@ class RendererBuildOptionsTests(unittest.TestCase):
                         link.index('glLinkProgram(programID)'))
         layout = (ROOT/'lcviewernoqt/painters/opengl/shape_entity.cpp').read_text()
         self.assertLess(layout.index('layout.push<float>(3)'), layout.index('layout.push<float>(1)'))
+        self.assertIn('glDrawArrays(GL_LINE_STRIP,l+1,count-2)', layout)
+        self.assertIn('glDrawArrays(_render_mode,l,count)', layout)
 
     def test_generated_legacy_resource_directories_resolve_files(self):
         # Execute the actual CMake generation block, including normalization;

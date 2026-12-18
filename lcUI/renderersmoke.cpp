@@ -99,7 +99,11 @@ int runLegacyRendererSmoke(const QStringList& args) {
                 const auto color=image.pixelColor(x,y);
                 bright += color.red()>160 && color.green()>160 && color.blue()>160;
             }
-            if (bright<20) throw std::runtime_error("Legacy framebuffer has no fixture geometry");
+            if (bright<20) {
+                // Preserve the actual framebuffer for source-CI diagnosis.
+                image.save(report + ".png", "PNG");
+                throw std::runtime_error("Legacy framebuffer has no fixture geometry");
+            }
         }
         observations={{"actual-backend",rendererName(rendererChoice())}};
         if (variant=="ordinary") {

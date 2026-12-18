@@ -447,6 +447,9 @@ jobs:
             build-r1/conan/empty/conanvcvars.bat
             build-r1/**/*.xml
             build-r1/**/widget-smoke.png
+            build-r1/**/sample.log
+            sample.log
+            build-r1/**/legacy-*/ordinary.json.png
             build-r1/**/cli-smoke.tga
             build-r1/**/discovery.txt
             build-r1/**/vk_layer_settings.txt

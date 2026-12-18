@@ -10,6 +10,14 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 legacy basic stroke topology — 2026-12-17
+
+The Windows legacy smoke still lacks geometry after explicit attribute
+binding. Basic shaders now draw the unpadded line strip, while geometry
+shaders retain adjacency. Retain failed framebuffer and application logs
+for diagnosis. The geometry assertion and time limits remain unchanged.
+Hosted validation is pending. Legacy stays default and gates remain open.
+
 ### PR #453 legacy vertex bindings — 2026-12-17
 
 Windows source smoke submits frames with Mesa but reports no fixture geometry.

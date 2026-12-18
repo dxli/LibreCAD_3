@@ -61,7 +61,7 @@ void Shape_Entity::setType(Shaders_book& shaders)
     {
         _shader=shaders.basic_shader;
         _fill_mode=GL_LINE;
-        _render_mode=GL_LINE_STRIP_ADJACENCY;
+        _render_mode=GL_LINE_STRIP;
     }
 
     else if( _type == Entity_Type::FILL )         // Filled shape
@@ -200,7 +200,14 @@ void Shape_Entity::draw(glm::mat4 _proj,glm::mat4 projB,glm::mat4 _view)
     int l=0;
     for(it=_jumps.begin(); it!=_jumps.end(); it++)
     {
-        glDrawArrays(_render_mode,l,*(it));
-        l+=*(it);
+        const int count=*(it);
+        // The manager pads strokes for geometry shaders. Basic shaders consume
+        // the original strip, excluding the two adjacency vertices.
+        if (_type == Entity_Type::BASIC) {
+            if (count>=4) glDrawArrays(GL_LINE_STRIP,l+1,count-2);
+        } else {
+            glDrawArrays(_render_mode,l,count);
+        }
+        l+=count;
     }
 }
