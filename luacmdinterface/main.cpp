@@ -24,6 +24,7 @@
 #include <QGuiApplication>
 #include <documentpainter.h>
 #include <renderer.h>
+#include <choiceapi.h>
 #include <buildidentity.h>
 #include <QFile>
 #include <QJsonArray>
@@ -348,8 +349,7 @@ static int runCli(int argc, char** argv) {
 #ifdef LC_WITH_RHI_RENDERER
         // Qt receives only the program name; Boost owns the CLI arguments.
         app=std::make_unique<QGuiApplication>(qtArgc,qtArgv);
-        const auto api=choice == lc::viewer::render::RendererChoice::Metal
-            ? lc::rhi::Api::Metal : lc::rhi::Api::Vulkan;
+        const auto api=lc::rhi::apiForRenderer(choice);
         rhi=lc::rhi::createOffscreenRenderer(api);
         auto painter=lc::rhi::createDocumentPainter();
         rhiPainter=painter.get();

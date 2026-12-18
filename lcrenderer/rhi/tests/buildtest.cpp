@@ -1,4 +1,5 @@
 #include "nativefixture.h"
+#include "choiceapi.h"
 #include "executor_p.h"
 #include "shader_p.h"
 #include "device_p.h"
@@ -53,6 +54,11 @@ QByteArray vertexBytes() {
     return file.readAll();
 }
 TEST_F(RenderBuildTest, RhiOrdinary) {
+    using lc::viewer::render::RendererChoice;
+    EXPECT_EQ(Api::Vulkan, lc::rhi::apiForRenderer(RendererChoice::Vulkan));
+    EXPECT_EQ(Api::Metal, lc::rhi::apiForRenderer(RendererChoice::Metal));
+    EXPECT_THROW(lc::rhi::apiForRenderer(RendererChoice::Legacy), std::invalid_argument);
+    EXPECT_THROW(lc::rhi::apiForRenderer(static_cast<RendererChoice>(-1)), std::invalid_argument);
     const lc::rhi::DeviceInfo defaults;
     EXPECT_TRUE(defaults.api == lc::rhi::Api::Unknown && defaults.textureSize.minimum == 0 &&
                 defaults.textureSize.maximum == 0 && defaults.textureSize.configuredMaximum == 0);
