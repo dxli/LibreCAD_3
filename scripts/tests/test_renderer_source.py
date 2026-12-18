@@ -24,6 +24,42 @@ import restore_renderer_macos_source_deps as macos_deps
 
 
 class ProductionSmokeEvidenceTests(unittest.TestCase):
+    def test_installed_widget_binds_package_and_requires_real_presentation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);app=root/'launcher';artifact=root/'package'
+            app.write_bytes(b'launcher');artifact.write_bytes(b'package')
+            args=argparse.Namespace(platform='MAC-ARM64',device='hardware',expected_revision='b'*40,
+                expected_qpa='cocoa',app=app,package_artifact=artifact,app_argument=[],report_dir=root/'reports',
+                timeout=30,build_source=False,xvfb_run=False,backend=None,mode=None,cmake_option=[],
+                generator=None,case_cmake_option=[],build_dir=None,configuration=None,library_matrix=False,
+                r4_canvas=False,r4_cli=False,r4_legacy=False,r3_text=False)
+            build=dict(schema=1,kind='renderer-build',revision='b'*40,gitDirty=False,inputHash='c'*64,
+                qsbHash='d'*64,compiler='clang',qt='6.8.3',
+                options={k:k in ('WITH_RHI_RENDERER','WITH_QT_UI') for k in ('WITH_RHI_RENDERER',
+                'WITH_LEGACY_OPENGL_RENDERER','WITH_QT_UI','WITH_LUACMDINTERFACE','WITH_PYTHONSCRIPT',
+                'WITH_CAIRO','WITH_UNITTESTS','WITH_RENDERER_TESTS','WITH_RENDERING_UNITTESTS')})
+            data=dict(schema=1,kind='widget-smoke',renderer='metal',width=320,height=240,geometryPixels=320,
+                regions=dict(text=80,image=80,arc=80,hatch=80),build=build,qpa='cocoa',exposed=True,
+                submitted=True,recreated=True,device=dict(api='metal',device='hardware',name='GPU',shaderHash='a'*64,
+                    nativeType=1,registryClass='AppleAGX',registryId='123'))
+            mutation=None
+            def execute(command,directory,timeout,env):
+                self.assertNotIn('QT_PLUGIN_PATH',env)
+                report=Path(next(a.split('=',1)[1] for a in command if a.startswith('--renderer-report=')))
+                image=Path(next(a.split('=',1)[1] for a in command if a.startswith('--render-output=')))
+                report.write_text(json.dumps({**data,**({'exposed':False} if mutation=='exposure' else {})}))
+                image.write_bytes(self.png())
+                (directory/'processes.json').write_text('{}')
+                if mutation=='artifact':artifact.write_bytes(b'changed')
+                return {}
+            with patch.object(runner,'native_platform',return_value='MAC-ARM64'),patch.object(runner,'run_command',side_effect=execute):
+                result=runner.installed_widget_check(args)
+                self.assertEqual(runner.sha256(b'package'),json.loads((result/'installed-widget.json').read_text())['artifact_sha256'])
+                for mutation in ('exposure','artifact'):
+                    with self.subTest(mutation=mutation),self.assertRaises(ValueError):runner.installed_widget_check(args)
+                args.expected_qpa='offscreen'
+                with self.assertRaises(ValueError):runner.installed_widget_check(args)
+
     @staticmethod
     def png(geometry=True, corrupt=False):
         def chunk(kind, data):

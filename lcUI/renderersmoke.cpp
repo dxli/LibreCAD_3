@@ -27,9 +27,9 @@
 #include <QTimer>
 #include <QTemporaryDir>
 #include <QApplication>
+#include <QWindow>
 #ifdef LC_WITH_LEGACY_RENDERER
 #include <QOpenGLContext>
-#include <QWindow>
 #endif
 #include <stdexcept>
 
@@ -244,6 +244,8 @@ int runRendererWidgetSmoke(const QStringList& args) {
     if (different < 20 || bright < 20) throw std::runtime_error("widget capture has no document geometry");
     if (!image.save(output,"PNG")) throw std::runtime_error("widget image write failed");
     QJsonObject data{{"schema",1},{"kind","widget-smoke"},{"renderer",rendererName(rendererChoice())},
+        {"qpa",QGuiApplication::platformName()},{"exposed",bool(viewer.windowHandle() && viewer.windowHandle()->isExposed())},
+        {"submitted",submitted},{"recreated",recreated},
         {"width",image.width()},{"height",image.height()},{"nonBackgroundPixels",qint64(different)},
         {"geometryPixels",qint64(bright)},{"regions",regions},{"device",viewer.rendererDiagnostics()},
         {"build",rhi::buildIdentity()}};

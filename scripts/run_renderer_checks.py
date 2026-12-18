@@ -1424,20 +1424,33 @@ def validate_production_build(build):
     return build
 
 
-def validate_production_device(device, platform):
+def validate_production_device(device, platform, expected_device=None):
     api='metal' if platform.startswith('MAC-') else 'vulkan'
-    expected='virtual' if api=='metal' else 'software'
+    expected=expected_device or ('virtual' if api=='metal' else 'software')
+    if expected not in ('virtual','software','hardware'):
+        raise ValueError('Invalid expected renderer device')
     if (not isinstance(device,dict) or device.get('api')!=api or device.get('device')!=expected or
             not isinstance(device.get('name'),str) or not device['name'] or
             not re.fullmatch(r'[0-9a-f]{64}',str(device.get('shaderHash','')))):
         raise ValueError('Invalid renderer device evidence')
-    if api=='metal':
+    if api=='metal' and expected=='virtual':
         allowed={('MAC-X64','AppleParavirtAccelerator',0),('MAC-X64','AppleParavirtAccelerator',4),
                  ('MAC-ARM64','AppleParavirtGPU',1)}
         registry=device.get('registryId','')
         if ((platform,device.get('registryClass'),device.get('nativeType')) not in allowed or
                 not re.fullmatch(r'[1-9][0-9]{0,19}',str(registry)) or int(registry)>2**64-1):
             raise ValueError('Invalid virtual Metal device identity')
+    if api=='metal' and expected=='hardware' and device.get('registryClass') in ('AppleParavirtGPU','AppleParavirtAccelerator'):
+        raise ValueError('Virtual Metal cannot qualify as hardware')
+    if expected_device is not None:
+        native=device.get('nativeType')
+        if type(native) is not int or native not in ((1,2,3) if expected=='hardware' else (5,) if expected=='software' else (4,)):
+            # ARM virtual Metal is identified by its verified native class and type.
+            if not (expected=='virtual' and api=='metal' and native==1 and device.get('registryClass')=='AppleParavirtGPU'):
+                raise ValueError('Renderer native type differs from requested device')
+        if api=='metal' and expected=='hardware' and (not device.get('registryClass') or
+                not re.fullmatch(r'[1-9][0-9]{0,19}',str(device.get('registryId',''))) or int(device['registryId'])>2**64-1):
+            raise ValueError('Missing native Metal hardware identity')
     return device
 
 
@@ -1511,15 +1524,15 @@ def png_geometry_pixels(raw, regions=None):
     return (bright,counts) if regions is not None else bright
 
 
-def validate_widget_smoke(report, png, platform):
+def validate_widget_smoke(report, png, platform, expected_device=None):
     """Check the real widget's backend and native device evidence."""
     data=read_json(report)
     raw=inventory._bounded_bytes(png,16*1024*1024)
     api='metal' if platform.startswith('MAC-') else 'vulkan'
     device=data.get('device',{})
     validate_production_build(data.get('build'))
-    validate_production_device(device,platform)
-    expected='virtual' if platform.startswith('MAC-') else 'software'
+    validate_production_device(device,platform,expected_device)
+    expected=expected_device or ('virtual' if platform.startswith('MAC-') else 'software')
     if (data.get('schema')!=1 or data.get('kind')!='widget-smoke' or data.get('renderer')!=api or
             device.get('api')!=api or device.get('device')!=expected or not device.get('name') or
             not re.fullmatch(r'[0-9a-f]{64}',device.get('shaderHash','')) or
@@ -1541,6 +1554,59 @@ def validate_cli_smoke(path, width=321, height=239):
             sum(1 for i in range(18,len(raw),3) if min(raw[i:i+3])>180)<20):
         raise ValueError('Invalid CLI smoke output or missing document geometry')
     return dict(image_sha256=sha256(raw),width=width,height=height)
+
+
+def installed_widget_check(args):
+    """Run an installed launcher and bind its observed frame to supplied artifact bytes."""
+    if args.platform!=native_platform() or args.device not in ('hardware','software'):
+        raise ValueError('Installed widget checks require a native platform and explicit device')
+    qpas={'MAC-ARM64':('cocoa',),'MAC-X64':('cocoa',),'WIN-X64':('windows',),
+          'LINUX-X64':('xcb','wayland'),'LINUX-ARM64':('xcb','wayland')}
+    if (not args.expected_revision or not re.fullmatch(r'[0-9a-f]{40}',args.expected_revision) or
+            args.expected_qpa not in qpas[args.platform] or
+            not args.app or not args.package_artifact or args.build_source or args.xvfb_run or
+            args.build_dir or args.configuration or args.library_matrix or args.r4_canvas or args.r4_cli or args.r4_legacy or args.r3_text or
+            args.backend or args.mode or args.cmake_option or args.generator or args.case_cmake_option):
+        raise ValueError('Installed widget checks require a package, launcher, revision and real QPA')
+    # Preserve the launcher name for symlink-based dispatch such as snap.
+    app=args.app.absolute();artifact=args.package_artifact.resolve(strict=True)
+    def fingerprint(path):
+        if not path.is_file() or not path.stat().st_size:raise ValueError('Missing installed artifact')
+        import hashlib
+        digest=hashlib.sha256()
+        with path.open('rb') as stream:
+            for chunk in iter(lambda:stream.read(1024*1024),b''):digest.update(chunk)
+        return digest.hexdigest()
+    before=(fingerprint(app),fingerprint(artifact))
+    args.report_dir.mkdir(parents=True,exist_ok=True)
+    directory=Path(tempfile.mkdtemp(prefix='installed-widget-',dir=args.report_dir)).resolve()
+    report=directory/'widget.json';image=directory/'widget.png';command_dir=directory/'process'
+    command_dir.mkdir()
+    env={k:v for k,v in os.environ.items() if not k.startswith(
+        ('QT_','QML','PYTHON','LD_','DYLD_','GTEST_','LC_RENDERER_','LC_TEST_'))}
+    env.update(QT_QPA_PLATFORM=args.expected_qpa,LIBRECAD_SETTINGS_DIR=str(directory/'settings'),
+               LIBRECAD_REQUIRE_BUNDLED_PYTHON='1',LIBRECAD_REQUIRE_FULL_ELF_CLOSURE='1',
+               PYTHONHOME='/__librecad_python_poison__',PYTHONPATH='/__librecad_python_poison__')
+    api='metal' if args.platform.startswith('MAC-') else 'vulkan'
+    command=[str(app),*args.app_argument,'--renderer='+api,'--render-smoke=widget',
+             '--renderer-report='+str(report),'--render-output='+str(image)]
+    run_command(command,command_dir,args.timeout,env)
+    evidence=validate_widget_smoke(report,image,args.platform,args.device)
+    data=read_json(report)
+    if (data['build']['revision']!=args.expected_revision or data['build']['gitDirty'] or
+            data.get('qpa')!=args.expected_qpa or
+            any(data.get(k) is not True for k in ('exposed','submitted','recreated')) or
+            not data['build']['options']['WITH_QT_UI']):
+        raise ValueError('Installed widget source or presentation evidence mismatch')
+    if before!=(fingerprint(app),fingerprint(artifact)):
+        raise ValueError('Installed launcher or artifact changed during execution')
+    record=dict(schema=1,kind='installed-widget-check',phase_or_platform_accepted=False,
+        platform=args.platform,revision=args.expected_revision,expected_device=args.device,qpa=args.expected_qpa,
+        launcher=str(app),launcher_sha256=before[0],artifact=str(artifact),artifact_sha256=before[1],
+        evidence=evidence,process_sha256=sha256((command_dir/'processes.json').read_bytes()))
+    (directory/'installed-widget.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8')
+    print('Installed widget check: PASS (presentation only); '+str(directory),flush=True)
+    return directory
 
 
 def build_host_source(args):
@@ -2659,6 +2725,9 @@ def main():
     scope.add_argument('--production-builds',action='store_true',help='Provisional R1 tests-OFF GUI-less library compilation only')
     scope.add_argument('--library-tests',action='store_true',help='Provisional R1 one Python library profile plus its CPU test baseline; no RHI build')
     scope.add_argument('--host-builds',action='store_true',help='Provisional R1 fresh real UI/CLI source checks; no widget/GPU acceptance')
+    scope.add_argument('--installed-widget',action='store_true',help='Check an installed launcher on a real display; records artifact and launcher identities')
+    parser.add_argument('--package-artifact',type=Path,help='Exact package artifact associated with the installed launcher')
+    parser.add_argument('--app-argument',action='append',default=[],help='Argument preceding renderer smoke flags, for a package launcher')
     parser.add_argument('--host-profile',choices=HOST_PROFILES,help='Required explicit host renderer/Python profile')
     parser.add_argument('--host-kind',choices=('both','ui','cli'),help='Real host selection (default both); never an SDK fallback')
     parser.add_argument('--host-no-persistence',action='store_true',help='Explicit persistence OFF; requires --host-kind cli')
@@ -2758,8 +2827,17 @@ def main():
                 'icd_manifest','expected_revision','expected_arch','expected_dpr','expect_failure')) or (
                 args.trace_format!='auto' or args.scenario!='standard' or args.background!='opaque'):
             parser.error('Production compilation cannot substitute for graphics/runtime checks')
-    elif args.platform:parser.error('--platform requires a native production, host or library build scope')
-    if not (args.build_contracts or args.production_builds or args.host_builds or args.library_tests):
+    elif args.installed_widget:
+        if not args.platform or not args.app or not args.device or not args.expected_qpa or not args.expected_revision:
+            parser.error('--installed-widget requires platform, app, device, expected QPA and revision')
+        if any(getattr(args,k) for k in ('backend','mode','provider_prefix','xvfb_run','weston','build_source',
+                'host_profile','host_kind','host_install','host_widget_smoke','host_cli_smoke','host_legacy_smoke',
+                'host_no_persistence','host_cairo','host_tests','expected_arch','expected_dpr','expect_failure',
+                'vulkan_validation_manifest','vulkan_validation_library','icd_manifest','cmake','generator',
+                'cmake_option','case_cmake_option')):
+            parser.error('Installed widget checks cannot use source or other graphics options')
+    elif args.platform:parser.error('--platform requires a native production, host, library or installed scope')
+    if not (args.build_contracts or args.production_builds or args.host_builds or args.library_tests or args.installed_widget):
         for name in ('app','backend','device','mode'):
             if name=='app' and args.build_source:continue
             if getattr(args,name) is None:parser.error('--'+name+' is required for graphics checks')
@@ -2768,9 +2846,14 @@ def main():
             parser.error('CMake build arguments require --build-contracts')
     if not 0 < args.timeout <= 300:
         parser.error("timeout must be in (0, 300]")
+    if not args.installed_widget and (args.package_artifact or args.app_argument):
+        parser.error('Package arguments require --installed-widget')
     if args.xvfb_run and args._worker_directory:
         parser.error('A supervised worker cannot recursively launch another display')
     try:
+        if args.installed_widget:
+            installed_widget_check(args)
+            return
         if args.r4_legacy:
             run_legacy_contracts(args)
             return
@@ -2795,7 +2878,7 @@ def main():
             rhi_selection(args) # Fail tuple/scope mistakes before launching a display or device.
         run_isolated(args, argv) if args.xvfb_run else run_rhi(args) if args.rhi_contracts else run(args)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, zlib.error) as error:
-        parser.exit(1, "{} renderer checks: FAIL: {}\n".format('R1' if args.rhi_contracts or args.build_contracts or args.production_builds or args.host_builds else 'R0',error))
+        parser.exit(1, "{} renderer checks: FAIL: {}\n".format('installed' if args.installed_widget else 'R1' if args.rhi_contracts or args.build_contracts or args.production_builds or args.host_builds else 'R0',error))
 
 
 if __name__ == "__main__":

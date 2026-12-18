@@ -10,6 +10,16 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 installed-widget qualification support
+
+The shared runner can check an installed launcher on a native display with an
+explicit hardware or software device requirement. It records the supplied
+artifact and launcher hashes, checks the embedded clean revision, and requires
+exposure, submission, recreation and the existing geometry regions. Package
+provenance, loader closure, signing and trusted hardware remain separate gates.
+This check does not establish that an arbitrary supplied artifact contains the
+launcher. Package workflows must establish that association before acceptance.
+
 ### PR #453 RHI-only host source coverage
 
 The production UI and CLI now have explicit RHI-only source profiles alongside
