@@ -458,12 +458,13 @@ def _windows_command(command, directory, timeout, env):
             if handle:k.CloseHandle(handle)
 
 
-def run_command(command, directory, timeout, env=None, expected_exit=0):
+def run_command(command, directory, timeout, env=None, expected_exit=0, preserve_argv0=False):
     """Owned source-build command, with raw logs and explicit expected rejection."""
     if type(timeout) not in (int,float) or not 0<timeout<=300 or type(expected_exit) is not int or expected_exit not in (0,1,2):
         raise ValueError('Invalid command deadline/expected exit')
     executable=Path(command[0]).resolve(strict=True)
-    command=[str(executable),*command[1:]]
+    # Some launchers dispatch by argv[0] (for example snap aliases).
+    command=[str(Path(command[0]).absolute() if preserve_argv0 else executable),*command[1:]]
     before=sha256(executable.read_bytes())
     try:
         if sys.platform=='linux':

@@ -153,6 +153,16 @@ class RetirementPhaseTests(unittest.TestCase):
 
 
 class CommandDeadlineMetadataTests(unittest.TestCase):
+    @unittest.skipUnless(os.name=='posix','Requires a symlink-capable POSIX host')
+    def test_launcher_dispatch_preserves_symlink_name_when_requested(self):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name).resolve();target=root/'target';link=root/'alias'
+            target.write_text('#!/bin/sh\nprintf "%s" "$0"\n');target.chmod(0o755);link.symlink_to(target)
+            for preserve,expected in ((True,link),(False,target)):
+                where=root/str(preserve);where.mkdir()
+                processes.run_command([str(link)],where,30,preserve_argv0=preserve)
+                self.assertEqual(str(expected),(where/'stdout.log').read_text())
+
     def test_python_disabled_exit_is_checked_exactly(self):
         record=good_scope()
         record['launcher_exit_status']=2

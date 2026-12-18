@@ -1590,7 +1590,7 @@ def installed_widget_check(args):
     api='metal' if args.platform.startswith('MAC-') else 'vulkan'
     command=[str(app),*args.app_argument,'--renderer='+api,'--render-smoke=widget',
              '--renderer-report='+str(report),'--render-output='+str(image)]
-    run_command(command,command_dir,args.timeout,env)
+    run_command(command,command_dir,args.timeout,env,preserve_argv0=True)
     evidence=validate_widget_smoke(report,image,args.platform,args.device)
     data=read_json(report)
     if (data['build']['revision']!=args.expected_revision or data['build']['gitDirty'] or

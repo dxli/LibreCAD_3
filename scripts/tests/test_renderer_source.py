@@ -43,7 +43,8 @@ class ProductionSmokeEvidenceTests(unittest.TestCase):
                 submitted=True,recreated=True,device=dict(api='metal',device='hardware',name='GPU',shaderHash='a'*64,
                     nativeType=1,registryClass='AppleAGX',registryId='123'))
             mutation=None
-            def execute(command,directory,timeout,env):
+            def execute(command,directory,timeout,env,preserve_argv0=False):
+                self.assertTrue(preserve_argv0)
                 self.assertNotIn('QT_PLUGIN_PATH',env)
                 report=Path(next(a.split('=',1)[1] for a in command if a.startswith('--renderer-report=')))
                 image=Path(next(a.split('=',1)[1] for a in command if a.startswith('--render-output=')))
