@@ -1872,7 +1872,42 @@ def build_host_source(args):
             source_production_build(data['build'],flags)
             installation['appimage_candidate']=dict(artifact_sha256=installed_file_digest(image),
                 render=evidence,accepted=False)
-        if installed_host_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render','python','bundle_candidate','appimage_candidate')}:
+        if getattr(args,'host_nsis',False):
+            if not windows or not ui or not flags['WITH_RHI_RENDERER']:
+                raise ValueError('NSIS qualification requires a native Windows RHI UI host')
+            cpack=shutil.which('cpack')
+            if not cpack or not shutil.which('makensis'):
+                raise ValueError('NSIS qualification requires CPack and makensis')
+            packages=directory/'nsis';packages.mkdir()
+            step([cpack,'--config',str(build/'CPackConfig.cmake'),'-C','Release',
+                  '-G','NSIS','-B',str(packages)],'nsis-create')
+            installers=list(packages.glob('*.exe'))
+            if len(installers)!=1:raise ValueError('Expected one NSIS installer')
+            installer=installers[0]
+            installed=directory/'nsis-installed'
+            step([str(installer),'/S','/D='+str(installed)],'nsis-install')
+            launcher=installed/'bin/librecad.exe'
+            if not launcher.is_file():raise ValueError('NSIS launcher missing')
+            report=directory/'nsis-widget.json';png=directory/'nsis-widget.png'
+            smoke_env={k:v for k,v in clean.items() if not k.startswith(('QT_','PYTHON','LC_RENDERER_'))}
+            smoke_env.update(PATH=os.pathsep.join((str(Path(os.environ['SystemRoot'])/'System32'),os.environ['SystemRoot'])),
+                QT_QPA_PLATFORM='windows',LIBRECAD_REQUIRE_BUNDLED_PYTHON='1',
+                PYTHONHOME='C:/__librecad_python_poison__',PYTHONPATH='C:/__librecad_python_poison__')
+            step([str(launcher),'--renderer=vulkan','--render-smoke=widget',
+                  '--renderer-report='+str(report),'--render-output='+str(png)],'nsis-widget',environment=smoke_env)
+            data=read_json(report)
+            evidence=validate_widget_smoke(report,png,args.platform,'software')
+            if data.get('qpa')!='windows' or any(data.get(k) is not True for k in ('exposed','submitted','recreated')):
+                raise ValueError('Missing NSIS presentation evidence')
+            source_production_build(data['build'],flags)
+            where=step([str(launcher),'--python-smoke'],'nsis-python',0 if python else 2,smoke_env)
+            output=(where/'stdout.log').read_bytes();errors=(where/'stderr.log').read_bytes()
+            if (python and b'Python runtime smoke passed:' not in output) or (
+                    not python and b'Python runtime smoke is unavailable' not in errors):
+                raise ValueError('Missing NSIS Python smoke evidence')
+            installation['nsis_candidate']=dict(artifact_sha256=installed_file_digest(installer),
+                launcher_sha256=installed_file_digest(launcher),render=evidence,python_enabled=python,accepted=False)
+        if installed_host_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render','python','bundle_candidate','appimage_candidate','nsis_candidate')}:
             raise ValueError('Host install changed during execution')
     before=dict(helpers=helpers,inputs=inputs,graph=observed,objects=objects,artifacts=artifacts)
     after=dict(helpers=helper_digests(),inputs=production_inputs(hosts=True),
@@ -2670,6 +2705,7 @@ def main():
     parser.add_argument('--host-install',action='store_true',help='Install, move and loader-audit a native CLI or dual UI-only profile')
     parser.add_argument('--host-bundle',action='store_true',help='Create and exercise a native Mac UI bundle candidate')
     parser.add_argument('--host-appimage',action='store_true',help='Create and exercise a Linux x64 AppImage candidate')
+    parser.add_argument('--host-nsis',action='store_true',help='Create and exercise a native Windows NSIS candidate')
     parser.add_argument('--host-widget-smoke',action='store_true',help='Render a real document on the selected native RHI widget')
     parser.add_argument('--host-legacy-smoke',action='store_true',help='Check legacy widget cases on a tested dual UI host')
     parser.add_argument('--host-cli-smoke',action='store_true',help='Render a real script through the native RHI CLI')
@@ -2754,6 +2790,8 @@ def main():
             parser.error('--host-bundle requires an installed native Mac UI profile')
         if args.host_appimage and (not args.host_install or args.host_kind!='ui' or args.platform!='LINUX-X64'):
             parser.error('--host-appimage requires an installed Linux x64 UI profile')
+        if args.host_nsis and (not args.host_install or args.host_kind!='ui' or args.platform!='WIN-X64'):
+            parser.error('--host-nsis requires an installed Windows UI profile')
         if args.host_tests is None:args.host_tests='ON'
         if args.host_widget_smoke and (args.host_kind=='cli' or not host_uses_rhi(args.host_profile)):
             parser.error('--host-widget-smoke requires an RHI UI host')
@@ -2761,7 +2799,7 @@ def main():
             parser.error('--host-legacy-smoke requires a tested dual UI-only host')
         if args.host_cli_smoke and (args.host_kind=='ui' or not host_uses_rhi(args.host_profile)):
             parser.error('--host-cli-smoke requires an RHI CLI host')
-    elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install or args.host_bundle or args.host_appimage or args.host_widget_smoke or args.host_cli_smoke or args.host_legacy_smoke:
+    elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install or args.host_bundle or args.host_appimage or args.host_nsis or args.host_widget_smoke or args.host_cli_smoke or args.host_legacy_smoke:
         parser.error('Host profile/test/Cairo arguments require --host-builds')
     if args.production_builds or args.host_builds or args.library_tests:
         if not args.platform:parser.error('Production/host builds require --platform')

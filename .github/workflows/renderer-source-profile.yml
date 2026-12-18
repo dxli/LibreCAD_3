@@ -326,6 +326,8 @@ jobs:
                       command+=['--host-bundle']
                   if scope=='rhi-ui' and platform=='LINUX-X64':
                       command+=['--host-appimage']
+                  if scope=='rhi-ui' and platform=='WIN-X64':
+                      command+=['--host-nsis']
               if profile.endswith('-python'):command+=[
                   '--cmake-option','Python_EXECUTABLE='+sys.executable]
               # Persistence hosts compile the vendored third_party/libdxfrw in-tree.
