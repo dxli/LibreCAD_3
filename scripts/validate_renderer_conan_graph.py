@@ -11,15 +11,16 @@ CASES={'ordinary':(True,False),'empty':(False,False),'rhi':(True,True),'legacy':
 CASES.update({'cpu-python':(True,False),'legacy-python':(True,False),'dual-python':(True,True),'rhi-python':(True,True)})
 CASES.update({name+'-no-tests':(False,rhi) for name,(_,rhi) in list(CASES.items()) if name not in ('ordinary','empty')})
 HOST_CASES={kind+'-'+profile+suffix:(kind,profile,tests)
-    for kind in ('ui','cli','both') for profile in ('legacy','dual','legacy-python','dual-python')
+    for kind in ('ui','cli','both') for profile in ('legacy','dual','rhi','legacy-python','dual-python','rhi-python')
     for tests,suffix in ((True,''),(False,'-no-tests'))}
-CASES.update({name:(tests,profile.startswith('dual')) for name,(_,profile,tests) in HOST_CASES.items()})
+CASES.update({name:(tests,profile.startswith(('dual','rhi'))) for name,(_,profile,tests) in HOST_CASES.items()})
 SETTINGS=dict(os='Windows',arch='x86_64',compiler='msvc',build_type='Release',**{
     'compiler.version':'194','compiler.cppstd':'17','compiler.runtime':'dynamic','compiler.runtime_type':'Release'})
 DIRECT={'boost/1.82.0','eigen/3.4.0','lua/5.3.5','rapidjson/1.1.0'}
 GTEST='gtest/1.18.0'
 LEGACY_DIRECT={'freetype/2.13.0','glew/2.2.0','glm/0.9.9.8'}
-CLI_DIRECT={'glfw/3.3.8','libcurl/8.15.0'}
+CLI_DIRECT={'libcurl/8.15.0'}
+LEGACY_CLI_DIRECT={'glfw/3.3.8'}
 LEGACY={'freetype','glew','glm','opengl','glu','glfw','libcurl','libdxfrw','qt'}
 
 
@@ -54,7 +55,7 @@ def validate(graph,lock,case):
     dependencies=root.get('dependencies')
     require(isinstance(dependencies,dict) and all(isinstance(d,dict) for d in dependencies.values()),'Missing consumer dependencies')
     direct={d.get('ref') for d in dependencies.values() if d.get('direct') is True}
-    require(direct==DIRECT|({GTEST} if tests else set())|(LEGACY_DIRECT if legacy else set())|(CLI_DIRECT if cli else set()),'Missing/unexpected direct Conan requirements')
+    require(direct==DIRECT|({GTEST} if tests else set())|(LEGACY_DIRECT if legacy else set())|(CLI_DIRECT if cli else set())|(LEGACY_CLI_DIRECT if cli and legacy else set()),'Missing/unexpected direct Conan requirements')
     require(isinstance(lock,dict) and lock.get('version')=='0.5','Unsupported Conan lock schema')
     locked={}
     for context,key in [('host','requires'),('build','build_requires')]:
@@ -85,7 +86,7 @@ def validate(graph,lock,case):
         require(ref not in observed[context],'Duplicate Conan recipe identity');observed[context].add(ref)
         require(context=='host' and binary in ('Cache','Download'),'Unavailable/source-built Conan package: '+ref+' ('+str(binary)+')')
         allowed_legacy=({p.split('/')[0] for p in LEGACY_DIRECT}|{'opengl','glu'} if legacy else set())|(
-            {p.split('/')[0] for p in CLI_DIRECT} if cli else set())
+            {p.split('/')[0] for p in CLI_DIRECT} if cli else set())|({'glfw'} if cli and legacy else set())
         require(ref.split('/')[0] not in LEGACY-allowed_legacy,'Unexpected graphics/host dependency: '+ref)
         # Static, except the one Lua core that every DLL must share on Windows.
         shared='True' if ref.split('/')[0]=='lua' else 'False'

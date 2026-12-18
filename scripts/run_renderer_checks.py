@@ -902,7 +902,10 @@ PYTHON_TEST_SOURCES=('python/pythonbindings_test.cpp','python/demoscript_test.cp
 LIBRARY_PROFILES={'cpu':(False,False,False),'legacy':(True,False,False),'dual':(True,True,False),
     'cpu-python':(False,False,True),'legacy-python':(True,False,True),
     'dual-python':(True,True,True),'rhi-python':(False,True,True)}
-HOST_PROFILES=('legacy','dual','legacy-python','dual-python')
+HOST_PROFILES=('legacy','dual','rhi','legacy-python','dual-python','rhi-python')
+
+def host_uses_rhi(profile):
+    return profile.removesuffix('-python') in ('dual','rhi')
 # These source-owned backend tests still execute; only shared-ID parity excludes them.
 LEGACY_TEST_IDS={'FontBookTest.CopyAssignmentPreservesDefaultLookup'}
 UI_TEST_SOURCES=tuple('ui/'+name+'.cpp' for name in (
@@ -914,9 +917,9 @@ UI_TEST_SOURCES=tuple('ui/'+name+'.cpp' for name in (
 
 def library_profile_graph(build,flags,hosts=False):
     ui=hosts and flags['WITH_QT_UI'];cli=hosts and flags['WITH_LUACMDINTERFACE']
-    if hosts and (not (ui or cli) or not flags['WITH_LEGACY_OPENGL_RENDERER'] or
+    if hosts and (not (ui or cli) or not (flags['WITH_LEGACY_OPENGL_RENDERER'] or flags['WITH_RHI_RENDERER']) or
                   (ui and not flags['WITH_PERSISTENCE'])):
-        raise ValueError('Host checks require a real legacy host; UI also requires persistence')
+        raise ValueError('Host checks require a real renderer host; UI also requires persistence')
     preflight=read_json(build/'renderer-preflight.json')
     if preflight.get('evidence_kind')!='renderer-option-preflight':raise ValueError('Missing effective renderer options')
     for key in ('WITH_RHI_RENDERER','WITH_LEGACY_OPENGL_RENDERER','WITH_QT_UI','WITH_LUACMDINTERFACE',
@@ -987,7 +990,7 @@ def library_profile_graph(build,flags,hosts=False):
     if not flags['WITH_RHI_RENDERER'] and not flags['WITH_LEGACY_OPENGL_RENDERER']:forbidden.add('opengl')
     if set(packages)&forbidden:raise ValueError('Forbidden library discovery: '+str(sorted(set(packages)&forbidden)))
     if hosts:
-        required=({'qt6'} if ui or flags['WITH_RHI_RENDERER'] else set())|({'glfw3','curl'} if cli else set())
+        required=({'qt6'} if ui or flags['WITH_RHI_RENDERER'] else set())|({'curl'} if cli else set())|({'glfw3'} if cli and flags['WITH_LEGACY_OPENGL_RENDERER'] else set())
         if not required<=set(packages) or cairo!=flags['WITH_CAIRO']:
             raise ValueError('Missing actual host dependency discovery')
     provider=None;path=build/'python-runtime-inventory.txt'
@@ -1024,7 +1027,8 @@ def library_profile_graph(build,flags,hosts=False):
         if re.search(r'^(?:LIBDXFRW_INCLUDE_DIR|LIBDXFRW_LIBRARY|libdxfrw_DIR):',cache,re.M):
             raise ValueError('External libdxfrw SDK in a vendored-libdxfrw build')
         modules=(['Qt6Core','Qt6Gui'] if ui or flags['WITH_RHI_RENDERER'] else [])+(
-            ['Qt6Widgets','Qt6UiTools','Qt6OpenGL','Qt6OpenGLWidgets','Qt6Svg'] if ui else [])+(
+            ['Qt6Widgets','Qt6UiTools','Qt6Svg'] if ui else [])+(
+            ['Qt6OpenGL','Qt6OpenGLWidgets'] if ui and flags['WITH_LEGACY_OPENGL_RENDERER'] else [])+(
             ['Qt6ShaderTools'] if flags['WITH_RHI_RENDERER'] else [])
         for name in modules:
             selected=entry(name+'_DIR')/(name+'Config.cmake')
@@ -1268,7 +1272,8 @@ def host_object_graph(build,flags):
         if target.get('type')!=('SHARED_LIBRARY' if name=='lcui' else 'EXECUTABLE'):
             raise ValueError('Wrong host artifact type: '+name)
         deps={d['id'] for d in target.get('dependencies',[])}
-        if (targets['lcviewer_opengl']['id'] not in deps or
+        if ((flags['WITH_LEGACY_OPENGL_RENDERER'] and targets['lcviewer_opengl']['id'] not in deps) or
+                (not flags['WITH_LEGACY_OPENGL_RENDERER'] and any(d.startswith('lcviewer_opengl::') for d in deps)) or
                 (flags['WITH_RHI_RENDERER'] and targets['lcrenderer_rhi']['id'] not in deps)):
             raise ValueError('Host is missing a selected renderer dependency')
         if name=='luacmdinterface':continue
@@ -1546,13 +1551,13 @@ def build_host_source(args):
     if args.host_kind not in ('both','ui','cli') or (args.host_no_persistence and args.host_kind!='cli'):
         raise ValueError('Persistence OFF requires an explicit CLI-only host profile')
     install=getattr(args,'host_install',False)
-    if install and (args.host_kind=='both' or not args.host_profile.startswith('dual') and args.host_kind=='ui'):
-        raise ValueError('Host install requires a CLI-only or dual UI-only profile')
+    if install and (args.host_kind=='both' or not host_uses_rhi(args.host_profile) and args.host_kind=='ui'):
+        raise ValueError('Host install requires a CLI-only or RHI UI-only profile')
     ui=args.host_kind!='cli';cli=args.host_kind!='ui'
     sdk=build_sdk_options(args.cmake_option);helpers=helper_digests();inputs=production_inputs(hosts=True)
     tests=args.host_tests=='ON';python=args.host_profile.endswith('-python')
     flags=dict(WITH_QT_UI=ui,WITH_LUACMDINTERFACE=cli,WITH_PERSISTENCE=not args.host_no_persistence,
-        WITH_CAIRO=args.host_cairo,WITH_LEGACY_OPENGL_RENDERER=True,WITH_RHI_RENDERER=args.host_profile.startswith('dual'),
+        WITH_CAIRO=args.host_cairo,WITH_LEGACY_OPENGL_RENDERER=not args.host_profile.startswith('rhi'),WITH_RHI_RENDERER=host_uses_rhi(args.host_profile),
         WITH_PYTHONSCRIPT=python,WITH_UNITTESTS=tests,WITH_RENDERER_TESTS=False,WITH_RENDERING_UNITTESTS=False,
         WITH_LIBOPENCAD=False,WITH_DOCUMENTATION=False,WITH_COVERAGE=False,TINYSPLINE_BUILD_EXAMPLES=False)
     args.report_dir.mkdir(parents=True,exist_ok=True)
@@ -1590,7 +1595,8 @@ def build_host_source(args):
     # command and profile deadlines remain unchanged.
     host_workers='16' if args.platform=='MAC-X64' else source_parallelism()
     prebuild_cold_kernel(cmake,build,step,host_workers)
-    libraries=['lckernel','lcviewernoqt','lcviewer_opengl','lcscripting']
+    libraries=['lckernel','lcviewernoqt','lcscripting']
+    if flags['WITH_LEGACY_OPENGL_RENDERER']:libraries.insert(2,'lcviewer_opengl')
     if flags['WITH_PERSISTENCE']:libraries+=['persistence']
     libraries+=['lcluascript'] # Its persistence dependency has its own command cap.
     if python:libraries+=['lcpythonscript']
@@ -1665,7 +1671,7 @@ def build_host_source(args):
     widget_smoke=None
     if getattr(args,'host_widget_smoke',False):
         if not ui or not flags['WITH_RHI_RENDERER']:
-            raise ValueError('Widget smoke requires a dual UI host')
+            raise ValueError('Widget smoke requires an RHI UI host')
         api='metal' if args.platform.startswith('MAC-') else 'vulkan'
         report=directory/'widget-smoke.json';png=directory/'widget-smoke.png'
         command=[str(app('librecad')),'--renderer='+api,'--render-smoke=widget',
@@ -1692,7 +1698,7 @@ def build_host_source(args):
     cli_smoke=None
     if getattr(args,'host_cli_smoke',False):
         if not cli or not flags['WITH_RHI_RENDERER']:
-            raise ValueError('CLI smoke requires a dual CLI host')
+            raise ValueError('CLI smoke requires an RHI CLI host')
         api='metal' if args.platform.startswith('MAC-') else 'vulkan'
         output=directory/'cli-smoke.tga'
         report=directory/'cli-smoke.json'
@@ -2734,15 +2740,15 @@ def main():
         if not args.host_profile:parser.error('--host-builds requires --host-profile')
         if args.host_kind is None:args.host_kind='both'
         if args.host_no_persistence and args.host_kind!='cli':parser.error('--host-no-persistence requires --host-kind cli')
-        if args.host_install and (args.host_kind=='both' or (args.host_kind=='ui' and not args.host_profile.startswith('dual'))):
-            parser.error('--host-install requires a CLI-only or dual UI-only profile')
+        if args.host_install and (args.host_kind=='both' or (args.host_kind=='ui' and not host_uses_rhi(args.host_profile))):
+            parser.error('--host-install requires a CLI-only or RHI UI-only profile')
         if args.host_tests is None:args.host_tests='ON'
-        if args.host_widget_smoke and (args.host_kind=='cli' or not args.host_profile.startswith('dual')):
-            parser.error('--host-widget-smoke requires a dual UI host')
+        if args.host_widget_smoke and (args.host_kind=='cli' or not host_uses_rhi(args.host_profile)):
+            parser.error('--host-widget-smoke requires an RHI UI host')
         if args.host_legacy_smoke and (args.host_kind!='ui' or not args.host_profile.startswith('dual') or args.host_tests!='ON'):
             parser.error('--host-legacy-smoke requires a tested dual UI-only host')
-        if args.host_cli_smoke and (args.host_kind=='ui' or not args.host_profile.startswith('dual')):
-            parser.error('--host-cli-smoke requires a dual CLI host')
+        if args.host_cli_smoke and (args.host_kind=='ui' or not host_uses_rhi(args.host_profile)):
+            parser.error('--host-cli-smoke requires an RHI CLI host')
     elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install or args.host_widget_smoke or args.host_cli_smoke or args.host_legacy_smoke:
         parser.error('Host profile/test/Cairo arguments require --host-builds')
     if args.production_builds or args.host_builds or args.library_tests:

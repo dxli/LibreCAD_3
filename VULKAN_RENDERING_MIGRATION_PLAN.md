@@ -10,6 +10,16 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 RHI-only host source coverage
+
+The production UI and CLI now have explicit RHI-only source profiles alongside
+legacy and dual profiles. The five-platform source matrix covers UI, CLI without
+persistence and CLI with vendored persistence, with tests/Python enabled together
+and disabled together. The source graph requires RHI and rejects legacy target
+ownership. Existing widget and CLI smoke checks run against these hosts.
+Native hardware, installed packages, phase acceptance and release gates remain
+open. Legacy remains the production default.
+
 ### PR #453 bounded Intel UI batches — 2026-12-18
 
 The mixed Intel UI batch reached the 300-second command limit. Distribute

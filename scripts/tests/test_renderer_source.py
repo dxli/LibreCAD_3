@@ -985,7 +985,7 @@ def host_graph(build,flags):
                 dependencies=[dict(id='lcuipy_build_tree::fixture')] if flags['WITH_PYTHONSCRIPT'] else [])
             if name=='lcui_widgets_objects':data['dependencies'].append(dict(id='lcui_objects::fixture'))
         if name in ('librecad','luacmdinterface','lcui'):
-            data['dependencies']=[dict(id='lcviewer_opengl::fixture')]
+            data['dependencies']=[dict(id='lcviewer_opengl::fixture')] if flags['WITH_LEGACY_OPENGL_RENDERER'] else []
             if flags['WITH_RHI_RENDERER']:
                 data['dependencies'].append(dict(id='lcrenderer_rhi::fixture'))
             if name!='luacmdinterface':
@@ -1004,13 +1004,14 @@ def host_graph(build,flags):
     sdk=build.parent/'synthetic-host-sdk';sdk.mkdir()
     with (build/'CMakeCache.txt').open('a') as stream:
         for name in (('Qt6Core','Qt6Gui') if flags['WITH_QT_UI'] or flags['WITH_RHI_RENDERER'] else ())+(
-                ('Qt6Widgets','Qt6UiTools','Qt6OpenGL','Qt6OpenGLWidgets','Qt6Svg') if flags['WITH_QT_UI'] else ())+(
+                ('Qt6Widgets','Qt6UiTools','Qt6Svg') if flags['WITH_QT_UI'] else ())+(
+                ('Qt6OpenGL','Qt6OpenGLWidgets') if flags['WITH_QT_UI'] and flags['WITH_LEGACY_OPENGL_RENDERER'] else ())+(
                 ('Qt6ShaderTools',) if flags['WITH_RHI_RENDERER'] else ()):
             prefix=sdk/name;prefix.mkdir();(prefix/(name+'Config.cmake')).write_text('# Synthetic Qt metadata')
             stream.write(name+'_DIR:PATH='+str(prefix)+'\n')
     with (build.parent/'trace.jsonl').open('a') as stream:
         for name in (('Qt6',) if flags['WITH_QT_UI'] or flags['WITH_RHI_RENDERER'] else ())+(
-                ('glfw3','CURL') if flags['WITH_LUACMDINTERFACE'] else ()):
+                (('glfw3',) if flags['WITH_LEGACY_OPENGL_RENDERER'] else ())+('CURL',) if flags['WITH_LUACMDINTERFACE'] else ()):
             stream.write(json.dumps(dict(cmd='find_package',args=[name]))+'\n')
         if flags['WITH_CAIRO']:stream.write(json.dumps(dict(cmd='pkg_check_modules',args=['CAIRO','REQUIRED','cairo>=1.13']))+'\n')
 
@@ -1439,7 +1440,7 @@ class HostSourceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'unsupported-format diagnostic|changed output'):
                     runner.build_host_source(self.args)
 
-    def test_all_eight_host_modes_build_actual_hosts_and_keep_test_selection(self):
+    def test_all_host_modes_build_actual_hosts_and_keep_test_selection(self):
         for profile in runner.HOST_PROFILES:
             for tests in ('ON','OFF'):
                 with self.subTest(profile=profile,tests=tests):
@@ -1449,11 +1450,11 @@ class HostSourceTests(unittest.TestCase):
                         directory=self.execute()
                     record=json.loads((directory/'host-build.json').read_text())
                     self.assertFalse(record['phase_or_platform_accepted']);self.assertFalse(record['runtime_graphics_executed'])
-                    self.assertEqual(sorted({'S.A','S.B'}|runner.TGA_TEST_IDS|runner.GLEW_TEST_IDS|runner.LIFETIME_TEST_IDS|runner.CAIRO_TEST_IDS|(runner.READBACK_TEST_IDS if profile.startswith('dual') else set())) if tests=='ON' else [],record['executed_non_widget_ids'])
+                    self.assertEqual(sorted({'S.A','S.B'}|runner.TGA_TEST_IDS|runner.GLEW_TEST_IDS|runner.LIFETIME_TEST_IDS|runner.CAIRO_TEST_IDS|(runner.READBACK_TEST_IDS if runner.host_uses_rhi(profile) else set())) if tests=='ON' else [],record['executed_non_widget_ids'])
                     self.assertEqual(['UI.Unexecuted'] if tests=='ON' else [],record['unexecuted_widget_ids'])
                     self.assertEqual(sorted(set().union(*[set().union(*g.values()) for g in
                         ([runner.RHI_SCRIPT_TESTS]+([runner.RHI_PYTHON_SCRIPT_TESTS] if profile.endswith('-python') else []))]))
-                        if tests=='ON' and profile.startswith('dual') else [],record['executed_script_surface_ids'])
+                        if tests=='ON' and runner.host_uses_rhi(profile) else [],record['executed_script_surface_ids'])
                     for name in ('lcui_objects','lcui_bindings_objects','lcui_widgets_objects'):self.assertIn(name,record['artifacts_sha256'])
                     self.assertEqual(1200,record['profile_budget_seconds'])
                     stages=[c[c.index('--target')+1] for c,e in self.commands if '--target' in c]
@@ -2758,7 +2759,7 @@ class SourceWorkflowTests(unittest.TestCase):
         block=self.text.split('\n  r1-source-contracts:\n',1)[1]
         self.assertIn('if: always()',block)
         code=textwrap.dedent(block.split("python3 - <<'PY'\n",1)[1].split('\n          PY',1)[0])
-        good={name:dict(result='success') for name in ('contracts','source','mac-arm64-source','intel-python','cairo-image-source','r4-cli-source','r3-text-source')}
+        good={name:dict(result='success') for name in ('contracts','source','mac-arm64-source','intel-python','cairo-image-source','r4-cli-source','r3-text-source','rhi-only-host-source')}
         def run(value):
             with patch.dict(os.environ,NEEDS_JSON=json.dumps(value)):
                 exec(compile(code,'source aggregate','exec'),{})
@@ -2963,7 +2964,7 @@ class SourceWorkflowTests(unittest.TestCase):
     def test_all_five_native_tuples_are_required_without_emulation_or_source_fallback(self):
         self.assertEqual({'LINUX-X64','LINUX-ARM64','MAC-X64','MAC-ARM64','WIN-X64'},set(re.findall(r'platform: ([A-Z0-9-]+)',self.text)))
         self.assertIn('fail-fast: false',self.text)
-        self.assertIn('needs: [contracts, source, mac-arm64-source, intel-python, cairo-image-source, r4-cli-source, r3-text-source]',self.text)
+        self.assertIn('needs: [contracts, source, mac-arm64-source, intel-python, cairo-image-source, r4-cli-source, r3-text-source, rhi-only-host-source]',self.text)
         self.assertIn("any(value['result']!='success' for value in results.values())",self.text)
         self.assertIn("'--build=never'",self.text);self.assertNotIn('--build=missing',self.text)
         self.assertIn('scripts/restore_renderer_macos_source_deps.py',self.text)
@@ -3001,7 +3002,7 @@ class SourceWorkflowTests(unittest.TestCase):
         self.assertIn('needs: [contracts, source, cairo-image-source]',self.text)
         self.assertEqual(10,sum(s=='cli' for _,_,s in configurations))
         for group in ('libraries-core','libraries-python'):self.assertEqual(10,sum(s==group for _,_,s in configurations))
-        self.assertIn("R1_SCOPE: ${{ startsWith(inputs.contract_scope, 'libraries-') && 'libraries' || inputs.contract_scope }}",self.text)
+        self.assertIn("R1_SCOPE: ${{ startsWith(inputs.contract_scope, 'libraries-') && 'libraries'",self.text)
         self.assertIn("R1_LIBRARY_GROUP: ${{ inputs.contract_scope == 'libraries-core' && 'core' || inputs.contract_scope == 'libraries-python' && 'python' || 'all' }}",self.text)
         self.assertEqual(10,sum(s=='cli-persistence' for _,_,s in configurations))
         self.assertIn("if: runner.os == 'macOS' && (startsWith(inputs.contract_scope, 'libraries-')",self.text)
@@ -3155,6 +3156,32 @@ class SourceWorkflowTests(unittest.TestCase):
                     if platform.startswith('MAC-'):self.assertIn('CMAKE_PREFIX_PATH='+('/qt;' if tests=='ON' else '')+'/brew',command)
                     self.assertEqual(platform=='MAC-X64','CMAKE_CXX_FLAGS_RELEASE=-O0 -DNDEBUG' in command)
 
+    def test_rhi_only_host_workflow_uses_real_hosts_and_never_legacy_smoke(self):
+        code=self.text.split('- name: Run selected library or CLI source contracts',1)[1]
+        code=textwrap.dedent(code.split('run: |\n',1)[1].split('\n        env:',1)[0])
+        for platform in inventory.CASE_PLATFORMS:
+            for scope in ('ui','cli','cli-persistence'):
+                for tests in ('ON','OFF'):
+                    profile='rhi-python' if tests=='ON' else 'rhi'
+                    env=dict(R1_SCOPE=scope,R1_PLATFORM=platform,R1_TESTS=tests,R1_HOST_PROFILE=profile,
+                        R1_LUA_INCLUDE='/lua/include',R1_LUA_LIBRARY='/lua/lib',R1_MAC_PREFIX='/brew',
+                        R1_BOOST_ROOT='/boost',QT_ROOT_DIR='/qt',R1_VULKAN_ROOT='/vulkan',PATH=os.environ.get('PATH',''))
+                    with self.subTest(platform=platform,scope=scope,tests=tests),patch.dict(os.environ,env,clear=True),patch.object(subprocess,'run') as run:
+                        with self.assertRaises(SystemExit) as ended:exec(compile(code,'RHI host source scope','exec'),{})
+                        self.assertEqual(0,ended.exception.code)
+                        command=run.call_args.args[0]
+                        self.assertEqual(profile,command[command.index('--host-profile')+1])
+                        self.assertEqual('ui' if scope=='ui' else 'cli',command[command.index('--host-kind')+1])
+                        self.assertEqual(scope=='cli','--host-no-persistence' in command)
+                        self.assertEqual(scope=='ui','--host-widget-smoke' in command)
+                        self.assertEqual(scope!='ui','--host-cli-smoke' in command)
+                        self.assertEqual(not (platform=='MAC-X64' and scope=='ui' and tests=='ON'),'--host-install' in command)
+                        self.assertNotIn('--host-legacy-smoke',command)
+                        if platform=='WIN-X64':
+                            self.assertTrue(any('LC_RHI_VULKAN_INCLUDE_DIR=' in a for a in command))
+                        if platform.startswith('MAC-'):
+                            self.assertIn('CMAKE_PREFIX_PATH=/qt;/brew',command)
+
     def test_linux_dependency_arrays_select_cli_without_qt_and_only_requested_gtest(self):
         text=self.text.split('- name: Install Linux binary dependencies',1)[1]
         text=textwrap.dedent(text.split('run: |\n',1)[1].split('\n      - name:',1)[0])
@@ -3165,7 +3192,7 @@ class SourceWorkflowTests(unittest.TestCase):
         for scope in ('libraries','cli','cli-persistence','ui','both'):
             for tests in ('ON','OFF'):
                 result=subprocess.run([shell,'-c',arrays+'\nprintf "%s\\n" "${test_dependencies[@]}" "${scoped_dependencies[@]}"'],
-                    env=dict(os.environ,R1_SCOPE=scope,R1_TESTS=tests),capture_output=True,text=True,timeout=10)
+                    env=dict(os.environ,R1_SCOPE=scope,R1_TESTS=tests,R1_HOST_PROFILE="dual"),capture_output=True,text=True,timeout=10)
                 self.assertEqual(0,result.returncode,result.stderr);packages=result.stdout.splitlines()
                 self.assertEqual(tests=='ON','libgtest-dev' in packages)
                 self.assertEqual(scope in ('cli','cli-persistence','both'),'libcurl4-gnutls-dev' in packages)

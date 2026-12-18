@@ -2,6 +2,7 @@
 #include "executor_p.h"
 #include "shader_p.h"
 #include "device_p.h"
+#include "widgetrenderer.h"
 #include "fontface_p.h"
 #include "textpainter_p.h"
 #include "imageasset_p.h"
@@ -661,6 +662,18 @@ TEST_F(RenderBuildTest, OwnerThread) {
     });
     other.get();
     pixel(renderer->render(ordinary()), 10, 10, {{255, 0, 0, 255}});
+}
+TEST(WidgetRendererTest, ReleaseAndRebindContract) {
+    using lc::rhi::WidgetRenderer;
+    EXPECT_THROW((void)WidgetRenderer{Api::Unknown}, std::invalid_argument);
+    WidgetRenderer widget(nativeApi);
+    EXPECT_THROW(widget.deviceInfo(), std::logic_error);
+    EXPECT_THROW(widget.render(nullptr, nullptr, ordinary()), std::invalid_argument);
+    EXPECT_THROW(std::async(std::launch::async, [&] { widget.release(); }).get(), std::logic_error);
+    widget.release();
+    widget.release();
+    EXPECT_THROW(widget.deviceInfo(), std::logic_error);
+    EXPECT_THROW(widget.render(nullptr, nullptr, ordinary()), std::invalid_argument);
 }
 TEST_F(RenderBuildTest, WrongBackendDoesNotFallback) {
     const auto wrong = nativeApi == Api::Metal ? Api::Vulkan : Api::Metal;

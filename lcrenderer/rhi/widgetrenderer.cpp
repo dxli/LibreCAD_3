@@ -12,7 +12,7 @@ struct WidgetRenderer::Impl {
     const Api api;
     const std::thread::id owner = std::this_thread::get_id();
     QRhi* device = nullptr;
-    detail::Executor executor;
+    std::unique_ptr<detail::Executor> executor;
     void checkThread() const {
         if (owner != std::this_thread::get_id()) throw std::logic_error("widget-renderer-owner-thread");
     }
@@ -21,13 +21,14 @@ WidgetRenderer::WidgetRenderer(Api api) : impl_(new Impl(api)) {}
 WidgetRenderer::~WidgetRenderer() = default;
 void WidgetRenderer::release() {
     impl_->checkThread();
-    impl_.reset(new Impl(impl_->api));
+    impl_->executor.reset();
+    impl_->device = nullptr;
 }
 DeviceInfo WidgetRenderer::deviceInfo() const {
     impl_->checkThread();
     if (!impl_->device) throw std::logic_error("widget-device-unavailable");
     return detail::describeDevice(impl_->device,impl_->api,detail::deviceTextureLimits(impl_->device,impl_->api),
-                                  impl_->executor.shaderIdentity().toStdString());
+                                  impl_->executor->shaderIdentity().toStdString());
 }
 void WidgetRenderer::render(QRhiRenderTarget* target, QRhiCommandBuffer* commands, const viewer::render::Frame& frame) {
     impl_->checkThread();
@@ -37,8 +38,11 @@ void WidgetRenderer::render(QRhiRenderTarget* target, QRhiCommandBuffer* command
         throw std::invalid_argument("invalid-widget-target");
     if (impl_->device && impl_->device != target->rhi())
         throw std::logic_error("widget-device-changed-without-release");
-    if (!impl_->device) detail::deviceTextureLimits(target->rhi(), impl_->api);
+    if (!impl_->device) {
+        detail::deviceTextureLimits(target->rhi(), impl_->api);
+        impl_->executor.reset(new detail::Executor);
+    }
     impl_->device = target->rhi();
-    impl_->executor.render(target,frame,commands);
+    impl_->executor->render(target,frame,commands);
 }
 }}

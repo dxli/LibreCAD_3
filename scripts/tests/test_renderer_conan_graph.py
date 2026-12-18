@@ -17,7 +17,7 @@ def fixture(case='ordinary'):
     options=validator.case_options(case);legacy=options['with_legacy_opengl_renderer']=='True';cli=options['with_luacmdinterface']=='True'
     root=dict(recipe='Consumer',context='host',settings=dict(validator.SETTINGS),dependencies={},options=options)
     nodes={'0':root};refs=[]
-    for i,name in enumerate(sorted(validator.DIRECT|({validator.GTEST} if tests else set())|(validator.LEGACY_DIRECT if legacy else set())|(validator.CLI_DIRECT if cli else set())),1):
+    for i,name in enumerate(sorted(validator.DIRECT|({validator.GTEST} if tests else set())|(validator.LEGACY_DIRECT if legacy else set())|(validator.CLI_DIRECT if cli else set())|(validator.LEGACY_CLI_DIRECT if cli and legacy else set())),1):
         ref=name+'#'+format(i,'032x');refs.append(ref+'%1.0')
         nodes[str(i)]=dict(ref=ref,name=name.split('/')[0],rrev=ref.split('#')[1],recipe='Cache',binary='Download',context='host',
             package_id=format(i,'040x'),prev=format(i+100,'032x'),binary_remote='conancenter',
@@ -37,7 +37,7 @@ class ConanGraphTests(unittest.TestCase):
             isinstance(call.func,ast.Attribute) and call.func.attr=='requires' and
             isinstance(call.func.value,ast.Name) and call.func.value.id=='self' and
             len(call.args)==1 and isinstance(call.args[0],ast.Constant)}
-        self.assertEqual(refs,validator.DIRECT|{validator.GTEST}|validator.LEGACY_DIRECT|validator.CLI_DIRECT)
+        self.assertEqual(refs,validator.DIRECT|{validator.GTEST}|validator.LEGACY_DIRECT|validator.CLI_DIRECT|validator.LEGACY_CLI_DIRECT)
 
     def test_superseded_versions_reject_even_with_consistent_graph_and_lock(self):
         for case,current,stale in (('ordinary','gtest/1.18.0','gtest/1.14.0'),
@@ -55,7 +55,7 @@ class ConanGraphTests(unittest.TestCase):
         for case in validator.CASES:
             graph,lock=fixture(case);result=validator.validate(graph,lock,case)
             tests,_=validator.CASES[case];options=validator.case_options(case)
-            self.assertEqual(4+int(tests)+3*int(options['with_legacy_opengl_renderer']=='True')+2*int(options['with_luacmdinterface']=='True'),len(result['packages']))
+            self.assertEqual(4+int(tests)+3*int(options['with_legacy_opengl_renderer']=='True')+int(options['with_luacmdinterface']=='True')*(1+int(options['with_legacy_opengl_renderer']=='True')),len(result['packages']))
             self.assertEqual(case,result['case'])
 
     def test_zero_exit_style_missing_graph_is_rejected_despite_no_graph_error(self):

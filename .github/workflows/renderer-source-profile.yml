@@ -25,13 +25,10 @@ jobs:
       R1_PLATFORM: ${{ inputs.platform }}
       R1_TESTS: ${{ inputs.tests }}
       R1_LIBRARY_PROFILE: ${{ inputs.library_profile }}
-      R1_SCOPE: ${{ startsWith(inputs.contract_scope, 'libraries-') && 'libraries' || inputs.contract_scope }}
+      R1_SCOPE: ${{ startsWith(inputs.contract_scope, 'libraries-') && 'libraries' || inputs.contract_scope == 'rhi-ui' && 'ui' || inputs.contract_scope == 'rhi-cli' && 'cli' || inputs.contract_scope == 'rhi-cli-persistence' && 'cli-persistence' || inputs.contract_scope }}
       R1_LIBRARY_GROUP: ${{ inputs.contract_scope == 'libraries-core' && 'core' || inputs.contract_scope == 'libraries-python' && 'python' || 'all' }}
-      # UI installs exercise both Python modes with RHI. Other OFF hosts
-      # retain the legacy-only configuration.
-      # Intel's test-enabled hosts consume the profile budget. Independent
-      # tests-OFF lanes qualify the Python-enabled UI and combined hosts.
-      R1_HOST_PROFILE: ${{ (inputs.tests == 'ON' || (inputs.platform == 'MAC-X64' && (inputs.contract_scope == 'ui' || inputs.contract_scope == 'both'))) && 'dual-python' || inputs.contract_scope == 'ui' && 'dual' || 'legacy' }}
+      # RHI-only scopes use the same test/Python pairing as the dual host lanes.
+      R1_HOST_PROFILE: ${{ startsWith(inputs.contract_scope, 'rhi-') && (inputs.tests == 'ON' && 'rhi-python' || 'rhi') || (inputs.tests == 'ON' || (inputs.platform == 'MAC-X64' && (inputs.contract_scope == 'ui' || inputs.contract_scope == 'both'))) && 'dual-python' || inputs.contract_scope == 'ui' && 'dual' || 'legacy' }}
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
     steps:
@@ -85,9 +82,10 @@ jobs:
           if test "$R1_TESTS" = ON; then test_dependencies=(libgtest-dev libgmock-dev); fi
           scoped_dependencies=()
           if test "$R1_SCOPE" = cli || test "$R1_SCOPE" = cli-persistence || test "$R1_SCOPE" = both || test "$R1_SCOPE" = r4-cli || test "$R1_SCOPE" = r4-cli-python; then
-            scoped_dependencies+=(libboost-program-options-dev libcurl4-gnutls-dev libglfw3-dev)
+            scoped_dependencies+=(libboost-program-options-dev libcurl4-gnutls-dev)
+            if [[ "$R1_HOST_PROFILE" != rhi* ]]; then scoped_dependencies+=(libglfw3-dev); fi
           fi
-          if test "$R1_SCOPE" = libraries || test "$R1_SCOPE" = ui || test "$R1_SCOPE" = both || test "$R1_TESTS" = ON; then
+          if test "$R1_SCOPE" = libraries || test "$R1_SCOPE" = ui || test "$R1_SCOPE" = both || test "$R1_TESTS" = ON || [[ "$R1_HOST_PROFILE" == rhi* ]]; then
             scoped_dependencies+=(xvfb xauth weston=14.0.2-5
               qt6-base-dev=6.10.2+dfsg-7 qt6-base-private-dev=6.10.2+dfsg-7
               qt6-shadertools-dev=6.10.2-1 qt6-shader-baker=6.10.2-1
@@ -102,7 +100,7 @@ jobs:
             libboost-log-dev libboost-filesystem-dev libeigen3-dev liblua5.4-dev libglew-dev libglm-dev libfreetype-dev \
             rapidjson-dev "${test_dependencies[@]}" python3-dev "${scoped_dependencies[@]}"
           dpkg-query -W > build-r1/debian-packages.txt
-          if test "$R1_SCOPE" = libraries || test "$R1_SCOPE" = ui || test "$R1_SCOPE" = both || test "$R1_TESTS" = ON; then
+          if test "$R1_SCOPE" = libraries || test "$R1_SCOPE" = ui || test "$R1_SCOPE" = both || test "$R1_TESTS" = ON || [[ "$R1_HOST_PROFILE" == rhi* ]]; then
             printf 'QT_ROOT_DIR=/usr\nVK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json\n' >> "$GITHUB_ENV"
           fi
       - name: Record native Intel Mac Metal adapter
@@ -117,7 +115,7 @@ jobs:
               '--platform', os.environ['R1_PLATFORM'], '--scope', os.environ['R1_SCOPE'],
               '--tests', os.environ['R1_TESTS'], '--output-dir', 'build-r1'], check=True)
       - name: Restore pinned Mac Qt modules
-        if: runner.os == 'macOS' && (startsWith(inputs.contract_scope, 'libraries-') || inputs.contract_scope == 'ui' || inputs.contract_scope == 'both' || inputs.tests == 'ON')
+        if: runner.os == 'macOS' && (startsWith(inputs.contract_scope, 'libraries-') || inputs.contract_scope == 'ui' || startsWith(inputs.contract_scope, 'rhi-') || inputs.contract_scope == 'both' || inputs.tests == 'ON')
         shell: bash
         run: |
           set -euo pipefail
@@ -250,7 +248,7 @@ jobs:
                          stdout=Path('build-r1/mesa-restore.json').open('wb'))
           with open(os.environ['GITHUB_ENV'],'a',encoding='utf-8') as out:out.write('R1_MESA_ROOT='+str(root)+'\n')
       - name: Restore pinned Windows software Vulkan inputs
-        if: runner.os == 'Windows' && (inputs.tests == 'ON' || inputs.contract_scope == 'ui' || inputs.contract_scope == 'both')
+        if: runner.os == 'Windows' && (inputs.tests == 'ON' || inputs.contract_scope == 'ui' || startsWith(inputs.contract_scope, 'rhi-') || inputs.contract_scope == 'both')
         run: |
           import json, os, shutil, subprocess, sys, tempfile, urllib.request
           from pathlib import Path
@@ -312,16 +310,16 @@ jobs:
               command=base+['--host-builds','--platform',platform,'--host-profile',profile,
                   '--host-kind',kind,'--host-tests',os.environ['R1_TESTS'],
                   '--report-dir',str(Path('build-r1/hosts').resolve()),'--timeout','300']
-              if kind in ('ui','both') and profile.startswith('dual'):
+              if kind in ('ui','both') and profile.startswith(('dual','rhi')):
                   command+=['--host-widget-smoke']
               if kind=='ui' and profile.startswith('dual') and os.environ['R1_TESTS']=='ON':
                   command+=['--host-legacy-smoke']
-              if kind in ('cli','both') and profile.startswith('dual'):
+              if kind in ('cli','both') and profile.startswith(('dual','rhi')):
                   command+=['--host-cli-smoke']
-              if profile.startswith('dual'):
+              if profile.startswith(('dual','rhi')):
                   if platform=='WIN-X64':
                       os.environ['PATH']=os.environ['R1_VULKAN_ROOT']+os.pathsep+str(Path(os.environ['QT_ROOT_DIR'])/'bin')+os.pathsep+os.environ['PATH']
-              if kind=='cli' or (kind=='ui' and profile.startswith('dual') and
+              if kind=='cli' or (kind=='ui' and profile.startswith(('dual','rhi')) and
                                   (platform!='MAC-X64' or os.environ['R1_TESTS']=='OFF')):
                   command+=['--host-install']
               if profile.endswith('-python'):command+=[
@@ -334,7 +332,7 @@ jobs:
                       'CMAKE_TOOLCHAIN_FILE='+str(Path('build-r1/conan',case,'conan_toolchain.cmake').resolve())]
               if platform.startswith('MAC-'):
                   prefix=os.environ['R1_MAC_PREFIX']
-                  if kind!='cli' or profile.startswith('dual'):prefix=os.environ['QT_ROOT_DIR']+';'+prefix
+                  if kind!='cli' or profile.startswith(('dual','rhi')):prefix=os.environ['QT_ROOT_DIR']+';'+prefix
                   command+=['--cmake-option','CMAKE_PREFIX_PATH='+prefix,
                       '--cmake-option','CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON']
                   if platform=='MAC-X64':command+=['--cmake-option','CMAKE_IGNORE_PREFIX_PATH=/usr/local',
@@ -345,12 +343,12 @@ jobs:
                       '--cmake-option','Boost_USE_STATIC_LIBS=OFF']
                   for name,variable in (('LUA_INCLUDE_DIR','R1_LUA_INCLUDE'),('LUA_LIBRARY','R1_LUA_LIBRARY')):
                       command+=['--cmake-option',name+'='+os.environ[variable]]
-              if kind!='cli' or profile.startswith('dual'):
+              if kind!='cli' or profile.startswith(('dual','rhi')):
                   qt=Path(os.environ['QT_ROOT_DIR']).resolve()
                   qt_cmake=qt/('lib/'+os.environ.get('R1_TRIPLET','')+'/cmake/Qt6' if platform.startswith('LINUX-') else 'lib/cmake/Qt6')
                   command+=['--cmake-option','Qt6_DIR='+str(qt_cmake)]
               if platform=='WIN-X64':
-                  if profile.startswith('dual'):command+=['--cmake-option','LC_RHI_VULKAN_INCLUDE_DIR='+str(Path('build-r1/vulkan-headers/include').resolve())]
+                  if profile.startswith(('dual','rhi')):command+=['--cmake-option','LC_RHI_VULKAN_INCLUDE_DIR='+str(Path('build-r1/vulkan-headers/include').resolve())]
                   os.environ['PATH']=str(Path(os.environ['QT_ROOT_DIR'])/'bin')+os.pathsep+os.environ['PATH']
               subprocess.run(command,check=True)
               sys.exit(0) # Explicit CLI/OFF-path proof, not a UI or provider fallback.
