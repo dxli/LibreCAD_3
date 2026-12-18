@@ -120,20 +120,21 @@ class PackageCandidates:
         launcher = Path('/snap/bin') / name
         if launcher.exists():
             raise ValueError('Renderer Snap already installed')
-        self.step(['sudo', 'snap', 'install', '--dangerous', '--devmode', str(snaps[0])], 'snap-install')
+        sudo, snap = shutil.which('sudo'), shutil.which('snap')
+        if not sudo or not snap:
+            raise ValueError('Snap qualification requires sudo and snap')
+        self.step([sudo, snap, 'install', '--dangerous', '--devmode', str(snaps[0])], 'snap-install')
         try:
             env = self.clean(('LD_', 'QT_', 'PYTHON', 'VK_'))
             env.update(QT_QPA_PLATFORM='xcb', PYTHONHOME='/__librecad_python_poison__',
                        PYTHONPATH='/__librecad_python_poison__')
             # snap dispatches by argv; resolving the /snap/bin symlink loses the app name.
-            command = [shutil.which('snap'), 'run', name]
-            if not command[0]:
-                raise ValueError('Missing snap launcher')
+            command = [snap, 'run', name]
             evidence = self.widget(command, 'snap', 'software', 'xcb', env, self.unix_wrapper())
             python = self.python_smoke(command, 'snap', env, self.unix_wrapper())
             return dict(artifact_sha256=installed_file_digest(snaps[0]), render=evidence, python=python, accepted=False)
         finally:
-            self.step(['sudo', 'snap', 'remove', '--purge', name], 'snap-remove')
+            self.step([sudo, snap, 'remove', '--purge', name], 'snap-remove')
 
     def nsis(self):
         if sys.platform != 'win32':
