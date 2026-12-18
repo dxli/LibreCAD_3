@@ -45,9 +45,21 @@ class ProductionSmokeEvidenceTests(unittest.TestCase):
                 Path(command[command.index('--renderer-report')+1]).write_text(json.dumps(data))
                 header=bytearray(18);header[2]=2;header[12:16]=struct.pack('<HH',321,239);header[16]=24
                 Path(command[command.index('-o')+1]).write_bytes(header+bytes([220])*(321*239*3))
-                (directory/'processes.json').write_text('{}')
+                (directory/'processes.json').write_text(json.dumps(dict(
+                    launcher_exit_status=0,launcher_timed_out=False,process_group_retired=True)))
             with patch.object(runner,'native_platform',return_value='MAC-ARM64'),patch.object(runner,'run_command',side_effect=execute):
-                runner.installed_renderer_check(args,False)
+                result=runner.installed_renderer_check(args,False)
+                self.assertEqual('installed-cli-check',runner.verify_installed_renderer(
+                    result,app,'b'*40,'MAC-ARM64')['kind'])
+                for path in (result/'cli.json',result/'cli.tga',result/'process'/'processes.json',app):
+                    original=path.read_bytes()
+                    try:
+                        path.write_bytes(original+b'changed')
+                        with self.subTest(path=path),self.assertRaises(ValueError):
+                            runner.verify_installed_renderer(result,app,'b'*40,'MAC-ARM64')
+                    finally:path.write_bytes(original)
+                with self.assertRaises(ValueError):runner.verify_installed_renderer(result,app,'c'*40,'MAC-ARM64')
+                with self.assertRaises(ValueError):runner.verify_installed_renderer(result,app,'b'*40,'MAC-X64')
                 data['widgetsLoaded']=True
                 with self.assertRaisesRegex(ValueError,'CLI evidence'):runner.installed_renderer_check(args,False)
 

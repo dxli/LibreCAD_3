@@ -29,13 +29,14 @@ class MacOSRuntimeOriginTests(unittest.TestCase):
         # install. These tiny stand-ins require no Qt/Python/provider SDK.
         with tempfile.TemporaryDirectory(prefix='macos-install-targets-') as temporary:
             root=Path(temporary)
-            (root/'main.cpp').write_text('int main() { return 0; }\n')
+            (root/'fixture').write_bytes(b'install target fixture')
             (root/'CMakeLists.txt').write_text(
-                'cmake_minimum_required(VERSION 3.15)\nproject(InstallTargets LANGUAGES CXX)\n'
-                'add_library(tinyspline STATIC main.cpp)\n'
-                'foreach(name librecad luacmdinterface lcunittest)\n'
-                ' add_executable(${name} main.cpp)\nendforeach()\n'
-                'install(TARGETS librecad luacmdinterface RUNTIME DESTINATION bin)\n')
+                'cmake_minimum_required(VERSION 3.15)\nproject(InstallTargets LANGUAGES NONE)\n'
+                'foreach(name tinyspline librecad luacmdinterface lcunittest)\n'
+                ' add_custom_target(${name} COMMAND "${CMAKE_COMMAND}" -E copy '
+                '"${CMAKE_SOURCE_DIR}/fixture" "${CMAKE_BINARY_DIR}/${name}")\nendforeach()\n'
+                'install(PROGRAMS "${CMAKE_BINARY_DIR}/librecad" "${CMAKE_BINARY_DIR}/luacmdinterface" '
+                'DESTINATION bin)\n')
             for argv in (['cmake','-S',str(root),'-B','build','-DCMAKE_BUILD_TYPE=Release',
                           '-DCMAKE_INSTALL_PREFIX='+str(root/'prefix')],
                          [*command,'--config','Release'],['cmake','--install','build','--config','Release']):
