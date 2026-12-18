@@ -16,11 +16,23 @@ if [[ -e "$bundle" ]]; then
     exit 1
 fi
 
-for required in \
-    "$prefix/bin/librecad" \
-    "$prefix/lib/libpython3"*.dylib \
-    "$prefix/share/librecad/python/lib/python"*/os.py \
-    "$prefix/share/librecad/lcUIPy/__init__.py"; do
+required_files=("$prefix/bin/librecad")
+python_mode=${LIBRECAD_BUNDLE_PYTHON:-ON}
+case "$python_mode" in
+    ON)
+        required_files+=("$prefix/lib/libpython3"*.dylib
+            "$prefix/share/librecad/python/lib/python"*/os.py
+            "$prefix/share/librecad/lcUIPy/__init__.py")
+        ;;
+    OFF)
+        if [[ -e "$prefix/share/librecad/python" || -e "$prefix/share/librecad/lcUIPy" ]]; then
+            echo "Python files present in a Python-OFF install" >&2
+            exit 1
+        fi
+        ;;
+    *) echo "Invalid LIBRECAD_BUNDLE_PYTHON: $python_mode" >&2; exit 2 ;;
+esac
+for required in "${required_files[@]}"; do
     if [[ ! -e "$required" ]]; then
         echo "Required installed file is missing: $required" >&2
         exit 1
@@ -107,6 +119,7 @@ fi
 # the known missing archive/shared-library links; any other dangling symlink
 # is a packaging error and must remain visible.
 python_root="$resources/librecad/python"
+if [[ "$python_mode" == ON ]]; then
 while IFS= read -r -d '' python_link; do
     if [[ -e "$python_link" ]]; then
         continue
@@ -123,6 +136,7 @@ while IFS= read -r -d '' python_link; do
             ;;
     esac
 done < <(find "$python_root" -type l -print0)
+fi
 
 dangling_link=$(find -L "$contents" -type l -print -quit)
 if [[ -n "$dangling_link" ]]; then
@@ -167,9 +181,14 @@ for optional_plugin in \
     fi
 done
 
+mkdir -p "$frameworks"
+if [[ "$python_mode" == OFF ]]; then
+    python_root="$contents/.empty-python-runtime"
+    mkdir "$python_root"
+fi
 "$python_bin" "$script_dir/stagePythonDependencies.py" \
     "$contents" \
-    "$resources/librecad/python" \
+    "$python_root" \
     "$frameworks" \
     "$otool_bin" \
     "$install_name_tool_bin" \
@@ -179,6 +198,7 @@ done
     --bundle-info-plist "$contents/Info.plist" \
     --scan-frameworks \
     --scan-directory "$contents/PlugIns"
+if [[ "$python_mode" == OFF ]]; then rmdir "$python_root"; fi
 
 # Seal the final resource tree only after plugin pruning, install-name changes,
 # and dependency staging have completed.

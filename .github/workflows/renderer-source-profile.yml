@@ -322,6 +322,8 @@ jobs:
               if kind=='cli' or (kind=='ui' and profile.startswith(('dual','rhi')) and
                                   (platform!='MAC-X64' or os.environ['R1_TESTS']=='OFF')):
                   command+=['--host-install']
+                  if kind=='ui' and platform.startswith('MAC-') and '--host-install' in command:
+                      command+=['--host-bundle']
               if profile.endswith('-python'):command+=[
                   '--cmake-option','Python_EXECUTABLE='+sys.executable]
               # Persistence hosts compile the vendored third_party/libdxfrw in-tree.

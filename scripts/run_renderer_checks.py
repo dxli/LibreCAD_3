@@ -1482,6 +1482,8 @@ def build_host_source(args):
     install=getattr(args,'host_install',False)
     if install and (args.host_kind=='both' or not host_uses_rhi(args.host_profile) and args.host_kind=='ui'):
         raise ValueError('Host install requires a CLI-only or RHI UI-only profile')
+    if getattr(args,'host_bundle',False) and (not install or args.host_kind!='ui' or sys.platform!='darwin'):
+        raise ValueError('Bundle qualification requires an installed native Mac UI host')
     ui=args.host_kind!='cli';cli=args.host_kind!='ui'
     sdk=build_sdk_options(args.cmake_option);helpers=helper_digests();inputs=production_inputs(hosts=True)
     tests=args.host_tests=='ON';python=args.host_profile.endswith('-python')
@@ -1801,7 +1803,50 @@ def build_host_source(args):
             if data.get('schema')!=1 or data.get('kind')!='cli-smoke':raise ValueError('Invalid installed CLI report')
             validate_production_device(data.get('device'),args.platform)
             installation['render']=dict(output=validate_cli_smoke(output),build=source_production_build(data.get('build'),flags))
-        if installed_host_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render','python')}:
+        if getattr(args,'host_bundle',False):
+            if sys.platform!='darwin' or not ui or not flags['WITH_RHI_RENDERER']:
+                raise ValueError('Bundle qualification requires a native RHI UI host')
+            bundle=directory/'LibreCAD.app'
+            bundle_env={k:v for k,v in clean.items() if not k.startswith(('DYLD_','LD_'))}
+            bundle_env.update(LIBRECAD_BUNDLE_PYTHON='ON' if python else 'OFF',PYTHON_EXECUTABLE=sys.executable)
+            if os.environ.get('QT_ROOT_DIR'):
+                qt_bin=Path(os.environ['QT_ROOT_DIR'])/'bin'
+                bundle_env.update(MACDEPLOYQT=str(qt_bin/'macdeployqt'),QTPATHS=str(qt_bin/'qtpaths'))
+            step([str(inventory.REPO_ROOT/'scripts/macos-install/createBundle.sh'),str(relocated),str(bundle)],
+                 'bundle-create',environment=bundle_env)
+            step(['/usr/bin/codesign','--verify','--deep','--strict',str(bundle)],'bundle-signature')
+            archive=directory/'LibreCAD.zip'
+            step(['/usr/bin/ditto','-c','-k','--keepParent',str(bundle),str(archive)],'bundle-archive')
+            unpacked=directory/'unpacked'
+            step(['/usr/bin/ditto','-x','-k',str(archive),str(unpacked)],'bundle-extract')
+            app=unpacked/'LibreCAD.app'
+            step(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],'bundle-extracted-signature')
+            api='metal'
+            report=directory/'bundle-widget.json';png=directory/'bundle-widget.png'
+            smoke_env={k:v for k,v in clean.items() if not k.startswith(('DYLD_','QT_','PYTHON'))}
+            smoke_env.update(QT_QPA_PLATFORM='cocoa',LIBRECAD_REQUIRE_BUNDLED_PYTHON='1',
+                             PYTHONHOME='/__librecad_python_poison__',PYTHONPATH='/__librecad_python_poison__')
+            launcher=app/'Contents/MacOS/librecad'
+            step([str(launcher),'--renderer='+api,'--render-smoke=widget',
+                  '--renderer-report='+str(report),'--render-output='+str(png)],'bundle-widget',environment=smoke_env)
+            data=read_json(report)
+            device=data['device']['device']
+            if device not in ('hardware','virtual'):
+                raise ValueError('Unexpected bundle Metal device')
+            validate_production_device(data['device'],args.platform,device)
+            evidence=validate_widget_smoke(report,png,args.platform,device)
+            if data.get('qpa')!='cocoa' or any(data.get(k) is not True for k in ('exposed','submitted','recreated')):
+                raise ValueError('Missing bundle presentation evidence')
+            source_production_build(data['build'],flags)
+            where=step([str(launcher),'--python-smoke'],'bundle-python',0 if python else 2,smoke_env)
+            output=(where/'stdout.log').read_bytes();errors=(where/'stderr.log').read_bytes()
+            if (python and b'Python runtime smoke passed:' not in output) or (
+                    not python and b'Python runtime smoke is unavailable' not in errors):
+                raise ValueError('Missing bundle Python smoke evidence')
+            installation['bundle_candidate']=dict(archive_sha256=installed_file_digest(archive),
+                launcher_sha256=installed_file_digest(launcher.resolve()),render=evidence,
+                python_enabled=python,accepted=False)
+        if installed_host_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render','python','bundle_candidate')}:
             raise ValueError('Host install changed during execution')
     before=dict(helpers=helpers,inputs=inputs,graph=observed,objects=objects,artifacts=artifacts)
     after=dict(helpers=helper_digests(),inputs=production_inputs(hosts=True),
@@ -2597,6 +2642,7 @@ def main():
     parser.add_argument('--host-kind',choices=('both','ui','cli'),help='Real host selection (default both); never an SDK fallback')
     parser.add_argument('--host-no-persistence',action='store_true',help='Explicit persistence OFF; requires --host-kind cli')
     parser.add_argument('--host-install',action='store_true',help='Install, move and loader-audit a native CLI or dual UI-only profile')
+    parser.add_argument('--host-bundle',action='store_true',help='Create and exercise a native Mac UI bundle candidate')
     parser.add_argument('--host-widget-smoke',action='store_true',help='Render a real document on the selected native RHI widget')
     parser.add_argument('--host-legacy-smoke',action='store_true',help='Check legacy widget cases on a tested dual UI host')
     parser.add_argument('--host-cli-smoke',action='store_true',help='Render a real script through the native RHI CLI')
@@ -2676,6 +2722,9 @@ def main():
         if args.host_no_persistence and args.host_kind!='cli':parser.error('--host-no-persistence requires --host-kind cli')
         if args.host_install and (args.host_kind=='both' or (args.host_kind=='ui' and not host_uses_rhi(args.host_profile))):
             parser.error('--host-install requires a CLI-only or RHI UI-only profile')
+        if args.host_bundle and (not args.host_install or args.host_kind!='ui' or
+                                 not (args.platform or '').startswith('MAC-')):
+            parser.error('--host-bundle requires an installed native Mac UI profile')
         if args.host_tests is None:args.host_tests='ON'
         if args.host_widget_smoke and (args.host_kind=='cli' or not host_uses_rhi(args.host_profile)):
             parser.error('--host-widget-smoke requires an RHI UI host')
@@ -2683,7 +2732,7 @@ def main():
             parser.error('--host-legacy-smoke requires a tested dual UI-only host')
         if args.host_cli_smoke and (args.host_kind=='ui' or not host_uses_rhi(args.host_profile)):
             parser.error('--host-cli-smoke requires an RHI CLI host')
-    elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install or args.host_widget_smoke or args.host_cli_smoke or args.host_legacy_smoke:
+    elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install or args.host_bundle or args.host_widget_smoke or args.host_cli_smoke or args.host_legacy_smoke:
         parser.error('Host profile/test/Cairo arguments require --host-builds')
     if args.production_builds or args.host_builds or args.library_tests:
         if not args.platform:parser.error('Production/host builds require --platform')
