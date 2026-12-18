@@ -71,8 +71,6 @@ class CandidateTests(unittest.TestCase):
             self.assertIn(condition, workflow)
             self.assertIn(flag, workflow)
         self.assertIn("command+=['--host-snap']", workflow)
-        self.assertIn('URIs: https://archive.ubuntu.com/ubuntu', workflow)
-        self.assertIn('Components: main universe restricted multiverse', workflow)
 
     def test_appimage_tool_pins_are_full_sha256(self):
         script = (Path(__file__).resolve().parents[2] /
@@ -84,6 +82,19 @@ class CandidateTests(unittest.TestCase):
         self.assertIn('export LDAI_OUTPUT=', script)
         icon = Path(__file__).resolve().parents[2] / 'desktop/librecad.png'
         self.assertEqual(b'\x89PNG\r\n\x1a\n', icon.read_bytes()[:8])
+
+    def test_snap_uses_host_runtime_closure(self):
+        root = Path(__file__).resolve().parents[2] / 'scripts/ubuntu-install'
+        script = (root / 'createRendererSnap.sh').read_text()
+        packages = (root / 'renderer-snap/runtime-packages.txt').read_text().splitlines()
+        self.assertEqual(len(packages), len(set(packages)))
+        self.assertIn('libqt6core6t64', packages)
+        self.assertIn('mesa-vulkan-drivers', packages)
+        self.assertIn('libpython3.14', packages)
+        self.assertIn('--download-only', script)
+        self.assertIn('dpkg-deb -x', script)
+        self.assertIn('libc6|libc-bin)', script)
+        self.assertNotIn('stage-packages:', (root / 'renderer-snap/snapcraft.yaml').read_text())
 
 
 if __name__ == '__main__':
