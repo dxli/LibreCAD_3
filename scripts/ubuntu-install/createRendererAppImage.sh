@@ -16,23 +16,36 @@ output=$(cd "$output" && pwd -P)
 cp -a "$prefix/." "$output/AppDir/usr/"
 # Release asset IDs and digests pin the exact deployment tools.
 python3 -B - "$output/tools" <<'PY'
-import hashlib, pathlib, urllib.request, sys
+import hashlib, pathlib, time, urllib.error, urllib.request, sys
 root = pathlib.Path(sys.argv[1])
 tools = (
     ('linuxdeploy-x86_64.AppImage', 'https://api.github.com/repos/linuxdeploy/linuxdeploy/releases/assets/817816807',
      '36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1'),
     ('linuxdeploy-plugin-qt-x86_64.AppImage', 'https://api.github.com/repos/linuxdeploy/linuxdeploy-plugin-qt/releases/assets/525032210',
-     'cfc1055b2b9dbc08412b579f2090b7b41a17b61beaa5847dc9477c96c9e9617'),
+     'cfc1055b2b9dbc08412b579f20990b7b41a17b61beaa5847dc9477c96c9e9617'),
 )
 for name, url, expected in tools:
-    request = urllib.request.Request(url, headers={'Accept': 'application/octet-stream', 'User-Agent': 'LibreCAD-renderer-CI'})
-    with urllib.request.urlopen(request, timeout=120) as response, (root/name).open('xb') as out:
-        digest = hashlib.sha256()
-        for chunk in iter(lambda: response.read(1024*1024), b''):
-            digest.update(chunk)
-            out.write(chunk)
-    if digest.hexdigest() != expected:
-        raise SystemExit('Deployment tool digest mismatch: ' + name)
+    path = root/name
+    for attempt in range(3):
+        # GitHub may cache the JSON metadata response for an asset endpoint.
+        request = urllib.request.Request(url + '?download=1&attempt=' + str(attempt),
+            headers={'Accept': 'application/octet-stream', 'User-Agent': 'LibreCAD-renderer-CI',
+                     'X-GitHub-Api-Version': '2022-11-28', 'Cache-Control': 'no-cache'})
+        try:
+            digest = hashlib.sha256()
+            with urllib.request.urlopen(request, timeout=60) as response, path.open('wb') as out:
+                for chunk in iter(lambda: response.read(1024*1024), b''):
+                    digest.update(chunk)
+                    out.write(chunk)
+            if digest.hexdigest() == expected:
+                break
+        except (OSError, urllib.error.URLError):
+            pass
+        path.unlink(missing_ok=True)
+        if attempt < 2:
+            time.sleep(attempt + 1)
+    else:
+        raise SystemExit('Deployment tool download or digest failed: ' + name)
     (root/name).chmod(0o755)
 PY
 ln -s linuxdeploy-plugin-qt-x86_64.AppImage "$output/tools/linuxdeploy-plugin-qt"

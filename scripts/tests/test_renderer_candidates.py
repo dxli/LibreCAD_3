@@ -1,5 +1,6 @@
 """Exercise package orchestration with synthetic command results."""
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -70,6 +71,13 @@ class CandidateTests(unittest.TestCase):
             self.assertIn(condition, workflow)
             self.assertIn(flag, workflow)
         self.assertIn("command+=['--host-snap']", workflow)
+
+    def test_appimage_tool_pins_are_full_sha256(self):
+        script = (Path(__file__).resolve().parents[2] /
+                  'scripts/ubuntu-install/createRendererAppImage.sh').read_text()
+        pins = re.findall(r"'([0-9a-f]{60,70})'", script)
+        self.assertEqual(2, len(pins))
+        self.assertTrue(all(len(pin) == 64 for pin in pins))
 
 
 if __name__ == '__main__':
