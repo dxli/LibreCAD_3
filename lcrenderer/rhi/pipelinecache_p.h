@@ -1,5 +1,6 @@
 #pragma once
 #include "painters/renderframe.h"
+#include "shader_p.h"
 #include <rhi/qrhi.h>
 #include <memory>
 
@@ -24,11 +25,10 @@ public:
     QByteArray shaderIdentity() const;
 private:
     enum class PipelineKind { Triangles, Union, MaskedUnion, Mask, ClearStencil };
-    enum class InputLayout { Triangles, AnalyticLine, CoverageBoundary, Image };
     std::unique_ptr<QRhiGraphicsPipeline> create(QRhiRenderTarget* target,
         QRhiShaderResourceBindings* bindings, PipelineKind kind,
         viewer::render::ColorEncoding encoding = viewer::render::ColorEncoding::Premultiplied,
-        InputLayout input = InputLayout::Triangles);
+        ShaderLayout input = ShaderLayout::Triangles);
     QShader vertex_, fragment_, straightFragment_, analyticLineVertex_, analyticLineFragment_,
         coverageBoundaryVertex_, coverageBoundaryFragment_, imageVertex_, imageFragment_;
     QRhi* device_ = nullptr;

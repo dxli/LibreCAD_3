@@ -4,6 +4,7 @@
 #include <rhi/qshaderdescription.h>
 #include <algorithm>
 #include <stdexcept>
+#include <vector>
 
 // Keep the initializer at global scope (Q_INIT_RESOURCE's namespace contract).
 static void initializeRhiResourceObject() { Q_INIT_RESOURCE(lc_rhi_shaders); }
@@ -12,6 +13,27 @@ namespace lc { namespace rhi { namespace detail {
 namespace {
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
+}
+using Types = std::vector<QShaderDescription::VariableType>;
+struct LayoutTypes {
+    Types vertices, varyings;
+};
+const LayoutTypes& layoutTypes(ShaderLayout layout) {
+    using D = QShaderDescription;
+    static const LayoutTypes triangles{{D::Vec2,D::Vec4}, {D::Vec4}};
+    static const LayoutTypes lines{{D::Vec2,D::Vec2,D::Float,D::Uint,D::Vec4},
+                                   {D::Vec4,D::Vec2,D::Vec2,D::Float,D::Uint}};
+    static const LayoutTypes boundaries{
+        {D::Uint,D::Vec2,D::Vec2,D::Vec2,D::Vec2,D::Vec2,D::Vec2,D::Vec4,D::Vec4,D::Vec4},
+        {D::Vec4,D::Vec2,D::Vec2,D::Vec2,D::Vec2,D::Vec2,D::Vec2,D::Uint,D::Vec4,D::Vec4}};
+    static const LayoutTypes images{{D::Vec2,D::Vec2}, {D::Vec2}};
+    switch (layout) {
+    case ShaderLayout::Triangles: return triangles;
+    case ShaderLayout::AnalyticLine: return lines;
+    case ShaderLayout::CoverageBoundary: return boundaries;
+    case ShaderLayout::Image: return images;
+    }
+    throw std::invalid_argument("Unknown RHI shader layout");
 }
 }
 
@@ -40,7 +62,7 @@ QShader checkedShader(const QByteArray& bytes, QShader::Stage stage, ShaderLayou
             description.storageBlocks().isEmpty() && description.pushConstantBlocks().isEmpty() &&
             description.storageImages().isEmpty() && description.separateImages().isEmpty() &&
             description.separateSamplers().isEmpty(), "Unexpected RHI shader bindings");
-    const auto variables = [](const auto& actual, std::initializer_list<QShaderDescription::VariableType> types) {
+    const auto variables = [](const auto& actual, const Types& types) {
         if (actual.size() != int(types.size())) return false;
         int location = 0;
         for (auto type : types) {
@@ -52,20 +74,12 @@ QShader checkedShader(const QByteArray& bytes, QShader::Stage stage, ShaderLayou
         return true;
     };
     using D = QShaderDescription;
-    const auto line = layout == ShaderLayout::AnalyticLine;
-    const auto boundary = layout == ShaderLayout::CoverageBoundary;
-    const std::initializer_list<D::VariableType> boundaryVaryings{
-        D::Vec4,D::Vec2,D::Vec2,D::Vec2,D::Vec2,D::Vec2,D::Vec2,D::Uint,D::Vec4,D::Vec4};
-    require(variables(description.outputVariables(), image && stage == QShader::VertexStage ?
-            std::initializer_list<D::VariableType>{D::Vec2} : (stage == QShader::VertexStage && line ?
-            std::initializer_list<D::VariableType>{D::Vec4,D::Vec2,D::Vec2,D::Float,D::Uint} :
-            (stage == QShader::VertexStage && boundary ? boundaryVaryings :
-             std::initializer_list<D::VariableType>{D::Vec4}))), "RHI shader output layout mismatch");
+    const auto& types = layoutTypes(layout);
+    const Types colorOutput{D::Vec4};
+    require(variables(description.outputVariables(), stage == QShader::VertexStage ? types.varyings : colorOutput),
+            "RHI shader output layout mismatch");
     if (stage == QShader::VertexStage) {
-        require(variables(description.inputVariables(), image ? std::initializer_list<D::VariableType>{D::Vec2,D::Vec2} : (line ?
-                std::initializer_list<D::VariableType>{D::Vec2,D::Vec2,D::Float,D::Uint,D::Vec4} :
-                (boundary ? std::initializer_list<D::VariableType>{D::Uint,D::Vec2,D::Vec2,D::Vec2,D::Vec2,
-                    D::Vec2,D::Vec2,D::Vec4,D::Vec4,D::Vec4} : std::initializer_list<D::VariableType>{D::Vec2,D::Vec4}))) &&
+        require(variables(description.inputVariables(), types.vertices) &&
                 description.uniformBlocks().size() == 1, "RHI vertex input/uniform layout mismatch");
         const auto uniform = description.uniformBlocks().first();
         require(uniform.binding == 0 && uniform.descriptorSet == 0 && uniform.size == 64 &&
@@ -80,10 +94,7 @@ QShader checkedShader(const QByteArray& bytes, QShader::Stage stage, ShaderLayou
             require(sampler.binding == 1 && sampler.descriptorSet == 0 && sampler.type == D::Sampler2D,
                     "RHI image sampler layout mismatch");
         }
-        require(stage == QShader::FragmentStage && variables(description.inputVariables(), image ?
-                std::initializer_list<D::VariableType>{D::Vec2} : (line ?
-                std::initializer_list<D::VariableType>{D::Vec4,D::Vec2,D::Vec2,D::Float,D::Uint} :
-                (boundary ? boundaryVaryings : std::initializer_list<D::VariableType>{D::Vec4}))) &&
+        require(stage == QShader::FragmentStage && variables(description.inputVariables(), types.varyings) &&
                 description.uniformBlocks().isEmpty(), "RHI fragment input layout mismatch");
     }
     return shader;

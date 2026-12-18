@@ -59,30 +59,39 @@ void PipelineCache::release() {
 
 std::unique_ptr<QRhiGraphicsPipeline> PipelineCache::create(
     QRhiRenderTarget* target, QRhiShaderResourceBindings* bindings, PipelineKind kind,
-    ColorEncoding encoding, InputLayout input) {
+    ColorEncoding encoding, ShaderLayout input) {
     QRhi* rhi = target->rhi();
     std::unique_ptr<QRhiGraphicsPipeline> result(rhi->newGraphicsPipeline());
     require(bool(result), "RHI pipeline allocation failed");
-    result->setShaderStages({{QRhiShaderStage::Vertex, input == InputLayout::Image ? imageVertex_ : (input == InputLayout::CoverageBoundary ? coverageBoundaryVertex_ :
-            (input == InputLayout::AnalyticLine ? analyticLineVertex_ : vertex_))},
-        {QRhiShaderStage::Fragment, input == InputLayout::Image ? imageFragment_ : (input == InputLayout::CoverageBoundary ? coverageBoundaryFragment_ :
-            (input == InputLayout::AnalyticLine ? analyticLineFragment_ :
-            (encoding == ColorEncoding::Straight ? straightFragment_ : fragment_)))}});
+    const QShader* vertex = &vertex_;
+    const QShader* fragment = encoding == ColorEncoding::Straight ? &straightFragment_ : &fragment_;
+    quint32 stride = sizeof(Vertex);
+    bool perInstance = false;
+    switch (input) {
+    case ShaderLayout::Triangles: break;
+    case ShaderLayout::AnalyticLine:
+        vertex = &analyticLineVertex_; fragment = &analyticLineFragment_;
+        stride = sizeof(AnalyticLine); perInstance = true; break;
+    case ShaderLayout::CoverageBoundary:
+        vertex = &coverageBoundaryVertex_; fragment = &coverageBoundaryFragment_;
+        stride = sizeof(CoverageBoundary); perInstance = true; break;
+    case ShaderLayout::Image:
+        vertex = &imageVertex_; fragment = &imageFragment_;
+        stride = sizeof(ImageVertex); break;
+    }
+    result->setShaderStages({{QRhiShaderStage::Vertex, *vertex}, {QRhiShaderStage::Fragment, *fragment}});
     QRhiVertexInputLayout layout;
-    const bool perInstance = input == InputLayout::CoverageBoundary || input == InputLayout::AnalyticLine;
-    layout.setBindings({{quint32(input == InputLayout::Image ? sizeof(ImageVertex) : (input == InputLayout::CoverageBoundary ? sizeof(CoverageBoundary) :
-        (input == InputLayout::AnalyticLine ? sizeof(AnalyticLine) : sizeof(Vertex)))),
-        perInstance ? QRhiVertexInputBinding::PerInstance : QRhiVertexInputBinding::PerVertex}});
-    if (input == InputLayout::Image)
+    layout.setBindings({{stride, perInstance ? QRhiVertexInputBinding::PerInstance : QRhiVertexInputBinding::PerVertex}});
+    if (input == ShaderLayout::Image)
         layout.setAttributes({{0,0,QRhiVertexInputAttribute::Float2,offsetof(ImageVertex,x)},
                               {0,1,QRhiVertexInputAttribute::Float2,offsetof(ImageVertex,u)}});
-    else if (input == InputLayout::AnalyticLine)
+    else if (input == ShaderLayout::AnalyticLine)
         layout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, offsetof(AnalyticLine, ax)},
             {0, 1, QRhiVertexInputAttribute::Float2, offsetof(AnalyticLine, bx)},
             {0, 2, QRhiVertexInputAttribute::Float, offsetof(AnalyticLine, radius)},
             {0, 3, QRhiVertexInputAttribute::UInt, offsetof(AnalyticLine, cap)},
             {0, 4, QRhiVertexInputAttribute::Float4, offsetof(AnalyticLine, r)}});
-    else if (input == InputLayout::CoverageBoundary)
+    else if (input == ShaderLayout::CoverageBoundary)
         layout.setAttributes({{0, 0, QRhiVertexInputAttribute::UInt, offsetof(CoverageBoundary, kind)},
             {0, 1, QRhiVertexInputAttribute::Float2, offsetof(CoverageBoundary, ax)},
             {0, 2, QRhiVertexInputAttribute::Float2, offsetof(CoverageBoundary, bx)},
@@ -153,13 +162,13 @@ void PipelineCache::prepare(QRhiRenderTarget* target, QRhiShaderResourceBindings
         clearStencil_ = create(target, bindings, PipelineKind::ClearStencil);
     if (!frame.analyticLines.empty() && !analyticLinePipeline_)
         analyticLinePipeline_ = create(target, bindings, PipelineKind::Triangles,
-                                       ColorEncoding::Premultiplied, InputLayout::AnalyticLine);
+                                       ColorEncoding::Premultiplied, ShaderLayout::AnalyticLine);
     if (!frame.coverageBoundaries.empty() && !coverageBoundaryPipeline_)
         coverageBoundaryPipeline_ = create(target, bindings, PipelineKind::Union,
-                                           ColorEncoding::Premultiplied, InputLayout::CoverageBoundary);
+                                           ColorEncoding::Premultiplied, ShaderLayout::CoverageBoundary);
     if (!frame.images.empty() && !imagePipeline_) {
         require(imageBindings, "RHI image bindings required");
-        imagePipeline_ = create(target, imageBindings, PipelineKind::Triangles, ColorEncoding::Premultiplied, InputLayout::Image);
+        imagePipeline_ = create(target, imageBindings, PipelineKind::Triangles, ColorEncoding::Premultiplied, ShaderLayout::Image);
     }
     pass_ = target->renderPassDescriptor();
 }
