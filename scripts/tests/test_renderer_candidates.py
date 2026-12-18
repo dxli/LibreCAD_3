@@ -96,6 +96,14 @@ class CandidateTests(unittest.TestCase):
         self.assertIn('libc6|libc-bin)', script)
         self.assertNotIn('stage-packages:', (root / 'renderer-snap/snapcraft.yaml').read_text())
 
+    def test_upload_keeps_packages_without_staging_trees(self):
+        workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/renderer-source-profile.yml').read_text()
+        for pattern in ('appimage/*.AppImage', 'snap-project/*.snap', '*-widget.png',
+                        '!build-r1/**/appimage/AppDir/**', '!build-r1/**/appimage/tools/**',
+                        '!build-r1/**/snap-project/payload/**', '!build-r1/**/snap-project/parts/**',
+                        '!build-r1/**/snap-project/stage/**', '!build-r1/**/snap-project/prime/**'):
+            self.assertIn(pattern, workflow)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -522,6 +522,13 @@ jobs:
             build-r1/**/nsis/*.exe
             build-r1/**/appimage/*.AppImage
             build-r1/**/snap-project/*.snap
+            # Keep final packages and smoke receipts, not duplicate deployment trees.
+            !build-r1/**/appimage/AppDir/**
+            !build-r1/**/appimage/tools/**
+            !build-r1/**/snap-project/payload/**
+            !build-r1/**/snap-project/parts/**
+            !build-r1/**/snap-project/stage/**
+            !build-r1/**/snap-project/prime/**
             build-r1/debian-packages.txt
             build-r1/macports-packages.txt
           if-no-files-found: error
