@@ -63,6 +63,15 @@ class CandidateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Linux x64'):
                 route()
 
+    def test_workflow_routes_packages_from_original_scope(self):
+        workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/renderer-source-profile.yml').read_text()
+        self.assertIn('R1_CONTRACT_SCOPE: ' + chr(36) + '{{ inputs.contract_scope }}', workflow)
+        for platform, flag in [('LINUX-X64', '--host-appimage'), ('WIN-X64', '--host-nsis')]:
+            condition = "os.environ['R1_CONTRACT_SCOPE']=='rhi-ui' and platform=='" + platform + "'"
+            self.assertIn(condition, workflow)
+            self.assertIn(flag, workflow)
+        self.assertIn("command+=['--host-snap']", workflow)
+
 
 if __name__ == '__main__':
     unittest.main()
