@@ -10,6 +10,13 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 installed CLI qualification support
+
+The installed renderer runner also checks CLI output, native device identity,
+clean source revision and the absence of widget loading. It copies the small
+Lua fixture outside the checkout before execution. The supplied artifact still
+requires independent package provenance and closure verification.
+
 ### PR #453 installed-widget qualification support
 
 The shared runner can check an installed launcher on a native display with an

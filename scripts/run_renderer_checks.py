@@ -1556,8 +1556,8 @@ def validate_cli_smoke(path, width=321, height=239):
     return dict(image_sha256=sha256(raw),width=width,height=height)
 
 
-def installed_widget_check(args):
-    """Run an installed launcher and bind its observed frame to supplied artifact bytes."""
+def installed_renderer_check(args, widget):
+    """Run an installed launcher and bind its observed output to supplied artifact bytes."""
     if args.platform!=native_platform() or args.device not in ('hardware','software'):
         raise ValueError('Installed widget checks require a native platform and explicit device')
     qpas={'MAC-ARM64':('cocoa',),'MAC-X64':('cocoa',),'WIN-X64':('windows',),
@@ -1579,8 +1579,9 @@ def installed_widget_check(args):
         return digest.hexdigest()
     before=(fingerprint(app),fingerprint(artifact))
     args.report_dir.mkdir(parents=True,exist_ok=True)
-    directory=Path(tempfile.mkdtemp(prefix='installed-widget-',dir=args.report_dir)).resolve()
-    report=directory/'widget.json';image=directory/'widget.png';command_dir=directory/'process'
+    kind='widget' if widget else 'cli'
+    directory=Path(tempfile.mkdtemp(prefix='installed-'+kind+'-',dir=args.report_dir)).resolve()
+    report=directory/(kind+'.json');image=directory/('widget.png' if widget else 'cli.tga');command_dir=directory/'process'
     command_dir.mkdir()
     env={k:v for k,v in os.environ.items() if not k.startswith(
         ('QT_','QML','PYTHON','LD_','DYLD_','GTEST_','LC_RENDERER_','LC_TEST_'))}
@@ -1588,25 +1589,42 @@ def installed_widget_check(args):
                LIBRECAD_REQUIRE_BUNDLED_PYTHON='1',LIBRECAD_REQUIRE_FULL_ELF_CLOSURE='1',
                PYTHONHOME='/__librecad_python_poison__',PYTHONPATH='/__librecad_python_poison__')
     api='metal' if args.platform.startswith('MAC-') else 'vulkan'
-    command=[str(app),*args.app_argument,'--renderer='+api,'--render-smoke=widget',
-             '--renderer-report='+str(report),'--render-output='+str(image)]
+    command=[str(app),*args.app_argument,'--renderer='+api]
+    if widget:
+        command+=['--render-smoke=widget','--renderer-report='+str(report),'--render-output='+str(image)]
+    else:
+        fixture=directory/'cli-resource-text.lua'
+        fixture.write_bytes((inventory.REPO_ROOT/'scripts/tests/fixtures/cli-resource-text.lua').read_bytes())
+        command+=['--renderer-report',str(report),'-i',fixture.as_uri(),'-w','321','-h','239','-o',str(image)]
     run_command(command,command_dir,args.timeout,env,preserve_argv0=True)
-    evidence=validate_widget_smoke(report,image,args.platform,args.device)
     data=read_json(report)
-    if (data['build']['revision']!=args.expected_revision or data['build']['gitDirty'] or
-            data.get('qpa')!=args.expected_qpa or
-            any(data.get(k) is not True for k in ('exposed','submitted','recreated')) or
-            not data['build']['options']['WITH_QT_UI']):
-        raise ValueError('Installed widget source or presentation evidence mismatch')
+    if widget:
+        evidence=validate_widget_smoke(report,image,args.platform,args.device)
+        if (data.get('qpa')!=args.expected_qpa or any(data.get(k) is not True for k in ('exposed','submitted','recreated')) or
+                not data['build']['options']['WITH_QT_UI']):
+            raise ValueError('Installed widget presentation evidence mismatch')
+    else:
+        validate_production_build(data.get('build'))
+        validate_production_device(data.get('device'),args.platform,args.device)
+        if (data.get('schema')!=1 or data.get('kind')!='cli-smoke' or data.get('widgetsLoaded') is not False or
+                not data['build']['options']['WITH_LUACMDINTERFACE'] or data.get('width')!=321 or data.get('height')!=239):
+            raise ValueError('Installed CLI evidence mismatch')
+        evidence=dict(report_sha256=sha256(report.read_bytes()),output=validate_cli_smoke(image),device=data['device'])
+    if data['build']['revision']!=args.expected_revision or data['build']['gitDirty']:
+        raise ValueError('Installed renderer source evidence mismatch')
     if before!=(fingerprint(app),fingerprint(artifact)):
         raise ValueError('Installed launcher or artifact changed during execution')
-    record=dict(schema=1,kind='installed-widget-check',phase_or_platform_accepted=False,
+    record=dict(schema=1,kind='installed-'+kind+'-check',phase_or_platform_accepted=False,
         platform=args.platform,revision=args.expected_revision,expected_device=args.device,qpa=args.expected_qpa,
         launcher=str(app),launcher_sha256=before[0],artifact=str(artifact),artifact_sha256=before[1],
         evidence=evidence,process_sha256=sha256((command_dir/'processes.json').read_bytes()))
-    (directory/'installed-widget.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8')
-    print('Installed widget check: PASS (presentation only); '+str(directory),flush=True)
+    (directory/('installed-'+kind+'.json')).write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8')
+    print('Installed '+kind+' check: PASS (source and output only); '+str(directory),flush=True)
     return directory
+
+
+def installed_widget_check(args):
+    return installed_renderer_check(args, True)
 
 
 def build_host_source(args):
@@ -2726,6 +2744,7 @@ def main():
     scope.add_argument('--library-tests',action='store_true',help='Provisional R1 one Python library profile plus its CPU test baseline; no RHI build')
     scope.add_argument('--host-builds',action='store_true',help='Provisional R1 fresh real UI/CLI source checks; no widget/GPU acceptance')
     scope.add_argument('--installed-widget',action='store_true',help='Check an installed launcher on a real display; records artifact and launcher identities')
+    scope.add_argument('--installed-cli',action='store_true',help='Check an installed CLI renderer and record artifact and output identities')
     parser.add_argument('--package-artifact',type=Path,help='Exact package artifact associated with the installed launcher')
     parser.add_argument('--app-argument',action='append',default=[],help='Argument preceding renderer smoke flags, for a package launcher')
     parser.add_argument('--host-profile',choices=HOST_PROFILES,help='Required explicit host renderer/Python profile')
@@ -2827,7 +2846,7 @@ def main():
                 'icd_manifest','expected_revision','expected_arch','expected_dpr','expect_failure')) or (
                 args.trace_format!='auto' or args.scenario!='standard' or args.background!='opaque'):
             parser.error('Production compilation cannot substitute for graphics/runtime checks')
-    elif args.installed_widget:
+    elif args.installed_widget or args.installed_cli:
         if not args.platform or not args.app or not args.device or not args.expected_qpa or not args.expected_revision:
             parser.error('--installed-widget requires platform, app, device, expected QPA and revision')
         if any(getattr(args,k) for k in ('backend','mode','provider_prefix','xvfb_run','weston','build_source',
@@ -2837,7 +2856,7 @@ def main():
                 'cmake_option','case_cmake_option')):
             parser.error('Installed widget checks cannot use source or other graphics options')
     elif args.platform:parser.error('--platform requires a native production, host, library or installed scope')
-    if not (args.build_contracts or args.production_builds or args.host_builds or args.library_tests or args.installed_widget):
+    if not (args.build_contracts or args.production_builds or args.host_builds or args.library_tests or args.installed_widget or args.installed_cli):
         for name in ('app','backend','device','mode'):
             if name=='app' and args.build_source:continue
             if getattr(args,name) is None:parser.error('--'+name+' is required for graphics checks')
@@ -2846,13 +2865,16 @@ def main():
             parser.error('CMake build arguments require --build-contracts')
     if not 0 < args.timeout <= 300:
         parser.error("timeout must be in (0, 300]")
-    if not args.installed_widget and (args.package_artifact or args.app_argument):
-        parser.error('Package arguments require --installed-widget')
+    if not (args.installed_widget or args.installed_cli) and (args.package_artifact or args.app_argument):
+        parser.error('Package arguments require --installed-widget or --installed-cli')
     if args.xvfb_run and args._worker_directory:
         parser.error('A supervised worker cannot recursively launch another display')
     try:
         if args.installed_widget:
             installed_widget_check(args)
+            return
+        if args.installed_cli:
+            installed_renderer_check(args,False)
             return
         if args.r4_legacy:
             run_legacy_contracts(args)
@@ -2878,7 +2900,7 @@ def main():
             rhi_selection(args) # Fail tuple/scope mistakes before launching a display or device.
         run_isolated(args, argv) if args.xvfb_run else run_rhi(args) if args.rhi_contracts else run(args)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, zlib.error) as error:
-        parser.exit(1, "{} renderer checks: FAIL: {}\n".format('installed' if args.installed_widget else 'R1' if args.rhi_contracts or args.build_contracts or args.production_builds or args.host_builds else 'R0',error))
+        parser.exit(1, "{} renderer checks: FAIL: {}\n".format('installed' if args.installed_widget or args.installed_cli else 'R1' if args.rhi_contracts or args.build_contracts or args.production_builds or args.host_builds else 'R0',error))
 
 
 if __name__ == "__main__":

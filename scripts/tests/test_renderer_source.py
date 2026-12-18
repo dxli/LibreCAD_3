@@ -24,6 +24,33 @@ import restore_renderer_macos_source_deps as macos_deps
 
 
 class ProductionSmokeEvidenceTests(unittest.TestCase):
+    def test_installed_cli_checks_output_and_rejects_widget_loading(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);app=root/'cli';app.write_bytes(b'launcher')
+            args=argparse.Namespace(platform='MAC-ARM64',device='hardware',expected_revision='b'*40,
+                expected_qpa='cocoa',app=app,package_artifact=app,app_argument=[],report_dir=root/'reports',
+                timeout=30,build_source=False,xvfb_run=False,backend=None,mode=None,cmake_option=[],
+                generator=None,case_cmake_option=[],build_dir=None,configuration=None,library_matrix=False,
+                r4_canvas=False,r4_cli=False,r4_legacy=False,r3_text=False)
+            build=dict(schema=1,kind='renderer-build',revision='b'*40,gitDirty=False,inputHash='c'*64,
+                qsbHash='d'*64,compiler='clang',qt='6.8.3',
+                options={k:k in ('WITH_RHI_RENDERER','WITH_LUACMDINTERFACE') for k in ('WITH_RHI_RENDERER',
+                'WITH_LEGACY_OPENGL_RENDERER','WITH_QT_UI','WITH_LUACMDINTERFACE','WITH_PYTHONSCRIPT',
+                'WITH_CAIRO','WITH_UNITTESTS','WITH_RENDERER_TESTS','WITH_RENDERING_UNITTESTS')})
+            device=dict(api='metal',device='hardware',name='GPU',shaderHash='a'*64,
+                        nativeType=1,registryClass='AppleAGX',registryId='123')
+            data=dict(schema=1,kind='cli-smoke',width=321,height=239,widgetsLoaded=False,device=device,build=build)
+            def execute(command,directory,timeout,env,preserve_argv0=False):
+                self.assertTrue(preserve_argv0)
+                Path(command[command.index('--renderer-report')+1]).write_text(json.dumps(data))
+                header=bytearray(18);header[2]=2;header[12:16]=struct.pack('<HH',321,239);header[16]=24
+                Path(command[command.index('-o')+1]).write_bytes(header+bytes([220])*(321*239*3))
+                (directory/'processes.json').write_text('{}')
+            with patch.object(runner,'native_platform',return_value='MAC-ARM64'),patch.object(runner,'run_command',side_effect=execute):
+                runner.installed_renderer_check(args,False)
+                data['widgetsLoaded']=True
+                with self.assertRaisesRegex(ValueError,'CLI evidence'):runner.installed_renderer_check(args,False)
+
     def test_installed_widget_binds_package_and_requires_real_presentation(self):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary);app=root/'launcher';artifact=root/'package'
