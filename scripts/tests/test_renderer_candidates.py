@@ -71,6 +71,8 @@ class CandidateTests(unittest.TestCase):
             self.assertIn(condition, workflow)
             self.assertIn(flag, workflow)
         self.assertIn("command+=['--host-snap']", workflow)
+        self.assertIn('URIs: https://archive.ubuntu.com/ubuntu', workflow)
+        self.assertIn('Components: main universe restricted multiverse', workflow)
 
     def test_appimage_tool_pins_are_full_sha256(self):
         script = (Path(__file__).resolve().parents[2] /
