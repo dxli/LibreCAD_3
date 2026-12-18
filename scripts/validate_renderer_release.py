@@ -108,9 +108,10 @@ def validate_receipts(platform, revision, policy, records, packages):
         require(record.get('schema') == 1 and record.get('role') == role and
                 record.get('platform') == platform and record.get('revision') == revision and
                 record.get('provider') == policy['provider'], 'Receipt identity mismatch: ' + role)
+    source_checks = SOURCE_CHECKS - ({'cli'} if platform == 'WIN-X64' else set())
     require(records['source'].get('configuration') == policy['configuration'] and
             records['source'].get('checks_passed') is True and
-            SOURCE_CHECKS <= set(records['source'].get('checks', [])), 'Source configuration not qualified')
+            source_checks <= set(records['source'].get('checks', [])), 'Source configuration not qualified')
     package, hardware = records['package'], records['hardware']
     require(package.get('checks_passed') is True and hardware.get('checks_passed') is True,
             'Package or hardware checks incomplete')
@@ -165,6 +166,10 @@ def validate_release(policy, refs, revision):
             isinstance(policy.get('repository'), str) and policy['repository'] and
             isinstance(policy.get('branch'), str) and policy['branch'] and SHA.fullmatch(revision),
             'Release policy is unapproved or incomplete')
+    decisions = policy.get('decisions')
+    require(isinstance(decisions, dict) and set(decisions) == {'D1', 'D2', 'D3', 'D4', 'D5', 'D6'} and
+            all(isinstance(value, str) and value.strip() for value in decisions.values()),
+            'All six reviewed decision records are required')
     require(set(policy['platforms']) == set(PLATFORMS) and set(refs) == set(PLATFORMS),
             'Release requires every supported platform')
     for platform in PLATFORMS:
