@@ -10,6 +10,13 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 bounded Intel UI batches — 2026-12-18
+
+The mixed Intel UI batch reached the 300-second command limit. Distribute
+graph-owned UI, widget, binding and test objects across batches of at most
+16 outputs. Retain the 1,200-second profile deadline and original target
+links. Hosted validation is pending. Legacy stays default and gates remain open.
+
 ### PR #453 legacy framebuffer normalization — 2026-12-17
 
 The Windows failure image contains 582 white geometry pixels despite the

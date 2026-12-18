@@ -1187,7 +1187,8 @@ class HostSourceTests(unittest.TestCase):
             build=Path(command[2])
             for target in runner.source_targets(build).values():
                 for a in target.get('artifacts',[]):
-                    path=build/a['path'];path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(b'synthetic-only')
+                    path=build/a['path'];path.parent.mkdir(parents=True,exist_ok=True)
+                    if not path.exists():path.write_bytes(b'synthetic-only')
             for name in (build/'lcviewernoqt/cpu-headers/objects-Release.txt').read_text().splitlines():Path(name).write_bytes(b'synthetic-only')
             if where.name=='hosts' and getattr(self,'change_sdk',False):
                 (build.parent/'synthetic-host-sdk/Qt6Core/Qt6CoreConfig.cmake').write_bytes(b'changed synthetic SDK')
@@ -1492,14 +1493,12 @@ class HostSourceTests(unittest.TestCase):
                     directory=self.execute()
                 builds=[c[c.index('--target')+1:c.index('--parallel')] for c,e in self.commands if '--target' in c]
                 if platform=='MAC-X64':
-                    object_batches=[batch for batch in builds if any('/lcui_objects.dir/' in p for p in batch)]
-                    ui_batches=runner.host_object_batches(directory/'build','lcui_objects')
-                    self.assertEqual(ui_batches,[[p for p in batch if '/lcui_objects.dir/' in p] for batch in object_batches])
-                    scheduled=[p for batch in object_batches for p in batch if '/lcunittest.dir/' in p]
-                    self.assertEqual(['unittest/CMakeFiles/lcunittest.dir/test'+str(i)+'.o' for i in range(9)],sorted(scheduled))
-                    for name in ('lcui_widgets_objects','lcui_bindings_objects'):
-                        expected=[p for batch in runner.host_object_batches(directory/'build',name) for p in batch]
-                        self.assertEqual(sorted(expected),sorted(p for batch in object_batches for p in batch if '/'+name+'.dir/' in p))
+                    object_batches=[batch for batch in builds if any('/lcui_objects.dir/' in p or '/lcui_widgets_objects.dir/' in p or '/lcui_bindings_objects.dir/' in p or '/lcunittest.dir/' in p for p in batch)]
+                    expected=[p for name in ('lcui_objects','lcui_widgets_objects','lcui_bindings_objects')
+                              for batch in runner.host_object_batches(directory/'build',name) for p in batch]
+                    expected+=['unittest/CMakeFiles/lcunittest.dir/test'+str(i)+'.o' for i in range(9)]
+                    self.assertEqual(sorted(expected),sorted(p for batch in object_batches for p in batch))
+                    self.assertTrue(all(len(batch)<=16 for batch in object_batches))
                     test_targets=next(targets for targets in builds if targets[0]=='lcunittest')
                     self.assertEqual(['lcunittest','lcviewer_cpu_headercheck'],test_targets)
                     host_targets=next(targets for targets in builds if targets[0]=='librecad')

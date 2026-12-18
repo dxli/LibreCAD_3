@@ -1637,12 +1637,14 @@ def build_host_source(args):
     if args.platform=='MAC-X64' and ui:
         # Widget and binding objects can compile alongside the shared UI objects
         # once UIC has run. Balance owned Ninja outputs across the same commands.
-        groups=host_object_batches(build,'lcui_objects')
-        extra=[p for name in ('lcui_widgets_objects','lcui_bindings_objects')
-               for batch in host_object_batches(build,name) for p in batch]
-        if tests:extra+=source_object_targets(build,'lcunittest')
-        for index,group in enumerate(groups):
-            step([cmake,'--build',str(build),'--config','Release','--target',*group,*extra[index::len(groups)],
+        ui_outputs=[p for name in ('lcui_objects','lcui_widgets_objects','lcui_bindings_objects')
+                 for batch in host_object_batches(build,name) for p in batch]
+        if tests:ui_outputs+=source_object_targets(build,'lcunittest')
+        # Round-robin across targets to distribute expensive translation units.
+        # Limit each invocation independently while retaining the shared deadline.
+        count=(len(ui_outputs)+15)//16
+        for index in range(count):
+            step([cmake,'--build',str(build),'--config','Release','--target',*ui_outputs[index::count],
                   '--parallel','24'],'ui-objects-'+str(index+1))
         stages=stages[3:]
     for label,names in stages:

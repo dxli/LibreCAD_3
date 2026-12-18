@@ -1,5 +1,9 @@
 # Python binding implementation plan
 
+**PR #453 bounded Intel UI batches (2026-12-18).** Balance graph-owned
+objects across bounded commands. Python contracts and gates remain unchanged.
+Hosted validation is pending.
+
 **PR #453 legacy framebuffer normalization (2026-12-17).** Normalize the
 captured image before inspecting pixels. Python contracts and gates remain
 unchanged. Hosted validation is pending.
@@ -3607,6 +3611,7 @@ the specific next action.
 
 | Review date | Affected gates | Plan change | Validation scope |
 |---|---|---|---|
+| 2026-12-18 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Bound Intel UI object batches | Retain command and profile deadlines. Python contracts and gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-17 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Normalize legacy framebuffer | Inspect RGBA8888 pixels with the existing threshold. Python contracts and gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-17 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Correct legacy stroke topology | Preserve geometry shader adjacency and retain failure evidence. Python contracts and gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
 | 2026-12-17 | APPIMAGE-X64, DOC, LINUX-ARM64, LINUX-X64, MAC-ARM64, MAC-X64, PLAN-SYNC, S0, S1, S2, S3, S4, S5, S6, S7, SNAP-AMD64, WIN-X64 | Bind legacy vertex attributes | Match shader input slots to the vertex layout. Python contracts and acceptance gates remain unchanged. Exemption: `.gitignore` retains the generated build-r1 exclusion and maintained renderer CMake inclusions. |
