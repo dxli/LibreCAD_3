@@ -23,7 +23,6 @@ jobs:
     timeout-minutes: 60 # Commands keep 300 s; library/host profiles share a 1,200 s total cap.
     env:
       R1_PLATFORM: ${{ inputs.platform }}
-      R1_CONTRACT_SCOPE: ${{ inputs.contract_scope }}
       R1_TESTS: ${{ inputs.tests }}
       R1_LIBRARY_PROFILE: ${{ inputs.library_profile }}
       R1_SCOPE: ${{ startsWith(inputs.contract_scope, 'libraries-') && 'libraries' || inputs.contract_scope == 'rhi-ui' && 'ui' || inputs.contract_scope == 'rhi-cli' && 'cli' || inputs.contract_scope == 'rhi-cli-persistence' && 'cli-persistence' || inputs.contract_scope }}
@@ -342,10 +341,10 @@ jobs:
                   command+=['--host-install']
                   if kind=='ui' and platform.startswith('MAC-') and '--host-install' in command:
                       command+=['--host-bundle']
-                  if os.environ['R1_CONTRACT_SCOPE']=='rhi-ui' and platform=='LINUX-X64':
+                  if scope=='ui' and profile.startswith('rhi') and platform=='LINUX-X64':
                       command+=['--host-appimage']
                       if os.environ['R1_TESTS']=='OFF':command+=['--host-snap']
-                  if os.environ['R1_CONTRACT_SCOPE']=='rhi-ui' and platform=='WIN-X64':
+                  if scope=='ui' and profile.startswith('rhi') and platform=='WIN-X64':
                       command+=['--host-nsis']
               if profile.endswith('-python'):command+=[
                   '--cmake-option','Python_EXECUTABLE='+sys.executable]
