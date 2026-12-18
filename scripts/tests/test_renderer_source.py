@@ -3328,6 +3328,7 @@ class SourceWorkflowTests(unittest.TestCase):
     def test_empty_ubuntu_sources_are_recreated_with_signed_mirror_entries(self):
         block=self.text.split('- name: Install Linux binary dependencies',1)[1].split('sudo apt-get update',1)[0]
         self.assertIn('if ! sudo test -s /etc/apt/sources.list.d/ubuntu.sources; then',block)
+        block=block.split('if ! sudo test -s /etc/apt/sources.list.d/ubuntu.sources; then',1)[1].split('\n          fi',1)[0]
         self.assertIn('. /etc/os-release',block)
         self.assertEqual(2,block.count('Types: deb'))
         self.assertEqual(2,block.count('URIs: mirror+file:/etc/apt/apt-mirrors.txt'))
