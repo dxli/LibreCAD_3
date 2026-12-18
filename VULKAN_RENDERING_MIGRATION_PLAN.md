@@ -10,6 +10,14 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 package candidate evidence
+
+The package helper binds independently extracted launcher bytes, expected asset
+hashes and retained widget/CLI checks to the supplied artifact and source revision.
+It can revalidate the candidate manifest. The caller must establish extraction
+provenance and trusted workflow identity. A candidate record grants no package,
+hardware, signing or release acceptance.
+
 ### PR #453 modular renderer boundaries
 
 The RHI executor separates draw recording from resource preparation, and the
