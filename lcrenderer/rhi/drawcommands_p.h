@@ -7,7 +7,7 @@
 namespace lc { namespace rhi { namespace detail {
 class PipelineCache;
 
-// All resources are borrowed for the duration of one pass.
+// All resources are borrowed for the duration of one active pass.
 struct DrawBuffers {
     QRhiBuffer *vertices, *lines, *boundaries, *indices, *imageVertices;
 };

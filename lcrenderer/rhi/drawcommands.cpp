@@ -75,7 +75,6 @@ DrawCounts recordDraws(QRhiRenderTarget* target, const Frame& frame, QRhiCommand
             }
         }
     }
-    cb->endPass();
     return counts;
 }
 }}}
