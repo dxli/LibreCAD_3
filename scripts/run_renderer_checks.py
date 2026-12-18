@@ -21,6 +21,7 @@ import validate_renderer_inventory as inventory
 from validate_renderer_inventory import read_json, sha256, validate_failure, validate_report
 from renderer_wayland import WestonSession, validate_input_marker
 from renderer_process import capture_display, supervise, validate_display_retired, validate_scope, run_command
+from renderer_candidates import PackageCandidates
 from renderer_evidence import (
     validate_production_build, validate_production_device, validate_widget_smoke,
     validate_cli_smoke, installed_file_digest, installed_render_evidence, verify_installed_renderer,
@@ -127,6 +128,7 @@ def validate_vulkan_validation(profile, directory):
 
 def helper_digests():
     return {"runner_sha256": sha256(Path(__file__).read_bytes()),
+            "candidate_helper_sha256": sha256((Path(__file__).parent / "renderer_candidates.py").read_bytes()),
             "evidence_helper_sha256": sha256((Path(__file__).parent / "renderer_evidence.py").read_bytes()),
             "gtest_helper_sha256": sha256((Path(__file__).parent / "gtest_selection.py").read_bytes()),
             "validator_sha256": sha256((Path(__file__).parent / "validate_renderer_inventory.py").read_bytes()),
@@ -1803,139 +1805,24 @@ def build_host_source(args):
             if data.get('schema')!=1 or data.get('kind')!='cli-smoke':raise ValueError('Invalid installed CLI report')
             validate_production_device(data.get('device'),args.platform)
             installation['render']=dict(output=validate_cli_smoke(output),build=source_production_build(data.get('build'),flags))
+        candidates=PackageCandidates(directory,relocated,build,args.platform,flags,clean,step,source_production_build)
         if getattr(args,'host_bundle',False):
-            if sys.platform!='darwin' or not ui or not flags['WITH_RHI_RENDERER']:
+            if not ui or not flags['WITH_RHI_RENDERER']:
                 raise ValueError('Bundle qualification requires a native RHI UI host')
-            bundle=directory/'LibreCAD.app'
-            bundle_env={k:v for k,v in clean.items() if not k.startswith(('DYLD_','LD_'))}
-            bundle_env.update(LIBRECAD_BUNDLE_PYTHON='ON' if python else 'OFF',PYTHON_EXECUTABLE=sys.executable)
-            if os.environ.get('QT_ROOT_DIR'):
-                qt_bin=Path(os.environ['QT_ROOT_DIR'])/'bin'
-                bundle_env.update(MACDEPLOYQT=str(qt_bin/'macdeployqt'),QTPATHS=str(qt_bin/'qtpaths'))
-            step([str(inventory.REPO_ROOT/'scripts/macos-install/createBundle.sh'),str(relocated),str(bundle)],
-                 'bundle-create',environment=bundle_env)
-            step(['/usr/bin/codesign','--verify','--deep','--strict',str(bundle)],'bundle-signature')
-            archive=directory/'LibreCAD.zip'
-            step(['/usr/bin/ditto','-c','-k','--keepParent',str(bundle),str(archive)],'bundle-archive')
-            unpacked=directory/'unpacked'
-            step(['/usr/bin/ditto','-x','-k',str(archive),str(unpacked)],'bundle-extract')
-            app=unpacked/'LibreCAD.app'
-            step(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],'bundle-extracted-signature')
-            api='metal'
-            report=directory/'bundle-widget.json';png=directory/'bundle-widget.png'
-            smoke_env={k:v for k,v in clean.items() if not k.startswith(('DYLD_','QT_','PYTHON'))}
-            smoke_env.update(QT_QPA_PLATFORM='cocoa',LIBRECAD_REQUIRE_BUNDLED_PYTHON='1',
-                             PYTHONHOME='/__librecad_python_poison__',PYTHONPATH='/__librecad_python_poison__')
-            launcher=app/'Contents/MacOS/librecad'
-            step([str(launcher),'--renderer='+api,'--render-smoke=widget',
-                  '--renderer-report='+str(report),'--render-output='+str(png)],'bundle-widget',environment=smoke_env)
-            data=read_json(report)
-            device=data['device']['device']
-            if device not in ('hardware','virtual'):
-                raise ValueError('Unexpected bundle Metal device')
-            validate_production_device(data['device'],args.platform,device)
-            evidence=validate_widget_smoke(report,png,args.platform,device)
-            if data.get('qpa')!='cocoa' or any(data.get(k) is not True for k in ('exposed','submitted','recreated')):
-                raise ValueError('Missing bundle presentation evidence')
-            source_production_build(data['build'],flags)
-            where=step([str(launcher),'--python-smoke'],'bundle-python',0 if python else 2,smoke_env)
-            output=(where/'stdout.log').read_bytes();errors=(where/'stderr.log').read_bytes()
-            if (python and b'Python runtime smoke passed:' not in output) or (
-                    not python and b'Python runtime smoke is unavailable' not in errors):
-                raise ValueError('Missing bundle Python smoke evidence')
-            installation['bundle_candidate']=dict(archive_sha256=installed_file_digest(archive),
-                launcher_sha256=installed_file_digest(launcher.resolve()),render=evidence,
-                python_enabled=python,accepted=False)
+            installation['bundle_candidate']=candidates.mac_bundle(inventory.REPO_ROOT)
         if getattr(args,'host_appimage',False):
-            if args.platform!='LINUX-X64' or not ui or not flags['WITH_RHI_RENDERER']:
-                raise ValueError('AppImage qualification requires a native Linux x64 RHI UI host')
-            package=directory/'appimage'
-            step([str(inventory.REPO_ROOT/'scripts/ubuntu-install/createRendererAppImage.sh'),
-                  str(relocated),str(package),subprocess.check_output(
-                      ['git','rev-parse','HEAD'],cwd=inventory.REPO_ROOT,text=True).strip()], 'appimage-create')
-            images=list(package.glob('*.AppImage'))
-            if len(images)!=1:raise ValueError('Expected one renderer AppImage')
-            image=images[0]
-            report=directory/'appimage-widget.json';png=directory/'appimage-widget.png'
-            smoke_env={k:v for k,v in clean.items() if not k.startswith(('LD_','QT_','PYTHON'))}
-            smoke_env.update(QT_QPA_PLATFORM='xcb',APPIMAGE_EXTRACT_AND_RUN='1',
-                LIBRECAD_REQUIRE_BUNDLED_PYTHON='1',PYTHONHOME='/__librecad_python_poison__',
-                PYTHONPATH='/__librecad_python_poison__',VK_DRIVER_FILES=os.environ['VK_DRIVER_FILES'])
-            xvfb=shutil.which('xvfb-run')
-            if not xvfb:raise ValueError('AppImage qualification requires xvfb-run')
-            step([xvfb,'-a',str(image),'--renderer=vulkan','--render-smoke=widget',
-                  '--renderer-report='+str(report),'--render-output='+str(png)],'appimage-widget',environment=smoke_env)
-            evidence=validate_widget_smoke(report,png,args.platform,'software')
-            data=read_json(report)
-            if data.get('qpa')!='xcb' or any(data.get(k) is not True for k in ('exposed','submitted','recreated')):
-                raise ValueError('Missing AppImage presentation evidence')
-            source_production_build(data['build'],flags)
-            installation['appimage_candidate']=dict(artifact_sha256=installed_file_digest(image),
-                render=evidence,accepted=False)
+            if not ui or not flags['WITH_RHI_RENDERER']:
+                raise ValueError('AppImage qualification requires a native RHI UI host')
+            revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=inventory.REPO_ROOT,text=True).strip()
+            installation['appimage_candidate']=candidates.appimage(inventory.REPO_ROOT,revision)
         if getattr(args,'host_snap',False):
-            if args.platform!='LINUX-X64' or not ui or not flags['WITH_RHI_RENDERER']:
-                raise ValueError('Snap qualification requires a native Linux x64 RHI UI host')
-            project=directory/'snap-project'
-            step([str(inventory.REPO_ROOT/'scripts/ubuntu-install/createRendererSnap.sh'),
-                  str(relocated),str(project)],'snap-create')
-            snaps=list(project.glob('*.snap'))
-            if len(snaps)!=1:raise ValueError('Expected one renderer Snap')
-            snap=snaps[0];name='librecad-renderer-ci'
-            if Path('/snap/bin',name).exists():raise ValueError('Renderer Snap already installed')
-            step(['sudo','snap','install','--dangerous','--devmode',str(snap)],'snap-install')
-            try:
-                report=directory/'snap-widget.json';png=directory/'snap-widget.png'
-                smoke_env={k:v for k,v in clean.items() if not k.startswith(('LD_','QT_','PYTHON','VK_'))}
-                smoke_env.update(QT_QPA_PLATFORM='xcb',PYTHONHOME='/__librecad_python_poison__',
-                                 PYTHONPATH='/__librecad_python_poison__')
-                xvfb=shutil.which('xvfb-run')
-                if not xvfb:raise ValueError('Snap qualification requires xvfb-run')
-                step([xvfb,'-a','/snap/bin/'+name,'--renderer=vulkan','--render-smoke=widget',
-                      '--renderer-report='+str(report),'--render-output='+str(png)],'snap-widget',environment=smoke_env)
-                evidence=validate_widget_smoke(report,png,args.platform,'software')
-                data=read_json(report)
-                if data.get('qpa')!='xcb' or any(data.get(k) is not True for k in ('exposed','submitted','recreated')):
-                    raise ValueError('Missing Snap presentation evidence')
-                source_production_build(data['build'],flags)
-                installation['snap_candidate']=dict(artifact_sha256=installed_file_digest(snap),
-                    render=evidence,accepted=False)
-            finally:
-                step(['sudo','snap','remove','--purge',name],'snap-remove')
+            if not ui or not flags['WITH_RHI_RENDERER']:
+                raise ValueError('Snap qualification requires a native RHI UI host')
+            installation['snap_candidate']=candidates.snap(inventory.REPO_ROOT)
         if getattr(args,'host_nsis',False):
             if not windows or not ui or not flags['WITH_RHI_RENDERER']:
                 raise ValueError('NSIS qualification requires a native Windows RHI UI host')
-            cpack=shutil.which('cpack')
-            if not cpack or not shutil.which('makensis'):
-                raise ValueError('NSIS qualification requires CPack and makensis')
-            packages=directory/'nsis';packages.mkdir()
-            step([cpack,'--config',str(build/'CPackConfig.cmake'),'-C','Release',
-                  '-G','NSIS','-B',str(packages)],'nsis-create')
-            installers=list(packages.glob('*.exe'))
-            if len(installers)!=1:raise ValueError('Expected one NSIS installer')
-            installer=installers[0]
-            installed=directory/'nsis-installed'
-            step([str(installer),'/S','/D='+str(installed)],'nsis-install')
-            launcher=installed/'bin/librecad.exe'
-            if not launcher.is_file():raise ValueError('NSIS launcher missing')
-            report=directory/'nsis-widget.json';png=directory/'nsis-widget.png'
-            smoke_env={k:v for k,v in clean.items() if not k.startswith(('QT_','PYTHON','LC_RENDERER_'))}
-            smoke_env.update(PATH=os.pathsep.join((str(Path(os.environ['SystemRoot'])/'System32'),os.environ['SystemRoot'])),
-                QT_QPA_PLATFORM='windows',LIBRECAD_REQUIRE_BUNDLED_PYTHON='1',
-                PYTHONHOME='C:/__librecad_python_poison__',PYTHONPATH='C:/__librecad_python_poison__')
-            step([str(launcher),'--renderer=vulkan','--render-smoke=widget',
-                  '--renderer-report='+str(report),'--render-output='+str(png)],'nsis-widget',environment=smoke_env)
-            data=read_json(report)
-            evidence=validate_widget_smoke(report,png,args.platform,'software')
-            if data.get('qpa')!='windows' or any(data.get(k) is not True for k in ('exposed','submitted','recreated')):
-                raise ValueError('Missing NSIS presentation evidence')
-            source_production_build(data['build'],flags)
-            where=step([str(launcher),'--python-smoke'],'nsis-python',0 if python else 2,smoke_env)
-            output=(where/'stdout.log').read_bytes();errors=(where/'stderr.log').read_bytes()
-            if (python and b'Python runtime smoke passed:' not in output) or (
-                    not python and b'Python runtime smoke is unavailable' not in errors):
-                raise ValueError('Missing NSIS Python smoke evidence')
-            installation['nsis_candidate']=dict(artifact_sha256=installed_file_digest(installer),
-                launcher_sha256=installed_file_digest(launcher),render=evidence,python_enabled=python,accepted=False)
+            installation['nsis_candidate']=candidates.nsis()
         if installed_host_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render','python','bundle_candidate','appimage_candidate','nsis_candidate','snap_candidate')}:
             raise ValueError('Host install changed during execution')
     before=dict(helpers=helpers,inputs=inputs,graph=observed,objects=objects,artifacts=artifacts)

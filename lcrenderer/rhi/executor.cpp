@@ -10,11 +10,9 @@ namespace lc { namespace rhi { namespace detail {
 namespace {
 using viewer::render::AnalyticLine;
 using viewer::render::CoverageBoundary;
-using viewer::render::DrawSource;
 using viewer::render::Frame;
 using viewer::render::ImageVertex;
 using viewer::render::Vertex;
-using viewer::render::resolvesCoverage;
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
@@ -204,85 +202,6 @@ void Executor::prepareResources(QRhiRenderTarget* target, const Frame& frame, bo
     pipelines->prepare(target, bindings.get(), frame, imageLayoutBindings.get());
 }
 
-namespace {
-// Borrowed resources valid for the duration of one command recording.
-struct DrawBuffers {
-    QRhiBuffer *vertexBuffer, *lineBuffer, *boundaryBuffer, *indexBuffer, *imageVertices;
-};
-
-Executor::Counts recordDraws(QRhiRenderTarget* target, const Frame& frame, QRhiCommandBuffer* cb,
-                            PipelineCache* pipelines, QRhiShaderResourceBindings* bindings,
-                            const DrawBuffers& buffers, const std::vector<ImageCache::Entry>& imageResources) {
-    Executor::Counts counts;
-    cb->setGraphicsPipeline(pipelines->base()); cb->setShaderResources(bindings);
-    const auto targetSize = target->pixelSize();
-    cb->setViewport({0, 0, float(targetSize.width()), float(targetSize.height())});
-    if (!frame.vertices.empty() || !frame.analyticLines.empty() || !frame.coverageBoundaries.empty() || !frame.imageVertices.empty()) {
-        const QRhiCommandBuffer::VertexInput baseInput(buffers.vertexBuffer, 0);
-        cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : buffers.indexBuffer, 0,
-                           QRhiCommandBuffer::IndexUInt32);
-        if (frame.draws.empty()) {
-            if (frame.indices.empty()) cb->draw(quint32(frame.vertices.size()));
-            else { cb->drawIndexed(quint32(frame.indices.size())); ++counts.indexed; }
-            ++counts.draws;
-        } else {
-            unsigned reference = 0;
-            for (const auto& draw : frame.draws) {
-                if (draw.source == DrawSource::Image) {
-                    const QRhiCommandBuffer::VertexInput input(buffers.imageVertices, 0);
-                    cb->setGraphicsPipeline(pipelines->image());
-                    cb->setShaderResources(imageResources[draw.image]->bindings);
-                    cb->setVertexInput(0, 1, &input);
-                    cb->draw(quint32(draw.count), 1, quint32(draw.first)); ++counts.draws;
-                    continue;
-                }
-                cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : buffers.indexBuffer, 0,
-                                   QRhiCommandBuffer::IndexUInt32);
-                const bool unionDraw = resolvesCoverage(draw.coverage);
-                if (draw.hasStencilMask()) {
-                    // The mask uses stencil value 1; its clipped union uses 2.
-                    cb->setGraphicsPipeline(pipelines->clearStencil()); cb->setShaderResources(bindings);
-                    cb->setStencilRef(0); cb->draw(3, 1, quint32(frame.vertices.size()));
-                    cb->setGraphicsPipeline(pipelines->mask()); cb->setShaderResources(bindings);
-                    cb->setStencilRef(1);
-                    cb->draw(quint32(draw.stencilMask.count), 1, quint32(draw.stencilMask.first));
-                    cb->setGraphicsPipeline(pipelines->maskedUnion()); cb->setShaderResources(bindings);
-                    cb->setStencilRef(1); reference = 2;
-                } else if (unionDraw && reference == 255) {
-                    cb->setGraphicsPipeline(pipelines->clearStencil()); cb->setShaderResources(bindings);
-                    cb->setStencilRef(0); cb->draw(3, 1, quint32(frame.vertices.size())); reference = 0;
-                }
-                if (!draw.hasStencilMask()) {
-                    cb->setGraphicsPipeline(pipelines->forDraw(draw)); cb->setShaderResources(bindings);
-                    if (unionDraw) cb->setStencilRef(++reference);
-                }
-                if (draw.hasBoundaryCoverage()) {
-                    const QRhiCommandBuffer::VertexInput input(buffers.boundaryBuffer, 0);
-                    cb->setGraphicsPipeline(pipelines->coverageBoundary());
-                    cb->setShaderResources(bindings); cb->setStencilRef(reference);
-                    cb->setVertexInput(0, 1, &input);
-                    cb->draw(6, quint32(draw.boundary.count), 0, quint32(draw.boundary.first));
-                    cb->setVertexInput(0, 1, &baseInput, frame.indices.empty() ? nullptr : buffers.indexBuffer, 0,
-                                       QRhiCommandBuffer::IndexUInt32);
-                    cb->setGraphicsPipeline(pipelines->forDraw(draw)); cb->setShaderResources(bindings);
-                }
-                if (draw.source == DrawSource::AnalyticLines) {
-                    const QRhiCommandBuffer::VertexInput input(buffers.lineBuffer, 0);
-                    cb->setVertexInput(0, 1, &input);
-                    cb->draw(6, quint32(draw.count), 0, quint32(draw.first));
-                }
-                else if (draw.source == DrawSource::Indices) {
-                    cb->drawIndexed(quint32(draw.count), 1, quint32(draw.first)); ++counts.indexed;
-                }
-                else cb->draw(quint32(draw.count), 1, quint32(draw.first));
-                ++counts.draws;
-            }
-        }
-    }
-    cb->endPass();
-    return counts;
-}
-}
 
 Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, QRhiCommandBuffer* cb,
                                   std::shared_ptr<const Frame> owner) {
@@ -375,8 +294,11 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
         updates->updateDynamicBuffer(indices.get(), 0, int(frame.indices.size() * sizeof(std::uint32_t)), frame.indices.data());
     cb->beginPass(target, QColor::fromRgbF(frame.clear[0], frame.clear[1], frame.clear[2], frame.clear[3]), {1, 0}, updates);
     pending.batch = nullptr;
-    const auto counts = recordDraws(target, frame, cb, pipelines.get(), bindings.get(),
-        {vertexBuffer, lineBuffer, boundaryBuffer, indexBuffer, imageVertices.get()}, imageResources);
+    std::vector<QRhiShaderResourceBindings*> imageBindings;
+    imageBindings.reserve(imageResources.size());
+    for (const auto& image : imageResources) imageBindings.push_back(image->bindings);
+    const auto counts = recordDraws(target, frame, cb, *pipelines, bindings.get(),
+        {vertexBuffer, lineBuffer, boundaryBuffer, indexBuffer, imageVertices.get()}, imageBindings);
     for (const auto& resource : newImages) imageUploads->insert(resource);
     if (cached && cached->images.empty() &&
         std::all_of(imageResources.begin(),imageResources.end(),[&](const auto& e){ return imageUploads->contains(e); }))

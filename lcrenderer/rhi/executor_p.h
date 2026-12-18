@@ -1,6 +1,7 @@
 #pragma once
 #include "painters/renderframe.h"
 #include "renderstats.h"
+#include "drawcommands_p.h"
 #include <rhi/qrhi.h>
 #include <memory>
 #include <list>
@@ -13,7 +14,7 @@ class ImageCache;
 // Owns frame buffers and records commands; target, frame and commands are borrowed.
 class Executor {
 public:
-    struct Counts { unsigned draws = 0, indexed = 0; };
+    using Counts = DrawCounts;
     explicit Executor(std::size_t imageCacheEntries = MaxImageCacheEntries,
                       std::size_t imageCacheBytes = MaxImageCacheBytes);
     ~Executor();

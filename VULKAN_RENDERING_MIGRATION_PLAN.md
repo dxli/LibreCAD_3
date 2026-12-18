@@ -10,6 +10,17 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 renderer and package boundaries
+
+The RHI executor owns uploads and resource lifetimes; `drawcommands` records
+passes using borrowed bindings and pipelines. Native package candidate
+orchestration lives in `scripts/renderer_candidates.py`; the source runner
+supplies the bounded command runner and source identity check. Mac bundles,
+Linux AppImage and Snap, and Windows NSIS candidates exercise their installed
+launchers. These source CI checks grant no package or hardware acceptance.
+Legacy remains default and R0/D1–D6, hardware, signing, release and retirement
+gates remain open. Hosted results must be verified at the exact PR head.
+
 ### PR #453 package candidate evidence
 
 The package helper binds independently extracted launcher bytes, expected asset
