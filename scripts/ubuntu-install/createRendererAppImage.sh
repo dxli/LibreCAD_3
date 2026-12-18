@@ -23,6 +23,8 @@ tools = (
      '36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1'),
     ('linuxdeploy-plugin-qt-x86_64.AppImage', 'https://api.github.com/repos/linuxdeploy/linuxdeploy-plugin-qt/releases/assets/525032210',
      'cfc1055b2b9dbc08412b579f20990b7b41a17b61beaa5847dc9477c96c9e9617'),
+    ('runtime-x86_64', 'https://api.github.com/repos/AppImage/type2-runtime/releases/assets/657374641',
+     '617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46'),
 )
 for name, url, expected in tools:
     path = root/name
@@ -50,23 +52,22 @@ for name, url, expected in tools:
 PY
 ln -s linuxdeploy-plugin-qt-x86_64.AppImage "$output/tools/linuxdeploy-plugin-qt"
 repo=$(cd "$script_dir/../.." && pwd -P)
-cp "$repo/lcUI/ui/icons/librecad.svg" "$output/AppDir/librecad.svg"
+cp "$repo/desktop/librecad.png" "$output/AppDir/librecad.png"
 cp "$repo/desktop/librecad.desktop" "$output/AppDir/librecad.desktop"
 export APPIMAGE_EXTRACT_AND_RUN=1
 export PATH="$output/tools:$PATH"
-export VERSION="$revision"
+export LDAI_VERSION="$revision"
+export LDAI_RUNTIME_FILE="$output/tools/runtime-x86_64"
+export LDAI_OUTPUT="$output/LibreCAD-$revision-x86_64.AppImage"
 export QMAKE=${QMAKE:-/usr/bin/qmake6}
 "$output/tools/linuxdeploy-x86_64.AppImage" --appdir "$output/AppDir" \
     --executable "$output/AppDir/usr/bin/librecad" \
     --desktop-file "$output/AppDir/librecad.desktop" \
-    --icon-file "$output/AppDir/librecad.svg" --plugin qt \
+    --icon-file "$output/AppDir/librecad.png" --plugin qt \
     --custom-apprun "$script_dir/AppRun"
 # Produce the final image with the same pinned tool and deployed tree.
 (
     cd "$output"
     "$output/tools/linuxdeploy-x86_64.AppImage" --appdir "$output/AppDir" --output appimage
 )
-shopt -s nullglob
-images=("$output"/*.AppImage)
-[[ ${#images[@]} -eq 1 ]]
-mv "${images[0]}" "$output/LibreCAD-$revision-x86_64.AppImage"
+[[ -s "$LDAI_OUTPUT" && -x "$LDAI_OUTPUT" ]]

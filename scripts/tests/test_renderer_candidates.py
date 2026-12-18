@@ -76,8 +76,12 @@ class CandidateTests(unittest.TestCase):
         script = (Path(__file__).resolve().parents[2] /
                   'scripts/ubuntu-install/createRendererAppImage.sh').read_text()
         pins = re.findall(r"'([0-9a-f]{60,70})'", script)
-        self.assertEqual(2, len(pins))
+        self.assertEqual(3, len(pins))
         self.assertTrue(all(len(pin) == 64 for pin in pins))
+        self.assertIn('export LDAI_RUNTIME_FILE=', script)
+        self.assertIn('export LDAI_OUTPUT=', script)
+        icon = Path(__file__).resolve().parents[2] / 'desktop/librecad.png'
+        self.assertEqual(b'\x89PNG\r\n\x1a\n', icon.read_bytes()[:8])
 
 
 if __name__ == '__main__':
