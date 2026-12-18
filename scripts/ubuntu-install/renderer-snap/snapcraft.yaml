@@ -16,7 +16,7 @@ environment:
   VK_DRIVER_FILES: $SNAP/usr/share/vulkan/icd.d/lvp_icd.json
   LIBRECAD_REQUIRE_BUNDLED_PYTHON: '1'
 apps:
-  librecad:
+  librecad-renderer-ci:
     command: usr/bin/librecad
     plugs: [desktop, desktop-legacy, home, opengl, wayland, x11]
 parts:
