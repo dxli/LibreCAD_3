@@ -228,6 +228,13 @@ class RendererBuildOptionsTests(unittest.TestCase):
         self.assertIn('createCairoImagePainter', cpu)
         self.assertIn('createOpenGLPainter', legacy)
 
+    def test_legacy_smoke_normalizes_framebuffer_before_inspection(self):
+        source = (ROOT/'lcUI/renderersmoke.cpp').read_text()
+        legacy = source[source.index('int runLegacy'):source.index('int runRendererWidgetSmoke')]
+        self.assertLess(legacy.index('captureRendererFrame().convertToFormat(QImage::Format_RGBA8888)'),
+                        legacy.index('image.pixelColor('))
+        self.assertIn('bright<20', legacy)
+
     def test_legacy_shader_bindings_match_vertex_layout(self):
         shader = (ROOT/'lcviewernoqt/painters/opengl/shader.cpp').read_text()
         link = shader[shader.index('unsigned int Shader::linkProgram('):]

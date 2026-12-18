@@ -91,7 +91,7 @@ int runLegacyRendererSmoke(const QStringList& args) {
         auto* context=viewer.context();
         if (!submitted || !context || !context->isValid() || !viewer.windowHandle() || !viewer.windowHandle()->isExposed())
             throw std::runtime_error("Legacy surface did not submit an exposed frame");
-        const auto image=viewer.captureRendererFrame();
+        const auto image=viewer.captureRendererFrame().convertToFormat(QImage::Format_RGBA8888);
         if (image.isNull()) throw std::runtime_error("Legacy framebuffer capture failed");
         if (variant=="ordinary") {
             int bright=0;
@@ -102,7 +102,7 @@ int runLegacyRendererSmoke(const QStringList& args) {
             if (bright<20) {
                 // Preserve the actual framebuffer for source-CI diagnosis.
                 image.save(report + ".png", "PNG");
-                throw std::runtime_error("Legacy framebuffer has no fixture geometry");
+                throw std::runtime_error("Legacy framebuffer has no fixture geometry (" + std::to_string(bright) + " pixels)");
             }
         }
         observations={{"actual-backend",rendererName(rendererChoice())}};

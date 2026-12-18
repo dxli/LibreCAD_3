@@ -10,6 +10,13 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 legacy framebuffer normalization — 2026-12-17
+
+The Windows failure image contains 582 white geometry pixels despite the
+raw framebuffer check reporting none. Normalize the captured image to
+RGBA8888 before inspecting it, as the RHI smoke already does. Keep the
+20-pixel assertion and time limits unchanged. Hosted validation is pending.
+
 ### PR #453 legacy basic stroke topology — 2026-12-17
 
 The Windows legacy smoke still lacks geometry after explicit attribute
