@@ -206,5 +206,3 @@ def verify_installed_renderer(directory, artifact, revision, platform):
     elif status.get('process_group_retired' if platform.startswith('MAC-') else 'all_children_retired') is not True:
         raise ValueError('Installed renderer process cleanup missing')
     return record
-
-

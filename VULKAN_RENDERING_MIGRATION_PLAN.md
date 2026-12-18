@@ -10,6 +10,15 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 modular renderer boundaries
+
+The RHI executor separates draw recording from resource preparation, and the
+document asset factory lives separately from text layout. Production evidence
+validation is shared through `scripts/renderer_evidence.py`, including retained
+installed-output verification. Native ARM64 Metal regression tests pass 86/86.
+The installed checks still require independent package provenance and trusted
+hardware evidence. Legacy remains the default and all acceptance gates stay open.
+
 ### PR #453 installed CLI qualification support
 
 The installed renderer runner also checks CLI output, native device identity,
