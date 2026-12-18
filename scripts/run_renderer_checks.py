@@ -1846,7 +1846,33 @@ def build_host_source(args):
             installation['bundle_candidate']=dict(archive_sha256=installed_file_digest(archive),
                 launcher_sha256=installed_file_digest(launcher.resolve()),render=evidence,
                 python_enabled=python,accepted=False)
-        if installed_host_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render','python','bundle_candidate')}:
+        if getattr(args,'host_appimage',False):
+            if args.platform!='LINUX-X64' or not ui or not flags['WITH_RHI_RENDERER']:
+                raise ValueError('AppImage qualification requires a native Linux x64 RHI UI host')
+            package=directory/'appimage'
+            step([str(inventory.REPO_ROOT/'scripts/ubuntu-install/createRendererAppImage.sh'),
+                  str(relocated),str(package),subprocess.check_output(
+                      ['git','rev-parse','HEAD'],cwd=inventory.REPO_ROOT,text=True).strip()], 'appimage-create')
+            images=list(package.glob('*.AppImage'))
+            if len(images)!=1:raise ValueError('Expected one renderer AppImage')
+            image=images[0]
+            report=directory/'appimage-widget.json';png=directory/'appimage-widget.png'
+            smoke_env={k:v for k,v in clean.items() if not k.startswith(('LD_','QT_','PYTHON'))}
+            smoke_env.update(QT_QPA_PLATFORM='xcb',APPIMAGE_EXTRACT_AND_RUN='1',
+                LIBRECAD_REQUIRE_BUNDLED_PYTHON='1',PYTHONHOME='/__librecad_python_poison__',
+                PYTHONPATH='/__librecad_python_poison__',VK_DRIVER_FILES=os.environ['VK_DRIVER_FILES'])
+            xvfb=shutil.which('xvfb-run')
+            if not xvfb:raise ValueError('AppImage qualification requires xvfb-run')
+            step([xvfb,'-a',str(image),'--renderer=vulkan','--render-smoke=widget',
+                  '--renderer-report='+str(report),'--render-output='+str(png)],'appimage-widget',environment=smoke_env)
+            evidence=validate_widget_smoke(report,png,args.platform,'software')
+            data=read_json(report)
+            if data.get('qpa')!='xcb' or any(data.get(k) is not True for k in ('exposed','submitted','recreated')):
+                raise ValueError('Missing AppImage presentation evidence')
+            source_production_build(data['build'],flags)
+            installation['appimage_candidate']=dict(artifact_sha256=installed_file_digest(image),
+                render=evidence,accepted=False)
+        if installed_host_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render','python','bundle_candidate','appimage_candidate')}:
             raise ValueError('Host install changed during execution')
     before=dict(helpers=helpers,inputs=inputs,graph=observed,objects=objects,artifacts=artifacts)
     after=dict(helpers=helper_digests(),inputs=production_inputs(hosts=True),
@@ -2643,6 +2669,7 @@ def main():
     parser.add_argument('--host-no-persistence',action='store_true',help='Explicit persistence OFF; requires --host-kind cli')
     parser.add_argument('--host-install',action='store_true',help='Install, move and loader-audit a native CLI or dual UI-only profile')
     parser.add_argument('--host-bundle',action='store_true',help='Create and exercise a native Mac UI bundle candidate')
+    parser.add_argument('--host-appimage',action='store_true',help='Create and exercise a Linux x64 AppImage candidate')
     parser.add_argument('--host-widget-smoke',action='store_true',help='Render a real document on the selected native RHI widget')
     parser.add_argument('--host-legacy-smoke',action='store_true',help='Check legacy widget cases on a tested dual UI host')
     parser.add_argument('--host-cli-smoke',action='store_true',help='Render a real script through the native RHI CLI')
@@ -2725,6 +2752,8 @@ def main():
         if args.host_bundle and (not args.host_install or args.host_kind!='ui' or
                                  not (args.platform or '').startswith('MAC-')):
             parser.error('--host-bundle requires an installed native Mac UI profile')
+        if args.host_appimage and (not args.host_install or args.host_kind!='ui' or args.platform!='LINUX-X64'):
+            parser.error('--host-appimage requires an installed Linux x64 UI profile')
         if args.host_tests is None:args.host_tests='ON'
         if args.host_widget_smoke and (args.host_kind=='cli' or not host_uses_rhi(args.host_profile)):
             parser.error('--host-widget-smoke requires an RHI UI host')
@@ -2732,7 +2761,7 @@ def main():
             parser.error('--host-legacy-smoke requires a tested dual UI-only host')
         if args.host_cli_smoke and (args.host_kind=='ui' or not host_uses_rhi(args.host_profile)):
             parser.error('--host-cli-smoke requires an RHI CLI host')
-    elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install or args.host_bundle or args.host_widget_smoke or args.host_cli_smoke or args.host_legacy_smoke:
+    elif args.host_profile or args.host_tests or args.host_cairo or args.host_kind or args.host_no_persistence or args.host_install or args.host_bundle or args.host_appimage or args.host_widget_smoke or args.host_cli_smoke or args.host_legacy_smoke:
         parser.error('Host profile/test/Cairo arguments require --host-builds')
     if args.production_builds or args.host_builds or args.library_tests:
         if not args.platform:parser.error('Production/host builds require --platform')

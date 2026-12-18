@@ -324,6 +324,8 @@ jobs:
                   command+=['--host-install']
                   if kind=='ui' and platform.startswith('MAC-') and '--host-install' in command:
                       command+=['--host-bundle']
+                  if scope=='rhi-ui' and platform=='LINUX-X64':
+                      command+=['--host-appimage']
               if profile.endswith('-python'):command+=[
                   '--cmake-option','Python_EXECUTABLE='+sys.executable]
               # Persistence hosts compile the vendored third_party/libdxfrw in-tree.
@@ -477,6 +479,8 @@ jobs:
             build-r1/**/bin/lcbuildcontracttest*
             build-r1/**/original.bin
             build-r1/**/mutated.bin
+            build-r1/**/LibreCAD.zip
+            build-r1/**/appimage/*.AppImage
             build-r1/debian-packages.txt
             build-r1/macports-packages.txt
           if-no-files-found: error
