@@ -21,6 +21,17 @@ launchers. These source CI checks grant no package or hardware acceptance.
 Legacy remains default and R0/D1–D6, hardware, signing, release and retirement
 gates remain open. Hosted results must be verified at the exact PR head.
 
+### PR #453 release evidence validator
+
+`validate_renderer_release.py` joins successful GitHub run and artifact
+identities to package bytes and hardware receipts at one full revision. It
+requires the five platforms, each platform's package set, native hardware,
+workload samples and signing evidence. The read-only dispatch workflow requires
+an upstream protected ref. The checked-in policy is unapproved and rejects
+every release until owners review the providers, budgets, signing policies and
+trusted workflows. Receipt producers and protected release integration remain
+open; candidate source CI cannot authorize publication or a default switch.
+
 ### PR #453 package candidate evidence
 
 The package helper binds independently extracted launcher bytes, expected asset

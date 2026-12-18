@@ -1,0 +1,38 @@
+name: Renderer release evidence
+
+'on':
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: JSON mapping platforms to source, package and hardware run/artifact IDs
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Require protected upstream revision
+        env:
+          REPOSITORY: ${{ github.repository }}
+          PROTECTED: ${{ github.ref_protected }}
+        run: |
+          test "$REPOSITORY" = LibreCAD/LibreCAD_3
+          test "$PROTECTED" = true
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate trusted receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RENDERER_RUNS: ${{ inputs.runs }}
+          REVISION: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$RENDERER_RUNS" > "$RUNNER_TEMP/renderer-runs.json"
+          python3 -B scripts/validate_renderer_release.py --policy scripts/renderer_release_policy.json \
+            --runs "$RUNNER_TEMP/renderer-runs.json" --revision "$REVISION"
