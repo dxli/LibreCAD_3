@@ -1,0 +1,22 @@
+name: Restore pinned renderer submodules
+description: Retry transient network failures while restoring the exact gitlink revisions.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        for delay in 0 10 20 40 80; do
+          sleep "$delay"
+          if git submodule update --init --recursive --jobs 1; then
+            status="$(git submodule status --recursive)"
+            printf '%s\n' "$status"
+            if grep -Eq '^[-+U]' <<< "$status"; then
+              echo "Submodule revisions differ from the recorded gitlinks" >&2
+              exit 1
+            fi
+            exit 0
+          fi
+          echo "Submodule restore failed, retrying if attempts remain" >&2
+        done
+        exit 1

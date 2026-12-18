@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          submodules: recursive
+      - uses: ./.github/actions/renderer-submodules
       - run: python3 -B -m unittest discover -s scripts/tests
       - run: python3 -B scripts/validate_python_binding_plan.py --full
       - run: python3 -B scripts/validate_renderer_inventory.py --cases unittest/rendering/renderer_cases.json
@@ -182,7 +182,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          submodules: recursive
+      - uses: ./.github/actions/renderer-submodules
       - name: Install binary dependencies
         run: |
           sudo apt-get update

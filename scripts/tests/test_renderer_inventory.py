@@ -1664,7 +1664,7 @@ class RendererRunnerTests(unittest.TestCase):
         uses = re.findall(r"uses:\s*([^\s]+)", workflow)
         self.assertTrue(uses)
         local_workflows={'./.github/workflows/renderer-source.yml','./.github/workflows/renderer-source-profile.yml',
-                         './.github/workflows/renderer-source-intel.yml'}
+                         './.github/workflows/renderer-source-intel.yml','./.github/actions/renderer-submodules'}
         pending=[action for action in uses if action in local_workflows]
         checked=set()
         for action in uses:
@@ -1674,6 +1674,7 @@ class RendererRunnerTests(unittest.TestCase):
             if action in checked:continue
             checked.add(action)
             target=inventory.REPO_ROOT/action[2:]
+            if target.is_dir():target=target/'action.yml'
             self.assertTrue(target.is_file());self.assertFalse(target.is_symlink())
             for remote in re.findall(r"uses:\s*([^\s]+)",target.read_text()):
                 if remote in local_workflows:pending.append(remote)

@@ -2807,6 +2807,22 @@ class MacSourceDependenciesTests(unittest.TestCase):
 
 
 class SourceWorkflowTests(unittest.TestCase):
+    def test_submodule_restore_retries_and_rejects_mismatched_gitlinks(self):
+        action=(inventory.REPO_ROOT/'.github/actions/renderer-submodules/action.yml').read_text()
+        command=textwrap.dedent(action.split('      run: |\n',1)[1])
+        if os.name=='nt':self.skipTest('Bash composite executes on hosted Bash')
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            (root/'sleep').write_text('#!/bin/sh\nexit 0\n')
+            (root/'git').write_text('#!/bin/sh\nif [ "$2" = update ]; then\n'
+                ' if [ ! -e "$STATE" ]; then touch "$STATE"; exit 1; fi\n exit 0\nfi\n'
+                'echo "$STATUS"\n')
+            for name in ('git','sleep'):(root/name).chmod(0o755)
+            env=dict(os.environ,PATH=str(root)+os.pathsep+os.environ['PATH'],STATE=str(root/'state'),STATUS=' abc')
+            self.assertEqual(0,subprocess.run(['bash','-c',command],env=env,capture_output=True).returncode)
+            env['STATUS']='+abc'
+            self.assertNotEqual(0,subprocess.run(['bash','-c',command],env=env,capture_output=True).returncode)
+
     def test_codeql_traces_rhi_without_rebuilding_third_party(self):
         workflow=(inventory.REPO_ROOT/'.github/workflows/codeql.yml').read_text()
         configure=(inventory.REPO_ROOT/'scripts/ci/configure-build.sh').read_text()
