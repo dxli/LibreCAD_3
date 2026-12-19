@@ -6,17 +6,26 @@ runs:
     - shell: bash
       run: |
         set -euo pipefail
+        retry=0
         for delay in 0 10 20 40 80; do
           sleep "$delay"
-          if git submodule update --init --recursive --jobs 1; then
+          # A failed clone can leave earlier submodules partly checked out.
+          # On retry, restore tracked files to the pinned gitlinks as well.
+          set --
+          if (( retry )); then set -- --force; fi
+          if git submodule update --init --recursive --checkout --jobs 1 "$@"; then
             status="$(git submodule status --recursive)"
             printf '%s\n' "$status"
             if grep -Eq '^[-+U]' <<< "$status"; then
               echo "Submodule revisions differ from the recorded gitlinks" >&2
               exit 1
             fi
-            exit 0
+            if git submodule foreach --recursive 'test -z "$(git status --porcelain=v1 --untracked-files=all)"'; then
+              exit 0
+            fi
+            echo "Submodule checkout is dirty; retrying pinned checkout" >&2
           fi
+          retry=1
           echo "Submodule restore failed, retrying if attempts remain" >&2
         done
         exit 1

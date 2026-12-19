@@ -2829,6 +2829,25 @@ class MacSourceDependenciesTests(unittest.TestCase):
 
 
 class SourceWorkflowTests(unittest.TestCase):
+    def test_submodule_restore_retries_dirty_checkout_with_forced_gitlinks(self):
+        if os.name=='nt':self.skipTest('Bash composite executes on hosted Bash')
+        action=(inventory.REPO_ROOT/'.github/actions/renderer-submodules/action.yml').read_text()
+        command=textwrap.dedent(action.split('      run: |\n',1)[1])
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            (root/'sleep').write_text('#!/bin/sh\nexit 0\n')
+            (root/'git').write_text('#!/bin/sh\n'
+                'case "$2" in\n'
+                ' update) case "$*" in *--force*) touch "$STATE";; esac;;\n'
+                ' status) echo " abc";;\n'
+                ' foreach) test -e "$STATE";;\n'
+                'esac\n')
+            for name in ('git','sleep'):(root/name).chmod(0o755)
+            env=dict(os.environ,PATH=str(root)+os.pathsep+os.environ['PATH'],STATE=str(root/'forced'))
+            result=subprocess.run(['bash','-c',command],env=env,capture_output=True)
+            self.assertEqual(0,result.returncode,result.stderr)
+            self.assertTrue((root/'forced').exists())
+
     def test_submodule_restore_retries_and_rejects_mismatched_gitlinks(self):
         action=(inventory.REPO_ROOT/'.github/actions/renderer-submodules/action.yml').read_text()
         command=textwrap.dedent(action.split('      run: |\n',1)[1])
