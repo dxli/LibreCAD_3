@@ -152,7 +152,9 @@ fi
 # Qt's deployment utility copies Qt frameworks and the platform/image plugins.
 # Third-party dependencies are already staged from the install prefix; rerun
 # the closure walker after deployment to validate and re-sign the complete app.
-"$macdeployqt_bin" "$bundle" -always-overwrite -no-strip -no-codesign -verbose=2
+# Older supported Qt versions do not accept -no-codesign. The final seal below
+# replaces any signature macdeployqt creates after deployment.
+"$macdeployqt_bin" "$bundle" -always-overwrite -no-strip -verbose=2
 
 # The Cocoa plugin is unsuitable for headless CI smoke runs. Ship the
 # offscreen plugin from the same Qt installation as macdeployqt so smoke tests

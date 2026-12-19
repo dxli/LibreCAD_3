@@ -291,6 +291,9 @@ class MacOSMinimumVersionTests(unittest.TestCase):
     def test_bundle_builder_records_floor_before_final_resource_seal(self):
         source = (SCRIPT_DIRECTORY / "createBundle.sh").read_text(encoding="utf-8")
         self.assertIn('--bundle-info-plist "$contents/Info.plist"', source)
+        deploy = next(line for line in source.splitlines() if line.startswith('"$macdeployqt_bin" "$bundle"'))
+        self.assertNotIn("-no-codesign", deploy)
+        self.assertLess(source.index(deploy), source.index('"$codesign_bin" --force --deep'))
         self.assertLess(source.index("--bundle-info-plist"),
                         source.index('"$codesign_bin" --force --deep'))
 
