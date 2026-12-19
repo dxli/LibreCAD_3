@@ -55,6 +55,12 @@ class PackageCandidates:
         bundle = self.directory / 'LibreCAD.app'
         env = self.clean(('DYLD_', 'LD_'))
         env.update(LIBRECAD_BUNDLE_PYTHON='ON' if self.python else 'OFF', PYTHON_EXECUTABLE=sys.executable)
+        # Qt deployment can copy libraries whose @rpath dependencies resolve
+        # only in the selected platform provider, e.g. Homebrew Brotli.
+        provider = Path(os.environ['R1_MAC_PREFIX']) / 'lib'
+        if not provider.is_dir():
+            raise ValueError('Selected macOS provider library directory is missing')
+        env['LIBRECAD_BUNDLE_LIBRARY_DIR'] = str(provider.resolve())
         if os.environ.get('QT_ROOT_DIR'):
             qt_bin = Path(os.environ['QT_ROOT_DIR']) / 'bin'
             env.update(MACDEPLOYQT=str(qt_bin / 'macdeployqt'), QTPATHS=str(qt_bin / 'qtpaths'))

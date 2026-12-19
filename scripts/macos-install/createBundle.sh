@@ -91,6 +91,13 @@ if [[ -e "$install_origins" ]]; then
         "$prefix" "$contents" "$qt_libraries" "$qt_plugins" "$origin_capture" --otool "$otool_bin"
     set -- --origin-capture "$origin_capture" "$origin_staged"
 fi
+if [[ -n "${LIBRECAD_BUNDLE_LIBRARY_DIR:-}" ]]; then
+    if [[ ! -d "$LIBRECAD_BUNDLE_LIBRARY_DIR" ]]; then
+        echo "Bundle provider library directory is missing: $LIBRECAD_BUNDLE_LIBRARY_DIR" >&2
+        exit 1
+    fi
+    set -- "$@" --search-directory "$LIBRECAD_BUNDLE_LIBRARY_DIR"
+fi
 ditto "$script_dir/Info.plist" "$contents/Info.plist"
 ditto "$prefix/bin/librecad" "$macos/librecad"
 # Stage runtime objects only. Static archives are link-time inputs and cannot

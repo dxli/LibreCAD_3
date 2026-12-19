@@ -301,6 +301,7 @@ class MacOSMinimumVersionTests(unittest.TestCase):
 
     def test_bundle_builder_records_floor_before_final_resource_seal(self):
         source = (SCRIPT_DIRECTORY / "createBundle.sh").read_text(encoding="utf-8")
+        self.assertIn('set -- "$@" --search-directory "$LIBRECAD_BUNDLE_LIBRARY_DIR"', source)
         self.assertIn('--bundle-info-plist "$contents/Info.plist"', source)
         deploy = next(line for line in source.splitlines() if line.startswith('"$macdeployqt_bin" "$bundle"'))
         self.assertNotIn("-no-codesign", deploy)

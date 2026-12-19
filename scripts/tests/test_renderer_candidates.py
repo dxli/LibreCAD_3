@@ -91,6 +91,20 @@ class CandidateTests(unittest.TestCase):
              patch.object(candidates.shutil, 'which', return_value='tool'):
             self.candidate.nsis()
 
+    def test_bundle_uses_selected_provider_library_directory(self):
+        provider = self.root / 'provider'; (provider / 'lib').mkdir(parents=True)
+        self.candidate.platform = 'MAC-ARM64'
+        self.candidate.bundle_smoke = lambda *args: {'accepted': False}
+        with patch.object(candidates.sys, 'platform', 'darwin'), \
+             patch.dict(os.environ, R1_MAC_PREFIX=str(provider)):
+            self.candidate.mac_bundle(self.root)
+        env = self.calls[0][3]
+        self.assertEqual(str((provider / 'lib').resolve()), env['LIBRECAD_BUNDLE_LIBRARY_DIR'])
+        with patch.object(candidates.sys, 'platform', 'darwin'), \
+             patch.dict(os.environ, R1_MAC_PREFIX=str(self.root / 'missing')):
+            with self.assertRaisesRegex(ValueError, 'provider library directory'):
+                self.candidate.mac_bundle(self.root)
+
     def test_workflow_routes_packages_from_original_scope(self):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/renderer-source-profile.yml').read_text()
         for platform, flag in [('LINUX-X64', '--host-appimage'), ('WIN-X64', '--host-nsis')]:
