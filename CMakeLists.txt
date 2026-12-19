@@ -459,6 +459,17 @@ if(WITH_RENDERER_TESTS OR LC_RENDERER_SOURCE_PCH)
         endif()
     endif()
 endif()
+
+if(LC_RENDERER_SOURCE_PCH AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_GENERATOR MATCHES "^Visual Studio")
+    # MSBuild schedules projects separately. Also compile owned cold-build
+    # libraries in parallel within each project.
+    foreach(_target IN ITEMS lckernel lcviewernoqt lcviewer_opengl lcscripting
+            persistence lcluascript lcpythonscript lcrenderer_rhi luacmdinterface)
+        if(TARGET ${_target})
+            lc_parallel_msvc_compile(${_target})
+        endif()
+    endforeach()
+endif()
 if(WITH_RENDERER_TESTS)
     if(WITH_LUACMDINTERFACE)
         target_sources(lcrenderertest PRIVATE lcrenderer/rhi/tests/clitest.cpp)

@@ -181,6 +181,12 @@ class RendererBuildOptionsTests(unittest.TestCase):
         self.assertIn('foreach(ui_objects lcui_objects lcui_bindings_objects lcui_widgets_objects)',cmake)
         self.assertIn('lc_parallel_msvc_compile(${ui_objects})',cmake)
         self.assertIn('lc_parallel_msvc_compile(lcunittest)',(ROOT/'unittest/CMakeLists.txt').read_text())
+        root=(ROOT/'CMakeLists.txt').read_text()
+        cold=root.split('if(LC_RENDERER_SOURCE_PCH AND CMAKE_CXX_COMPILER_ID',1)[1].split('endif()',1)[0]
+        self.assertIn('lckernel lcviewernoqt lcviewer_opengl lcscripting',cold)
+        self.assertIn('persistence lcluascript lcpythonscript lcrenderer_rhi luacmdinterface',cold)
+        self.assertIn('if(TARGET ${_target})',cold)
+        self.assertIn('lc_parallel_msvc_compile(${_target})',cold)
 
     def test_shared_ui_static_data_has_explicit_export_import_ownership(self):
         # The shared objects compile as lcui's own (exporting) side of lcui_api.h;

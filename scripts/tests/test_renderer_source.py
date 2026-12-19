@@ -2592,7 +2592,7 @@ class SourceCheckGraphTests(unittest.TestCase):
     def test_cmake_pch_is_private_owned_and_explicitly_opted_in(self):
         source=(inventory.REPO_ROOT/'CMakeLists.txt').read_text()
         block='option(LC_RENDERER_SOURCE_PCH '+source.split('option(LC_RENDERER_SOURCE_PCH ',1)[1].split(
-            'if(WITH_RENDERER_TESTS)\n    # One graph',1)[0]
+            'if(LC_RENDERER_SOURCE_PCH AND CMAKE_CXX_COMPILER_ID',1)[0]
         self.assertIn('"Private header caches for cold renderer source checks" OFF)',block)
         self.assertIn('if(WITH_RENDERER_TESTS OR LC_RENDERER_SOURCE_PCH)',block)
         self.assertIn('if(TARGET ${_target})',block);self.assertIn('if(TARGET lcunittest)',block)
