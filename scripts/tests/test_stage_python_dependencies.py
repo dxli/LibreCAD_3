@@ -294,6 +294,9 @@ class MacOSMinimumVersionTests(unittest.TestCase):
         deploy = next(line for line in source.splitlines() if line.startswith('"$macdeployqt_bin" "$bundle"'))
         self.assertNotIn("-no-codesign", deploy)
         self.assertLess(source.index(deploy), source.index('"$codesign_bin" --force --deep'))
+        # Empty arrays fail under nounset in the system Bash on macOS.
+        self.assertIn('set -- --origin-capture "$origin_capture" "$origin_staged"', source)
+        self.assertNotIn('"${origin_stage_args[@]}"', source)
         self.assertLess(source.index("--bundle-info-plist"),
                         source.index('"$codesign_bin" --force --deep'))
 

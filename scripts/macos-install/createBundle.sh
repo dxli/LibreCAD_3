@@ -72,7 +72,9 @@ macos="$contents/MacOS"
 frameworks="$contents/Frameworks"
 resources="$contents/Resources"
 mkdir -p "$macos" "$frameworks" "$resources"
-origin_stage_args=()
+# macOS Bash 3.2 rejects empty array expansion under set -u. Use positional
+# arguments for the optional staging flags instead.
+set --
 final_origins="$bundle.native-origins.json"
 if [[ -e "$install_origins" ]]; then
     origin_capture="$bundle.origin-capture.json"
@@ -87,7 +89,7 @@ if [[ -e "$install_origins" ]]; then
     qt_plugins=$($qtpaths_bin --query QT_INSTALL_PLUGINS)
     "$python_bin" -B "$script_dir/bundleNativeOrigins.py" prepare \
         "$prefix" "$contents" "$qt_libraries" "$qt_plugins" "$origin_capture" --otool "$otool_bin"
-    origin_stage_args=(--origin-capture "$origin_capture" "$origin_staged")
+    set -- --origin-capture "$origin_capture" "$origin_staged"
 fi
 ditto "$script_dir/Info.plist" "$contents/Info.plist"
 ditto "$prefix/bin/librecad" "$macos/librecad"
@@ -196,7 +198,7 @@ fi
     "$install_name_tool_bin" \
     "$codesign_bin" \
     --application-binary "$macos/librecad" \
-    "${origin_stage_args[@]}" \
+    "$@" \
     --bundle-info-plist "$contents/Info.plist" \
     --scan-frameworks \
     --scan-directory "$contents/PlugIns"
