@@ -162,7 +162,14 @@ class PackageCandidates:
             raise ValueError('NSIS launcher missing')
         env = self.clean(('QT_', 'PYTHON', 'LC_RENDERER_'))
         system = Path(os.environ['SystemRoot'])
-        env.update(PATH=os.pathsep.join((str(system / 'System32'), str(system))), QT_QPA_PLATFORM='windows',
+        # Keep only the pinned Vulkan loader and ICD alongside Windows system
+        # tools. The installed application must not depend on the build PATH.
+        manifest = Path(os.environ['VK_DRIVER_FILES']).resolve(strict=True)
+        loader = manifest.parent / 'vulkan-1.dll'
+        if not loader.is_file():
+            raise ValueError('Pinned Vulkan loader missing for NSIS smoke')
+        env.update(PATH=os.pathsep.join((str(manifest.parent), str(system / 'System32'), str(system))),
+                   VK_DRIVER_FILES=str(manifest), QT_QPA_PLATFORM='windows',
                    LIBRECAD_REQUIRE_BUNDLED_PYTHON='1', LIBRECAD_REQUIRE_PYTHON_EXTENSION_CLOSURE='1',
                    PYTHONHOME='C:/__librecad_python_poison__',
                    PYTHONPATH='C:/__librecad_python_poison__')

@@ -1,5 +1,6 @@
 """Exercise package orchestration with synthetic command results."""
 import json
+import os
 import re
 from pathlib import Path
 import sys
@@ -63,6 +64,32 @@ class CandidateTests(unittest.TestCase):
         for route in (lambda: self.candidate.appimage(self.root, 'a'*40), lambda: self.candidate.snap(self.root)):
             with self.assertRaisesRegex(ValueError, 'Linux x64'):
                 route()
+
+    def test_nsis_smoke_retains_only_pinned_vulkan_provider_and_system_path(self):
+        provider = self.root / 'provider'; provider.mkdir()
+        manifest = provider / 'vk_swiftshader_icd.json'; manifest.write_text('{}')
+        (provider / 'vulkan-1.dll').touch()
+        system = self.root / 'Windows'
+        self.candidate.environment = dict(PATH='untrusted', VK_DRIVER_FILES=str(manifest))
+        def step(command, label, expected=0, environment=None):
+            if label == 'nsis-create':
+                (self.root / 'nsis/installer.exe').write_bytes(b'installer')
+            elif label == 'nsis-install':
+                launcher = self.root / 'LibreCAD installed Ω/bin/librecad.exe'
+                launcher.parent.mkdir(parents=True); launcher.write_bytes(b'launcher')
+            return self.root
+        def widget(launcher, name, device, qpa, environment):
+            self.assertEqual(str(manifest.resolve()), environment['VK_DRIVER_FILES'])
+            self.assertEqual([str(provider.resolve()), str(system / 'System32'), str(system)],
+                             environment['PATH'].split(os.pathsep))
+            return {'pixels': 'verified'}
+        self.candidate.step = step
+        self.candidate.widget = widget
+        self.candidate.python_smoke = lambda *args: {'enabled': True}
+        with patch.dict(os.environ, SystemRoot=str(system), VK_DRIVER_FILES=str(manifest)), \
+             patch.object(candidates.sys, 'platform', 'win32'), \
+             patch.object(candidates.shutil, 'which', return_value='tool'):
+            self.candidate.nsis()
 
     def test_workflow_routes_packages_from_original_scope(self):
         workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/renderer-source-profile.yml').read_text()
