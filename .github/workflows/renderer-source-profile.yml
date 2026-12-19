@@ -480,6 +480,7 @@ jobs:
           path: |
             build-r1/**/relocated-prefix/**
             build-r1/**/install_manifest.txt
+            build-r1/**/host-install-manifest.txt
             build-r1/**/*.json
             build-r1/**/*.jsonl
             build-r1/**/*.log

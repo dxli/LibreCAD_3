@@ -1132,6 +1132,15 @@ class InstalledCliTests(unittest.TestCase):
             normalized=[line.replace(str(self.prefix/'lib'),str(self.prefix/'bin/../lib')) for line in lines]
             self.assertEqual(result['libraries'],runner.installed_host_loads('\n'.join(normalized).encode(),self.prefix,self.files,macos)['libraries'])
 
+    def test_install_snapshot_survives_package_manifest_replacement(self):
+        manifest=self.build/'install_manifest.txt'
+        snapshot=self.root/'host-install-manifest.txt';snapshot.write_bytes(manifest.read_bytes())
+        expected=self.inspect()
+        manifest.write_text(str(self.root/'cpack-staging'/'file')+'\n')
+        with self.assertRaisesRegex(ValueError,'Foreign host install manifest'):
+            self.inspect()
+        self.assertEqual(expected,runner.installed_host_files(self.build,self.prefix,self.old,list(self.files),manifest=snapshot))
+
     def test_missing_extra_escaping_duplicate_and_foreign_install_files_fail(self):
         manifest=self.build/'install_manifest.txt';original=manifest.read_text();file=self.prefix/self.files['lckernel']
         for change in ('missing','extra','escape','duplicate','foreign','relative'):

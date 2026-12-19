@@ -1341,14 +1341,14 @@ def host_test_selection(raw,discovered,inputs):
     return dict(required_ids=sorted(required),widget_ids=sorted(widget),origins=origins)
 
 
-def installed_host_files(build,prefix,original_prefix,names,windows=False):
+def installed_host_files(build,prefix,original_prefix,names,windows=False,manifest=None):
     """Bind an owned install tree to CMake's manifest and actual target paths.
 
     This is a system-SDK install check, not a standalone runtime/package claim.
     The original manifest survives the subsequent prefix move unchanged.
     """
     prefix=prefix.resolve(strict=True);original_prefix=original_prefix.resolve()
-    raw=(build/'install_manifest.txt').read_bytes();files={}
+    raw=(manifest or build/'install_manifest.txt').read_bytes();files={}
     for line in raw.decode().splitlines():
         path=Path(line)
         if not path.is_absolute() or not path.is_relative_to(original_prefix):
@@ -1748,12 +1748,15 @@ def build_host_source(args):
     if install:
         stage=directory/'stage';relocated=directory/'relocated-prefix'
         step([cmake,'--install',str(build),'--config','Release','--prefix',str(stage)],'install')
+        # CPack may overwrite the build's install manifest while packaging.
+        manifest=directory/'host-install-manifest.txt'
+        shutil.copyfile(build/'install_manifest.txt',manifest)
         host='librecad' if ui else 'luacmdinterface'
         names=[n for n in libraries if n!='lcrenderer_rhi']+[host]
         windows=sys.platform=='win32'
-        installation=installed_host_files(build,stage,stage,names,windows)
+        installation=installed_host_files(build,stage,stage,names,windows,manifest)
         stage.rename(relocated)
-        if installed_host_files(build,relocated,stage,names,windows)!=installation:
+        if installed_host_files(build,relocated,stage,names,windows,manifest)!=installation:
             raise ValueError('Host install changed during relocation')
         clean={k:v for k,v in env.items() if not k.startswith(('LD_','DYLD_'))}
         if windows:clean['LC_RENDERER_DLL_REPORT']=str(directory/('installed-widget' if ui else 'installed-cli-help')/'modules.txt')
@@ -1823,7 +1826,7 @@ def build_host_source(args):
             if not windows or not ui or not flags['WITH_RHI_RENDERER']:
                 raise ValueError('NSIS qualification requires a native Windows RHI UI host')
             installation['nsis_candidate']=candidates.nsis()
-        if installed_host_files(build,relocated,stage,names,windows)!={k:v for k,v in installation.items() if k not in ('loads','render','python','bundle_candidate','appimage_candidate','nsis_candidate','snap_candidate')}:
+        if installed_host_files(build,relocated,stage,names,windows,manifest)!={k:v for k,v in installation.items() if k not in ('loads','render','python','bundle_candidate','appimage_candidate','nsis_candidate','snap_candidate')}:
             raise ValueError('Host install changed during execution')
     before=dict(helpers=helpers,inputs=inputs,graph=observed,objects=objects,artifacts=artifacts)
     after=dict(helpers=helper_digests(),inputs=production_inputs(hosts=True),
