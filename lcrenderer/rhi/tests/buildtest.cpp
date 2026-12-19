@@ -791,6 +791,13 @@ TEST(RenderFontTest, ExplicitFontMetricsAndOwnedAtlas) {
     EXPECT_DOUBLE_EQ(glyphs[0].advanceX, layout.lineWidths[1]);
     EXPECT_DOUBLE_EQ(0, layout.lineWidths[2]);
     EXPECT_DOUBLE_EQ(layout.lineHeight, layout.glyphs[2].y - layout.glyphs[0].y);
+    const auto mixed = font.layoutLines("H\xc3\xa9 \nH");
+    ASSERT_EQ(glyphs.size(), mixed.glyphs.size());
+    for (std::size_t i = 0; i < glyphs.size(); ++i) {
+        EXPECT_EQ(glyphs[i].index, mixed.glyphs[i].glyph.index);
+        EXPECT_DOUBLE_EQ(glyphs[i].advanceX, mixed.glyphs[i].glyph.advanceX);
+        EXPECT_EQ(glyphs[i].hasBitmap, mixed.glyphs[i].glyph.hasBitmap);
+    }
     EXPECT_THROW(font.layout("\xff"), std::invalid_argument);
 }
 TEST_F(RenderBuildTest, TextPainterRendersRetainedGlyphsInOrder) {

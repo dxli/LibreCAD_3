@@ -30,6 +30,11 @@ struct FontFace::Impl {
     void checkOwner() const {
         if (owner != std::this_thread::get_id()) throw std::logic_error("font-owner-thread");
     }
+    Glyph scalarGlyph(char32_t scalar) {
+        const auto indexes = font.glyphIndexesForString(QString::fromUcs4(&scalar, 1));
+        if (indexes.size() != 1) throw std::runtime_error("glyph-mapping-unavailable");
+        return glyph(indexes[0]); // Glyph zero is the font's .notdef.
+    }
     Glyph glyph(std::uint32_t index) {
         auto found = glyphs.find(index);
         if (found != glyphs.end()) return found->second;
@@ -61,12 +66,7 @@ std::vector<Glyph> FontFace::layout(const std::string& text) {
     impl_->checkOwner();
     const auto scalars = viewer::render::decodeText(text);
     std::vector<Glyph> result; result.reserve(scalars.size());
-    for (auto scalar : scalars) {
-        const char32_t code = scalar;
-        const auto indexes = impl_->font.glyphIndexesForString(QString::fromUcs4(&code, 1));
-        if (indexes.size() != 1) throw std::runtime_error("glyph-mapping-unavailable");
-        result.push_back(impl_->glyph(indexes[0])); // Glyph zero is the font's .notdef.
-    }
+    for (auto scalar : scalars) result.push_back(impl_->scalarGlyph(scalar));
     return result;
 }
 const viewer::render::GlyphAtlas& FontFace::atlas() const { impl_->checkOwner(); return impl_->atlas; }
@@ -89,10 +89,7 @@ TextLayout FontFace::layoutLines(const std::string& text, double lineHeight, std
             baseline += result.lineHeight;
             continue;
         }
-        const char32_t code = scalar;
-        const auto indexes = impl_->font.glyphIndexesForString(QString::fromUcs4(&code, 1));
-        if (indexes.size() != 1) throw std::runtime_error("glyph-mapping-unavailable");
-        const auto glyph = impl_->glyph(indexes[0]);
+        const auto glyph = impl_->scalarGlyph(scalar);
         result.glyphs.push_back({glyph, result.lineWidths.back() + glyph.left, baseline + glyph.top});
         result.lineWidths.back() += glyph.advanceX;
     }
