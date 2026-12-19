@@ -45,16 +45,18 @@ def validate_production_device(device, platform, expected_device=None):
         allowed={('MAC-X64','AppleParavirtAccelerator',0),('MAC-X64','AppleParavirtAccelerator',4),
                  ('MAC-ARM64','AppleParavirtGPU',1)}
         registry=device.get('registryId','')
-        if ((platform,device.get('registryClass'),device.get('nativeType')) not in allowed or
+        if (type(device.get('nativeType')) is not int or
+                (platform,device.get('registryClass'),device.get('nativeType')) not in allowed or
                 not re.fullmatch(r'[1-9][0-9]{0,19}',str(registry)) or int(registry)>2**64-1):
             raise ValueError('Invalid virtual Metal device identity')
     if api=='metal' and expected=='hardware' and device.get('registryClass') in ('AppleParavirtGPU','AppleParavirtAccelerator'):
         raise ValueError('Virtual Metal cannot qualify as hardware')
     if expected_device is not None:
         native=device.get('nativeType')
-        if type(native) is not int or native not in ((1,2,3) if expected=='hardware' else (5,) if expected=='software' else (4,)):
-            # ARM virtual Metal is identified by its verified native class and type.
-            if not (expected=='virtual' and api=='metal' and native==1 and device.get('registryClass')=='AppleParavirtGPU'):
+        # Virtual Metal has already been checked against the platform and native
+        # registry tuple above; Qt reports different types on the two Mac hosts.
+        if not (api=='metal' and expected=='virtual'):
+            if type(native) is not int or native not in ((1,2,3) if expected=='hardware' else (5,) if expected=='software' else (4,)):
                 raise ValueError('Renderer native type differs from requested device')
         if api=='metal' and expected=='hardware' and (not device.get('registryClass') or
                 not re.fullmatch(r'[1-9][0-9]{0,19}',str(device.get('registryId',''))) or int(device['registryId'])>2**64-1):

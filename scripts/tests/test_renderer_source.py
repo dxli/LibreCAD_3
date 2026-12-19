@@ -153,6 +153,19 @@ class ProductionSmokeEvidenceTests(unittest.TestCase):
                 png.write_bytes(image)
                 with self.assertRaises(ValueError):runner.validate_widget_smoke(report,png,'MAC-ARM64')
 
+    def test_virtual_metal_native_types_follow_platform_registry(self):
+        device=dict(api='metal',device='virtual',name='Apple Paravirtual device',shaderHash='a'*64,
+                    registryClass='AppleParavirtAccelerator',registryId='4294968038')
+        for platform,registry,native in (('MAC-X64','AppleParavirtAccelerator',0),
+                                         ('MAC-X64','AppleParavirtAccelerator',4),
+                                         ('MAC-ARM64','AppleParavirtGPU',1)):
+            with self.subTest(platform=platform,native=native):
+                valid={**device,'registryClass':registry,'nativeType':native}
+                self.assertEqual(valid,runner.validate_production_device(valid,platform,'virtual'))
+                for bad in (True,2,5):
+                    with self.assertRaises(ValueError):
+                        runner.validate_production_device({**valid,'nativeType':bad},platform,'virtual')
+
     def test_cli_requires_complete_pixels_and_dimensions(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'frame.tga'
