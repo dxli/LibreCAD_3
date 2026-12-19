@@ -2991,14 +2991,17 @@ class SourceWorkflowTests(unittest.TestCase):
         block=text.split('- name: '+step,1)[1].split('\n      - ',1)[0]
         self.assertIn('uses: actions/upload-artifact@',block)
         patterns=textwrap.dedent(block.split('          path: |\n',1)[1].split('\n          if-no-files-found:',1)[0]).splitlines()
-        # Exercise the actual positive file/directory globs with real files,
-        # rather than accepting a token elsewhere in a workflow or comment.
+        # Model upload-artifact's ordered include and exclude patterns.
         selected=set()
         for pattern in patterns:
-            self.assertTrue(pattern and not pattern.startswith('!'),'retention model needs exclusion support')
-            for path in root.glob(pattern):
+            self.assertTrue(pattern)
+            exclude=pattern.startswith('!')
+            matches=set()
+            for path in root.glob(pattern[1:] if exclude else pattern):
                 files=path.rglob('*') if path.is_dir() else [path]
-                selected.update(p.relative_to(root).as_posix() for p in files if p.is_file())
+                matches.update(p.relative_to(root).as_posix() for p in files if p.is_file())
+            if exclude: selected.difference_update(matches)
+            else: selected.update(matches)
         return selected
 
     def test_source_uploader_retains_rhi_text_bytes_and_old_filter_drops_them(self):
