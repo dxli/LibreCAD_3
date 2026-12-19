@@ -19,17 +19,21 @@ python3 -B - "$output/tools" <<'PY'
 import hashlib, pathlib, time, urllib.error, urllib.request, sys
 root = pathlib.Path(sys.argv[1])
 tools = (
-    ('linuxdeploy-x86_64.AppImage', 'https://api.github.com/repos/linuxdeploy/linuxdeploy/releases/assets/817816807',
+    ('linuxdeploy-x86_64.AppImage', 'linuxdeploy/linuxdeploy', '817816807',
      '36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1'),
-    ('linuxdeploy-plugin-qt-x86_64.AppImage', 'https://api.github.com/repos/linuxdeploy/linuxdeploy-plugin-qt/releases/assets/525032210',
+    ('linuxdeploy-plugin-qt-x86_64.AppImage', 'linuxdeploy/linuxdeploy-plugin-qt', '525032210',
      'cfc1055b2b9dbc08412b579f20990b7b41a17b61beaa5847dc9477c96c9e9617'),
-    ('runtime-x86_64', 'https://api.github.com/repos/AppImage/type2-runtime/releases/assets/657374641',
+    ('runtime-x86_64', 'AppImage/type2-runtime', '657374641',
      '617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46'),
 )
-for name, url, expected in tools:
+for name, repo, asset, expected in tools:
     path = root/name
     for attempt in range(3):
-        # GitHub may cache the JSON metadata response for an asset endpoint.
+        # Release URLs avoid the API's unauthenticated rate limit; the asset
+        # endpoint can still retrieve the pinned binary if continuous moves.
+        tag = 'continuous'
+        url = (f'https://github.com/{repo}/releases/download/{tag}/{name}' if attempt != 1 else
+               f'https://api.github.com/repos/{repo}/releases/assets/{asset}')
         request = urllib.request.Request(url + '?download=1&attempt=' + str(attempt),
             headers={'Accept': 'application/octet-stream', 'User-Agent': 'LibreCAD-renderer-CI',
                      'X-GitHub-Api-Version': '2022-11-28', 'Cache-Control': 'no-cache'})
@@ -41,8 +45,9 @@ for name, url, expected in tools:
                     out.write(chunk)
             if digest.hexdigest() == expected:
                 break
-        except (OSError, urllib.error.URLError):
-            pass
+            print(f'{name}: digest mismatch ({digest.hexdigest()})', file=sys.stderr)
+        except (OSError, urllib.error.URLError) as error:
+            print(f'{name}: download attempt {attempt + 1} failed: {error}', file=sys.stderr)
         path.unlink(missing_ok=True)
         if attempt < 2:
             time.sleep(attempt + 1)
