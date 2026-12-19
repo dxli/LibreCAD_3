@@ -507,7 +507,10 @@ class RuntimeStager:
 
     def _stage_external(self, source: Path) -> Path:
         source = source.resolve()
-        if ".framework/" in str(source):
+        # Framework support dylibs are ordinary libraries (CPython ships
+        # libcrypto beside its framework binary). Framework binaries still
+        # require deployment as a framework.
+        if ".framework/" in str(source) and source.suffix != ".dylib":
             raise RuntimeError(
                 "non-system framework dependency is not bundled; bundle it with "
                 "macdeployqt or the app-bundle step: {}".format(source)

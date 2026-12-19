@@ -192,6 +192,17 @@ class MachODependencyParsingTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'distinct Python dependencies share basename'):
                 stager._stage_external(second)
 
+    def test_framework_support_dylib_can_be_staged_but_framework_binary_cannot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory).resolve(); library=root/'lib'; library.mkdir()
+            framework=root/'Python.framework'/'Versions'/'3.12'; framework.mkdir(parents=True)
+            support=framework/'lib'/'libcrypto.3.dylib'; support.parent.mkdir(); support.write_bytes(b'crypto')
+            executable=framework/'Python'; executable.write_bytes(b'framework')
+            stager=RuntimeStager(root,root,library,'otool','install_name_tool','codesign',None,False,[],False)
+            self.assertEqual(b'crypto',stager._stage_external(support).read_bytes())
+            with self.assertRaisesRegex(RuntimeError,'framework dependency'):
+                stager._stage_external(executable)
+
 
 class MacOSMinimumVersionTests(unittest.TestCase):
     def test_bundle_executable_is_sealed_only_by_final_bundle_signing(self):
