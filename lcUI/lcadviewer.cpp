@@ -57,17 +57,8 @@ private:
 #ifdef LC_WITH_RHI_RENDERER
 class LCADViewer::RhiSurface final : public QRhiWidget {
 public:
-    explicit RhiSurface(LCADViewer* owner) : QRhiWidget(owner), owner_(owner),
-        renderer_(rhi::apiForRenderer(rendererChoice())) {
-        setApi(rhi::apiForRenderer(rendererChoice()) == rhi::Api::Metal ? Api::Metal : Api::Vulkan);
-        setAttribute(Qt::WA_TransparentForMouseEvents); setFocusPolicy(Qt::NoFocus);
-        connect(this,&QRhiWidget::frameSubmitted,owner,[this] {
-            if (rendered_ && !failed_) emit owner_->rendererFrameSubmitted();
-        });
-        connect(this,&QRhiWidget::renderFailed,this,[this] {
-            fail(tr("Renderer initialization failed"));
-        });
-    }
+    explicit RhiSurface(LCADViewer* owner)
+        : RhiSurface(owner, rhi::apiForRenderer(rendererChoice())) {}
     ~RhiSurface() override = default;
     rhi::DeviceInfo deviceInfo() const { return renderer_.deviceInfo(); }
 protected:
@@ -98,6 +89,24 @@ protected:
         }
     }
 private:
+    static Api widgetApi(rhi::Api api) {
+        switch (api) {
+        case rhi::Api::Metal: return Api::Metal;
+        case rhi::Api::Vulkan: return Api::Vulkan;
+        case rhi::Api::Unknown: break;
+        }
+        throw std::invalid_argument("invalid widget API");
+    }
+    RhiSurface(LCADViewer* owner, rhi::Api api) : QRhiWidget(owner), owner_(owner), renderer_(api) {
+        setApi(widgetApi(api));
+        setAttribute(Qt::WA_TransparentForMouseEvents); setFocusPolicy(Qt::NoFocus);
+        connect(this,&QRhiWidget::frameSubmitted,owner,[this] {
+            if (rendered_ && !failed_) emit owner_->rendererFrameSubmitted();
+        });
+        connect(this,&QRhiWidget::renderFailed,this,[this] {
+            fail(tr("Renderer initialization failed"));
+        });
+    }
     void fail(const QString& message) {
         if (failed_) return;
         failed_=true;
