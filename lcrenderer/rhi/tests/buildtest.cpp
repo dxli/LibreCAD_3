@@ -181,15 +181,15 @@ TEST_F(RenderBuildTest, OversizedImmutableFramesRenderWithoutEvictingCache) {
     lc::rhi::OffscreenOptions options;
     options.frameCacheBytes = 3 * sizeof(lc::viewer::render::Vertex);
     auto host = lc::rhi::createOffscreenRenderer(nativeApi, options);
-    auto small = std::make_shared<const lc::rhi::CachedFrame>(ordinary());
+    auto retained = std::make_shared<const lc::rhi::CachedFrame>(ordinary());
     auto largeFrame = ordinary();
     const auto triangle = largeFrame.vertices;
     largeFrame.vertices.insert(largeFrame.vertices.end(), triangle.begin(), triangle.end());
     auto large = std::make_shared<const lc::rhi::CachedFrame>(largeFrame);
-    pixel(host->render(small), 10, 10, {{255, 0, 0, 255}});
+    pixel(host->render(retained), 10, 10, {{255, 0, 0, 255}});
     pixel(host->render(large), 10, 10, {{255, 0, 0, 255}});
     pixel(host->render(large), 10, 10, {{255, 0, 0, 255}});
-    pixel(host->render(small), 10, 10, {{255, 0, 0, 255}});
+    pixel(host->render(retained), 10, 10, {{255, 0, 0, 255}});
     EXPECT_EQ(1u, host->frameCacheStats().uploads);
     EXPECT_EQ(1u, host->frameCacheStats().hits);
 }
