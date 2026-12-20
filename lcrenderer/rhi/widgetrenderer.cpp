@@ -1,4 +1,5 @@
 #include "widgetrenderer.h"
+#include "renderer.h"
 #include "executor_p.h"
 #include "device_p.h"
 #include <stdexcept>
@@ -31,6 +32,15 @@ DeviceInfo WidgetRenderer::deviceInfo() const {
                                   impl_->executor->shaderIdentity().toStdString());
 }
 void WidgetRenderer::render(QRhiRenderTarget* target, QRhiCommandBuffer* commands, const viewer::render::Frame& frame) {
+    renderFrame(target, commands, frame, {});
+}
+void WidgetRenderer::render(QRhiRenderTarget* target, QRhiCommandBuffer* commands,
+                            const std::shared_ptr<const CachedFrame>& frame) {
+    if (!frame) throw std::invalid_argument("Missing cached frame");
+    renderFrame(target, commands, frame->frame(), std::shared_ptr<const viewer::render::Frame>(frame, &frame->frame()));
+}
+void WidgetRenderer::renderFrame(QRhiRenderTarget* target, QRhiCommandBuffer* commands,
+                                 const viewer::render::Frame& frame, std::shared_ptr<const viewer::render::Frame> owner) {
     impl_->checkThread();
     viewer::render::validateFrame(frame);
     if (!frame.width || !frame.height) return;
@@ -43,6 +53,6 @@ void WidgetRenderer::render(QRhiRenderTarget* target, QRhiCommandBuffer* command
         impl_->executor.reset(new detail::Executor);
     }
     impl_->device = target->rhi();
-    impl_->executor->render(target,frame,commands);
+    impl_->executor->render(target,frame,commands,std::move(owner));
 }
 }}

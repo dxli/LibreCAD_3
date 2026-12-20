@@ -37,6 +37,7 @@ void RhiSurface::initialize(QRhiCommandBuffer*) {
 
 void RhiSurface::releaseResources() {
     renderer_.release();
+    frame_.reset();
     failed_ = rendered_ = false;
     callbacks_.detached();
 }
@@ -47,7 +48,9 @@ void RhiSurface::render(QRhiCommandBuffer* commands) {
     try {
         auto frame = callbacks_.frame(devicePixelRatioF());
         if (!frame.width || !frame.height) return;
-        renderer_.render(renderTarget(), commands, frame);
+        if (!frame_ || !viewer::render::sameFrame(frame_->frame(),frame))
+            frame_ = std::make_shared<const rhi::CachedFrame>(frame);
+        renderer_.render(renderTarget(), commands, frame_);
         rendered_ = true;
         callbacks_.rendered();
     } catch (const std::exception& e) {

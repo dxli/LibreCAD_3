@@ -116,3 +116,26 @@ TEST(GeometryCacheTest, PathKeysIncludePolicyAndBoundEviction) {
     EXPECT_FALSE(disabled.find(command));
     EXPECT_EQ(0u,disabled.bytes());
 }
+
+TEST(GeometryCacheTest, FrameReuseComparesGeometryDrawOrderAndImageContents) {
+    Frame a;
+    a.width=8; a.height=8;
+    a.vertices={{1,2,1,0,0,1},{2,2,1,0,0,1},{1,3,1,0,0,1}};
+    a.draws.push_back({0,3});
+    auto image=std::make_shared<ImagePixels>();
+    image->width=image->height=1; image->rgba={1,2,3,255};
+    a.images.push_back(image);
+    auto b=a;
+    b.images[0]=std::make_shared<const ImagePixels>(*image);
+    EXPECT_TRUE(sameFrame(a,b));
+    b.vertices[0].r=0;
+    EXPECT_FALSE(sameFrame(a,b));
+    b=a; b.draws[0].first=1;
+    EXPECT_FALSE(sameFrame(a,b));
+    b=a;
+    auto edited=std::make_shared<ImagePixels>(*image); edited->rgba[0]=4;
+    b.images[0]=edited;
+    EXPECT_FALSE(sameFrame(a,b));
+    b=a; b.width=9;
+    EXPECT_FALSE(sameFrame(a,b));
+}

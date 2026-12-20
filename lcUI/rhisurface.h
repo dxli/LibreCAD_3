@@ -3,6 +3,7 @@
 #include "api.h"
 #include "painters/renderframe.h"
 #include "widgetrenderer.h"
+#include "renderer.h"
 #include <QRhiWidget>
 #include <functional>
 
@@ -29,6 +30,7 @@ private:
     void fail(const QString& message);
     Callbacks callbacks_;
     rhi::WidgetRenderer renderer_;
+    std::shared_ptr<const rhi::CachedFrame> frame_;
     bool failed_ = false;
     bool rendered_ = false;
 };

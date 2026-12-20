@@ -60,4 +60,6 @@ struct Frame {
 };
 // Either zero dimension suspends the target; suspended frames contain no mesh.
 void validateFrame(const Frame& frame);
+// Exact comparison for reuse of an immutable upload. Images compare by value.
+bool sameFrame(const Frame& a, const Frame& b);
 }}}

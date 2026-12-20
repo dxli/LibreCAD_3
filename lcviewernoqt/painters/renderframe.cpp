@@ -1,10 +1,39 @@
 #include "renderframe.h"
+#include <cstring>
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
 namespace lc { namespace viewer { namespace render {
+namespace {
+template<class T> bool samePacked(const std::vector<T>& a, const std::vector<T>& b) {
+    return a.size()==b.size() && (a.empty() || std::memcmp(a.data(),b.data(),a.size()*sizeof(T))==0);
+}
+}
+
+bool sameFrame(const Frame& a, const Frame& b) {
+    static_assert(sizeof(Vertex)==6*sizeof(float) && sizeof(ImageVertex)==4*sizeof(float) &&
+                  sizeof(AnalyticLine)==10*sizeof(float), "packed frame comparison");
+    if (a.width!=b.width || a.height!=b.height || a.clear!=b.clear ||
+        !samePacked(a.vertices,b.vertices) || !samePacked(a.analyticLines,b.analyticLines) ||
+        !samePacked(a.coverageBoundaries,b.coverageBoundaries) || a.indices!=b.indices ||
+        !samePacked(a.imageVertices,b.imageVertices) || a.draws.size()!=b.draws.size() ||
+        a.images.size()!=b.images.size()) return false;
+    for (std::size_t i=0;i<a.draws.size();++i) {
+        const auto& x=a.draws[i]; const auto& y=b.draws[i];
+        if (x.first!=y.first || x.count!=y.count || x.source!=y.source || x.coverage!=y.coverage ||
+            x.colorEncoding!=y.colorEncoding || x.stencilMask.first!=y.stencilMask.first ||
+            x.stencilMask.count!=y.stencilMask.count || x.boundary.first!=y.boundary.first ||
+            x.boundary.count!=y.boundary.count || x.image!=y.image) return false;
+    }
+    for (std::size_t i=0;i<a.images.size();++i) {
+        const auto& x=a.images[i]; const auto& y=b.images[i];
+        if (x==y) continue;
+        if (!x || !y || x->width!=y->width || x->height!=y->height || x->rgba!=y->rgba) return false;
+    }
+    return true;
+}
 void validateFrame(const Frame& f) {
     if (f.width < 0 || f.height < 0 || f.width > MaxFrameDimension || f.height > MaxFrameDimension ||
         std::uint64_t(f.width) * std::uint64_t(f.height) > MaxFramePixels ||
