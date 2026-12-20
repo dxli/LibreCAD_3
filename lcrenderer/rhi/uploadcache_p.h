@@ -14,6 +14,10 @@ class ImageCache {
 public:
     struct Batch {
         Batch() = default;
+        Batch(const Batch&) = delete;
+        Batch& operator=(const Batch&) = delete;
+        Batch(Batch&&) noexcept = default;
+        Batch& operator=(Batch&&) noexcept = default;
         std::vector<QRhiShaderResourceBindings*> bindings() const;
     private:
         friend class ImageCache;
@@ -23,6 +27,10 @@ public:
     class Retained {
     public:
         Retained() = default;
+        Retained(const Retained&) = delete;
+        Retained& operator=(const Retained&) = delete;
+        Retained(Retained&&) noexcept = default;
+        Retained& operator=(Retained&&) noexcept = default;
         bool empty() const { return resources.empty(); }
     private:
         friend class ImageCache;
@@ -32,7 +40,7 @@ public:
     ImageCache(std::size_t count, std::size_t limit);
     Batch prepare(const viewer::render::Frame& frame, const Retained* retained,
                   QRhi* device, QRhiBuffer* uniforms, QRhiSampler* sampler, QRhiResourceUpdateBatch* updates);
-    Retained complete(Batch batch);
+    Retained complete(Batch&& batch);
     ImageCacheStats snapshot() const;
     void clear();
 private:

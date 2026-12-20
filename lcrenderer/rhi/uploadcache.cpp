@@ -51,7 +51,7 @@ ImageCache::Batch ImageCache::prepare(const viewer::render::Frame& frame, const 
     }
     return batch;
 }
-ImageCache::Retained ImageCache::complete(Batch batch) {
+ImageCache::Retained ImageCache::complete(Batch&& batch) {
     for (const auto& resource : batch.pending) insert(resource);
     Retained retained;
     if (std::all_of(batch.resources.begin(), batch.resources.end(),
