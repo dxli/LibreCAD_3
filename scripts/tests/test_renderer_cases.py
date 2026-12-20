@@ -514,7 +514,9 @@ class CaseInputTests(unittest.TestCase):
 
     def test_real_repository_complete_input_bindings_not_execution(self):
         self.assertEqual(60, len(self.real['methods']))
-        self.assertEqual(79, len(self.real['consumers']))
+        self.assertEqual(81, len(self.real['consumers']))
+        for name in ('lcui-rhisurface-cpp', 'lcui-rhisurface-h'):
+            self.assertEqual('widget', self.real['consumers'][name]['kind'])
         self.assertEqual({'F' + str(i) for i in range(1, 13)},
                          {f for c in self.base['cases'] for f in c['features']})
         self.assertEqual(65, len(self.base['cases']))
