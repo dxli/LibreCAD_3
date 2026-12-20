@@ -4,6 +4,7 @@
 #include <rhi/qrhi.h>
 #include <list>
 #include <memory>
+#include <vector>
 
 namespace lc { namespace rhi { namespace detail {
 struct ImageResources {
@@ -18,7 +19,13 @@ struct ImageResources {
 class ImageCache {
 public:
     using Entry = std::shared_ptr<ImageResources>;
+    struct Batch {
+        std::vector<Entry> resources, pending;
+    };
     ImageCache(std::size_t count, std::size_t limit);
+    Batch prepare(const viewer::render::Frame& frame, const std::vector<Entry>* retained,
+                  QRhi* device, QRhiBuffer* uniforms, QRhiSampler* sampler, QRhiResourceUpdateBatch* updates);
+    void complete(const Batch& batch);
     Entry create(const std::shared_ptr<const viewer::render::ImagePixels>& image);
     Entry find(const std::shared_ptr<const viewer::render::ImagePixels>& image);
     void insert(const Entry& entry);

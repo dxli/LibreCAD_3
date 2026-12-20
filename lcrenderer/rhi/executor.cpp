@@ -141,34 +141,10 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
         ~UpdateBatch() { if (batch) batch->release(); }
     } pending{device->nextResourceUpdateBatch()};
     auto* updates = pending.batch;
-    std::vector<ImageCache::Entry> imageResources, newImages;
-    if (!frame.images.empty()) {
-        imageResources.reserve(frame.images.size());
-        for (std::size_t i=0;i<frame.images.size();++i) {
-            const auto& image = frame.images[i];
-            auto resource = cached && i < cached->images.size() ? cached->images[i] : imageUploads->find(image);
-            if (resource) { imageResources.push_back(std::move(resource)); continue; }
-            const auto pendingImage = std::find_if(newImages.begin(),newImages.end(),
-                [&](const auto& entry){ return entry->owner == image; });
-            if (pendingImage != newImages.end()) { imageResources.push_back(*pendingImage); continue; }
-            resource = imageUploads->create(image);
-            resource->texture = device->newTexture(QRhiTexture::RGBA8, QSize(image->width,image->height));
-            require(resource->texture && resource->texture->create(), "RHI image texture creation failed");
-            resource->bindings = device->newShaderResourceBindings();
-            require(resource->bindings, "RHI image bindings allocation failed");
-            resource->bindings->setBindings({QRhiShaderResourceBinding::uniformBuffer(0,
-                QRhiShaderResourceBinding::VertexStage, uniforms.get()),
-                QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage,
-                                                          resource->texture, sampler.get())});
-            require(resource->bindings->create(), "RHI image bindings creation failed");
-            const QImage pixels(image->rgba.data(), image->width, image->height, image->width*4,
-                                QImage::Format_RGBA8888_Premultiplied);
-            updates->uploadTexture(resource->texture, pixels.copy()); // batch owns its upload bytes
-            newImages.push_back(resource); imageResources.push_back(std::move(resource));
-        }
-        if (!frame.imageVertices.empty()) updates->updateDynamicBuffer(imageVertices.get(), 0,
-            int(frame.imageVertices.size()*sizeof(ImageVertex)), frame.imageVertices.data());
-    }
+    auto images = imageUploads->prepare(frame, cached ? &cached->images : nullptr,
+                                        device, uniforms.get(), sampler.get(), updates);
+    if (!frame.images.empty() && !frame.imageVertices.empty()) updates->updateDynamicBuffer(imageVertices.get(), 0,
+        int(frame.imageVertices.size()*sizeof(ImageVertex)), frame.imageVertices.data());
     if (upload) {
         updates->uploadStaticBuffer(vertexBuffer, packed.data());
         if (lineBuffer) updates->uploadStaticBuffer(lineBuffer, frame.analyticLines.data());
@@ -195,17 +171,17 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
     if (!cached && !frame.indices.empty())
         updates->updateDynamicBuffer(indices.get(), 0, int(frame.indices.size() * sizeof(std::uint32_t)), frame.indices.data());
     std::vector<QRhiShaderResourceBindings*> imageBindings;
-    imageBindings.reserve(imageResources.size());
-    for (const auto& image : imageResources) imageBindings.push_back(image->bindings);
+    imageBindings.reserve(images.resources.size());
+    for (const auto& image : images.resources) imageBindings.push_back(image->bindings);
     cb->beginPass(target, QColor::fromRgbF(frame.clear[0], frame.clear[1], frame.clear[2], frame.clear[3]), {1, 0}, updates);
     pending.batch = nullptr;
     const auto counts = recordDraws(target, frame, cb, *pipelines, bindings.get(),
         {vertexBuffer, lineBuffer, boundaryBuffer, indexBuffer, imageVertices.get()}, imageBindings);
     cb->endPass();
-    for (const auto& resource : newImages) imageUploads->insert(resource);
+    imageUploads->complete(images);
     if (cached && cached->images.empty() &&
-        std::all_of(imageResources.begin(),imageResources.end(),[&](const auto& e){ return imageUploads->contains(e); }))
-        cached->images = imageResources;
+        std::all_of(images.resources.begin(),images.resources.end(),[&](const auto& e){ return imageUploads->contains(e); }))
+        cached->images = images.resources;
     return counts;
 }
 

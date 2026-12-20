@@ -1,4 +1,5 @@
 #include "uploadcache_p.h"
+#include <QImage>
 #include <algorithm>
 #include <iterator>
 #include <stdexcept>
@@ -11,6 +12,42 @@ ImageResources::~ImageResources() {
 }
 
 ImageCache::ImageCache(std::size_t count, std::size_t limit) : count(count), limit(limit) {}
+ImageCache::Batch ImageCache::prepare(const viewer::render::Frame& frame, const std::vector<Entry>* retained,
+        QRhi* device, QRhiBuffer* uniforms, QRhiSampler* sampler, QRhiResourceUpdateBatch* updates) {
+    Batch batch;
+    batch.resources.reserve(frame.images.size());
+    for (std::size_t i = 0; i < frame.images.size(); ++i) {
+        const auto& image = frame.images[i];
+        auto resource = retained && i < retained->size() ? (*retained)[i] : find(image);
+        if (!resource) {
+            const auto pending = std::find_if(batch.pending.begin(), batch.pending.end(),
+                [&](const auto& entry) { return entry->owner == image; });
+            if (pending != batch.pending.end()) resource = *pending;
+        }
+        if (!resource) {
+            resource = create(image);
+            resource->texture = device->newTexture(QRhiTexture::RGBA8, QSize(image->width, image->height));
+            if (!resource->texture || !resource->texture->create())
+                throw std::runtime_error("RHI image texture creation failed");
+            resource->bindings = device->newShaderResourceBindings();
+            if (!resource->bindings) throw std::runtime_error("RHI image bindings allocation failed");
+            resource->bindings->setBindings({QRhiShaderResourceBinding::uniformBuffer(0,
+                QRhiShaderResourceBinding::VertexStage, uniforms),
+                QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage,
+                                                          resource->texture, sampler)});
+            if (!resource->bindings->create()) throw std::runtime_error("RHI image bindings creation failed");
+            const QImage pixels(image->rgba.data(), image->width, image->height, image->width * 4,
+                                QImage::Format_RGBA8888_Premultiplied);
+            updates->uploadTexture(resource->texture, pixels.copy());
+            batch.pending.push_back(resource);
+        }
+        batch.resources.push_back(std::move(resource));
+    }
+    return batch;
+}
+void ImageCache::complete(const Batch& batch) {
+    for (const auto& resource : batch.pending) insert(resource);
+}
 bool ImageCache::makeRoom(std::size_t size) {
     if (size > limit) return false;
     while (entries.size() >= count || size > limit - bytes) {

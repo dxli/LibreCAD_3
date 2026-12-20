@@ -22,6 +22,7 @@
 #include <iostream>
 
 #include <mainwindow.h>
+#include <rendererselection.h>
 #include <cadmdichild.h>
 #include <windowmanager.h>
 #include <widgets/guiAPI/inputguicontainer.h>
@@ -605,13 +606,25 @@ TEST(PyGuiBridgeTest, RetainedCanvasSelectionIsIndependentOfReplacedAndDestroyed
     const auto platform = QGuiApplication::platformName();
     if (platform != "offscreen" && platform != "minimal") {
         window->show();
+        auto* viewer = window->cadMdiChild()->viewer();
+        const bool legacy = lc::ui::rendererChoice() == lc::ui::RendererChoice::Legacy;
+        bool submitted = false;
+        QObject connectionScope;
+        QObject::connect(viewer, &lc::ui::LCADViewer::rendererFrameSubmitted,
+                         &connectionScope, [&] { submitted = true; });
+        viewer->updateHelper();
         QElapsedTimer elapsed;
         elapsed.start();
-        while ((!window->cadMdiChild()->viewer()->context() ||
-                !window->cadMdiChild()->viewer()->context()->isValid()) && elapsed.elapsed() < 2000)
+        while ((legacy ? (!viewer->context() || !viewer->context()->isValid()) : !submitted) &&
+               elapsed.elapsed() < 2000)
             QApplication::processEvents(QEventLoop::AllEvents, 20);
-        ASSERT_NE(window->cadMdiChild()->viewer()->context(), nullptr);
-        ASSERT_TRUE(window->cadMdiChild()->viewer()->context()->isValid());
+        if (legacy) {
+            ASSERT_NE(viewer->context(), nullptr);
+            ASSERT_TRUE(viewer->context()->isValid());
+        } else {
+            ASSERT_TRUE(submitted);
+            ASSERT_EQ(viewer->context(), nullptr);
+        }
         EXPECT_NO_THROW(pybind11::exec("canvas.selectPoint(4, 7)", ns));
         EXPECT_EQ(canvas->selectedEntities().asVector().size(), 1u);
         std::cout << "Retained canvas: real " << platform.toStdString()
