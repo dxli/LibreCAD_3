@@ -178,7 +178,8 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
     const auto counts = recordDraws(target, frame, cb, *pipelines, bindings.get(),
         {vertexBuffer, lineBuffer, boundaryBuffer, indexBuffer, imageVertices.get()}, imageBindings);
     cb->endPass();
-    imageUploads->complete(std::move(images), cached && cached->images.empty() ? &cached->images : nullptr);
+    auto retainedImages = imageUploads->complete(std::move(images));
+    if (cached && cached->images.empty()) cached->images = std::move(retainedImages);
     return counts;
 }
 

@@ -51,12 +51,12 @@ hardware evidence. Legacy remains the default and all acceptance gates stay open
 
 ### PR #453 image upload API refinement — 2026-12-20
 
-`ImageCache::Batch` now exposes resolved shader bindings and keeps pending/cache
-membership private. `ImageCache::complete()` owns post-pass insertion and frame
-pinning, so `Executor` no longer inspects cache entries. The frame upload budget
-also counts retained image bytes. The updated native Mac ARM64 Metal RHI suite
-passes 89/89 locally. A fresh hosted source cohort for this API refinement is
-pending; the prior exact-head cohort does not qualify it. Legacy remains default,
+`ImageCache::Batch` exposes resolved shader bindings, while image resources and
+cache membership stay private. Completion returns an opaque retained-image handle
+for cached frames, so `Executor` does not inspect or own cache entries. The frame
+upload budget also counts retained image bytes. The updated native Mac ARM64 Metal
+RHI suite passes 89/89 locally. A fresh hosted source cohort for this API refinement
+is pending; the prior exact-head cohort does not qualify it. Legacy remains default,
 and R0/D1–D6, hardware and release gates remain open.
 
 ### PR #453 installed CLI qualification support

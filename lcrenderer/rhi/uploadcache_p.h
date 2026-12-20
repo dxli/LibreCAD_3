@@ -7,34 +7,45 @@
 #include <vector>
 
 namespace lc { namespace rhi { namespace detail {
-struct ImageResources {
-    std::shared_ptr<ImageCacheStats> stats;
-    std::shared_ptr<const viewer::render::ImagePixels> owner;
-    QRhiTexture* texture = nullptr;
-    QRhiShaderResourceBindings* bindings = nullptr;
-    ~ImageResources();
-};
-
 // Device-local caches. Frame references pin images until QRhi can retire them.
 class ImageCache {
+    struct Resource;
+    using Entry = std::shared_ptr<Resource>;
 public:
-    using Entry = std::shared_ptr<ImageResources>;
     struct Batch {
+        Batch() = default;
         std::vector<QRhiShaderResourceBindings*> bindings() const;
     private:
         friend class ImageCache;
         std::vector<Entry> resources, pending;
     };
+
+    class Retained {
+    public:
+        Retained() = default;
+        bool empty() const { return resources.empty(); }
+    private:
+        friend class ImageCache;
+        std::vector<Entry> resources;
+    };
+
     ImageCache(std::size_t count, std::size_t limit);
-    Batch prepare(const viewer::render::Frame& frame, const std::vector<Entry>* retained,
+    Batch prepare(const viewer::render::Frame& frame, const Retained* retained,
                   QRhi* device, QRhiBuffer* uniforms, QRhiSampler* sampler, QRhiResourceUpdateBatch* updates);
-    void complete(Batch batch, std::vector<Entry>* retained = nullptr);
-    Entry create(const std::shared_ptr<const viewer::render::ImagePixels>& image);
-    Entry find(const std::shared_ptr<const viewer::render::ImagePixels>& image);
-    void insert(const Entry& entry);
+    Retained complete(Batch batch);
     ImageCacheStats snapshot() const;
     void clear();
 private:
+    struct Resource {
+        std::shared_ptr<ImageCacheStats> stats;
+        std::shared_ptr<const viewer::render::ImagePixels> owner;
+        QRhiTexture* texture = nullptr;
+        QRhiShaderResourceBindings* bindings = nullptr;
+        ~Resource();
+    };
+    Entry create(const std::shared_ptr<const viewer::render::ImagePixels>& image);
+    Entry find(const std::shared_ptr<const viewer::render::ImagePixels>& image);
+    void insert(const Entry& entry);
     bool makeRoom(std::size_t size);
     bool contains(const Entry& entry) const;
     std::list<Entry> entries;
@@ -45,7 +56,7 @@ private:
 
 struct CachedBuffers {
     std::shared_ptr<const viewer::render::Frame> owner;
-    std::vector<ImageCache::Entry> images;
+    ImageCache::Retained images;
     std::unique_ptr<QRhiBuffer> vertices, lines, boundaries, indices;
     std::size_t bytes = 0;
     ~CachedBuffers();

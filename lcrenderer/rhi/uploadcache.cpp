@@ -5,7 +5,7 @@
 #include <stdexcept>
 
 namespace lc { namespace rhi { namespace detail {
-ImageResources::~ImageResources() {
+ImageCache::Resource::~Resource() {
     if (stats) --stats->live;
     if (bindings) bindings->deleteLater();
     if (texture) texture->deleteLater();
@@ -18,13 +18,13 @@ std::vector<QRhiShaderResourceBindings*> ImageCache::Batch::bindings() const {
     for (const auto& resource : resources) result.push_back(resource->bindings);
     return result;
 }
-ImageCache::Batch ImageCache::prepare(const viewer::render::Frame& frame, const std::vector<Entry>* retained,
+ImageCache::Batch ImageCache::prepare(const viewer::render::Frame& frame, const Retained* retained,
         QRhi* device, QRhiBuffer* uniforms, QRhiSampler* sampler, QRhiResourceUpdateBatch* updates) {
     Batch batch;
     batch.resources.reserve(frame.images.size());
     for (std::size_t i = 0; i < frame.images.size(); ++i) {
         const auto& image = frame.images[i];
-        auto resource = retained && i < retained->size() ? (*retained)[i] : find(image);
+        auto resource = retained && i < retained->resources.size() ? retained->resources[i] : find(image);
         if (!resource) {
             const auto pending = std::find_if(batch.pending.begin(), batch.pending.end(),
                 [&](const auto& entry) { return entry->owner == image; });
@@ -51,11 +51,13 @@ ImageCache::Batch ImageCache::prepare(const viewer::render::Frame& frame, const 
     }
     return batch;
 }
-void ImageCache::complete(Batch batch, std::vector<Entry>* retained) {
+ImageCache::Retained ImageCache::complete(Batch batch) {
     for (const auto& resource : batch.pending) insert(resource);
-    if (retained && std::all_of(batch.resources.begin(), batch.resources.end(),
-                                [&](const auto& resource) { return contains(resource); }))
-        *retained = std::move(batch.resources);
+    Retained retained;
+    if (std::all_of(batch.resources.begin(), batch.resources.end(),
+                    [&](const auto& resource) { return contains(resource); }))
+        retained.resources = std::move(batch.resources);
+    return retained;
 }
 bool ImageCache::makeRoom(std::size_t size) {
     if (size > limit) return false;
@@ -71,7 +73,7 @@ bool ImageCache::makeRoom(std::size_t size) {
 }
 ImageCache::Entry ImageCache::create(const std::shared_ptr<const viewer::render::ImagePixels>& image) {
     makeRoom(image->rgba.size());
-    auto entry = std::make_shared<ImageResources>();
+    auto entry = std::make_shared<Resource>();
     entry->owner = image;
     entry->stats = stats;
     ++stats->uploads;
