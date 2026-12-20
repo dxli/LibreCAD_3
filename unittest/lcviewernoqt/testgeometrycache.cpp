@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include "painters/geometrycache.h"
 #include "painters/pathframe.h"
+#include "painters/recordingadapter.h"
 #include <stdexcept>
 
 using namespace lc::viewer::render;
@@ -67,4 +68,51 @@ TEST(GeometryCacheTest, LiveColorDoesNotChangeCachedGeometry) {
     EXPECT_FLOAT_EQ(.5f, frame.vertices[0].r);
     EXPECT_FLOAT_EQ(1.f, frame.vertices[3].g);
     EXPECT_EQ(stored, cache.find(key));
+}
+
+TEST(GeometryCacheTest, RecordedFramesReuseGeometryAndApplyCurrentColor) {
+    RecordingAdapter painter;
+    painter.new_device_size(64,64);
+    const auto draw = [&](double x, double red, double green) {
+        painter.clear(0,0,0);
+        painter.source_rgb(red,green,0);
+        painter.move_to(x,4); painter.line_to(x+20,16); painter.stroke();
+        return painter.prepareFrame();
+    };
+    const auto first=draw(2,1,0);
+    EXPECT_EQ(1u,painter.geometryCacheStats().misses);
+    const auto recolored=draw(2,0,1);
+    EXPECT_EQ(1u,painter.geometryCacheStats().hits);
+    ASSERT_FALSE(first.vertices.empty());
+    ASSERT_EQ(first.vertices.size(),recolored.vertices.size());
+    EXPECT_FLOAT_EQ(1,first.vertices[0].r);
+    EXPECT_FLOAT_EQ(1,recolored.vertices[0].g);
+    EXPECT_FLOAT_EQ(first.vertices[0].x,recolored.vertices[0].x);
+    draw(3,0,1); // Edit or undo/reinsert changes the actual path key.
+    EXPECT_EQ(2u,painter.geometryCacheStats().misses);
+    draw(2,1,0);
+    EXPECT_EQ(2u,painter.geometryCacheStats().hits);
+    painter.prepareFrame(1.25); // Physical scale must have a distinct key.
+    EXPECT_EQ(3u,painter.geometryCacheStats().misses);
+}
+
+TEST(GeometryCacheTest, PathKeysIncludePolicyAndBoundEviction) {
+    PathGeometryCache cache(8192, 2);
+    PathCommand command;
+    command.path = {{PathVerb::Move,{1,2}},{PathVerb::Line,{5,6}}};
+    const auto first=cache.insert(command,PreparedStroke{});
+    auto changed=command; changed.state.rgba={{1,0,0,1}};
+    EXPECT_EQ(first,cache.find(changed));
+    changed.state.lineWidth=2;
+    EXPECT_FALSE(cache.find(changed));
+    cache.insert(changed,PreparedStroke{});
+    auto third=command; third.state.transform.xx=2;
+    cache.insert(third,PreparedFill{});
+    EXPECT_FALSE(cache.find(command));
+    EXPECT_TRUE(cache.find(changed));
+    EXPECT_EQ(1u,cache.stats().evictions);
+    PathGeometryCache disabled(1,0);
+    EXPECT_TRUE(disabled.insert(command,PreparedStroke{}));
+    EXPECT_FALSE(disabled.find(command));
+    EXPECT_EQ(0u,disabled.bytes());
 }

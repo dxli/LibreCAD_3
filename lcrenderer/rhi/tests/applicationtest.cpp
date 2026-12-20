@@ -27,6 +27,32 @@ using namespace lc::rhi::test;
 // Exercise the real DocumentCanvas through the production document painter.
 using RenderApplicationCheck = lc::rhi::test::RenderBuildTest;
 using RenderCadTextIntegration = lc::rhi::test::RenderBuildTest;
+TEST_F(RenderApplicationCheck, RecordedGeometryCacheMatchesFreshPixels) {
+    auto painter=lc::rhi::createDocumentPainter();
+    auto fresh=lc::rhi::createDocumentPainter();
+    const auto draw=[](lc::viewer::render::RecordingAdapter& p, double x, bool green, double ratio) {
+        p.new_device_size(64,64);
+        p.clear(0,0,0);
+        p.save(); p.translate(0,64);
+        p.source_rgb(green ? 0 : 1,green ? 1 : 0,0);
+        p.line_width(3);
+        p.move_to(x,12); p.line_to(x+25,35); p.stroke();
+        p.restore();
+        return p.prepareFrame(ratio);
+    };
+    const auto first=renderer->render(draw(*painter,5,false,1));
+    const auto recolored=renderer->render(draw(*painter,5,true,1));
+    const auto reference=renderer->render(draw(*fresh,5,true,1));
+    EXPECT_NE(first.rgba,recolored.rgba);
+    EXPECT_EQ(reference.rgba,recolored.rgba);
+    EXPECT_EQ(1u,painter->geometryCacheStats().hits);
+    const auto edited=renderer->render(draw(*painter,9,true,1));
+    EXPECT_NE(edited.rgba,recolored.rgba);
+    EXPECT_EQ(2u,painter->geometryCacheStats().misses);
+    const auto scaled=renderer->render(draw(*painter,9,true,1.25));
+    EXPECT_EQ(3u,painter->geometryCacheStats().misses);
+    EXPECT_EQ(scaled.rgba,renderer->render(draw(*fresh,9,true,1.25)).rgba);
+}
 TEST_F(RenderCadTextIntegration, DimensionFamiliesRenderTextAndGeometry) {
     using namespace lc;
     using P=geo::Coordinate;

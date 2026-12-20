@@ -33,15 +33,22 @@ Frame RecordingAdapter::prepareFrame(double pixelRatio) const {
         // remain independent of the screen. Prepare geometry at physical scale.
         const auto append = [&](const PathCommand& c, const LinearGradient* gradient) {
             try {
-                if (gradient) builder.append(prepareGradientFill(c,*gradient,FillRule::EvenOdd,{},c.inputPositionBound));
-                else if (c.operation == PaintOperation::Fill)
-                    builder.append(prepareFill(c,FillRule::EvenOdd,{},c.inputPositionBound));
-                else {
-                    PathCommand ring;
-                    if (prepareLinearStrokeOutline(c,ring))
-                        builder.append(prepareFill(ring,FillRule::NonZero));
-                    else builder.append(prepareStroke(c));
+                if (gradient) {
+                    builder.append(prepareGradientFill(c,*gradient,FillRule::EvenOdd,{},c.inputPositionBound));
+                    return;
                 }
+                auto geometry = geometryCache_.find(c);
+                if (!geometry) {
+                    if (c.operation == PaintOperation::Fill)
+                        geometry = geometryCache_.insert(c, prepareFill(c,FillRule::EvenOdd,{},c.inputPositionBound));
+                    else {
+                        PathCommand ring;
+                        if (prepareLinearStrokeOutline(c,ring))
+                            geometry = geometryCache_.insert(c, prepareFill(ring,FillRule::NonZero));
+                        else geometry = geometryCache_.insert(c, prepareStroke(c));
+                    }
+                }
+                std::visit([&](const auto& mesh) { builder.append(mesh, c.state.rgba); }, *geometry);
             } catch (const std::exception& e) {
                 throw std::runtime_error("draw " + std::to_string(i) + " (" +
                     std::to_string(c.path.size()) + " path elements, operation " +

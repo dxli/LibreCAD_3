@@ -32,4 +32,23 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+// Content keys include the complete transformed path and geometry policy.
+// Color is applied at packing time, so selection changes cannot reuse stale ink.
+// No document pointers or entity IDs are retained across edits or undo.
+class PathGeometryCache {
+public:
+    struct Stats { std::size_t hits = 0, misses = 0, evictions = 0; };
+    PathGeometryCache(std::size_t byteLimit, std::size_t entryLimit);
+    ~PathGeometryCache();
+    PathGeometryCache(const PathGeometryCache&) = delete;
+    PathGeometryCache& operator=(const PathGeometryCache&) = delete;
+    std::shared_ptr<const CachedGeometry> find(const PathCommand& command);
+    std::shared_ptr<const CachedGeometry> insert(const PathCommand& command, CachedGeometry geometry);
+    std::size_t bytes() const noexcept;
+    Stats stats() const noexcept;
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 }}}
