@@ -1,8 +1,19 @@
 #include "nativefixture.h"
 #include <QBuffer>
 #include "imageasset_p.h"
+#include "imagecache_p.h"
 #include "painters/recordingadapter.h"
 #include "painters/pathframe.h"
+#include <type_traits>
+
+static_assert(!std::is_copy_constructible<lc::rhi::detail::ImageCache::Batch>::value &&
+              std::is_move_constructible<lc::rhi::detail::ImageCache::Batch>::value,
+              "Image upload batches must transfer ownership");
+static_assert(!std::is_copy_constructible<lc::rhi::detail::ImageCache::Retained>::value &&
+              std::is_move_constructible<lc::rhi::detail::ImageCache::Retained>::value,
+              "Retained image pins must transfer ownership");
+static_assert(!std::is_copy_constructible<lc::rhi::detail::ImageCache>::value,
+              "Device-local image caches must have one owner");
 
 namespace {
 using namespace lc::rhi::test;

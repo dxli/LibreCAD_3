@@ -35,7 +35,7 @@ endif()
 
 # Static by design: the resource initializer is referenced explicitly so shader
 # objects survive archive extraction and linker dead stripping.
-add_library(lcrenderer_rhi STATIC renderer.cpp device.cpp executor.cpp uploadcache.cpp drawcommands.cpp pipelinecache.cpp shader.cpp fontface.cpp imageasset.cpp textpainter.cpp documentpainter.cpp widgetrenderer.cpp buildidentity.cpp)
+add_library(lcrenderer_rhi STATIC renderer.cpp device.cpp executor.cpp imagecache.cpp uploadcache.cpp drawcommands.cpp pipelinecache.cpp shader.cpp fontface.cpp imageasset.cpp textpainter.cpp documentpainter.cpp widgetrenderer.cpp buildidentity.cpp)
 set_target_properties(lcrenderer_rhi PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_features(lcrenderer_rhi PRIVATE cxx_std_17)
 target_include_directories(lcrenderer_rhi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -132,6 +132,7 @@ function(lc_configure_renderer_identity)
         lcviewernoqt/painters/pathhatchtile.h lcviewernoqt/painters/hatchtiler.cpp lcrenderer/rhi/CMakeLists.txt
         lcrenderer/rhi/renderer.cpp lcrenderer/rhi/renderer.h lcrenderer/rhi/api.h lcrenderer/rhi/choiceapi.h lcrenderer/rhi/deviceinfo.h lcrenderer/rhi/renderstats.h lcrenderer/rhi/device.cpp lcrenderer/rhi/device_p.h
         lcrenderer/rhi/executor.cpp lcrenderer/rhi/executor_p.h
+        lcrenderer/rhi/imagecache.cpp lcrenderer/rhi/imagecache_p.h
         lcrenderer/rhi/uploadcache.cpp lcrenderer/rhi/uploadcache_p.h
         lcrenderer/rhi/drawcommands.cpp lcrenderer/rhi/drawcommands_p.h
         lcrenderer/rhi/pipelinecache.cpp lcrenderer/rhi/pipelinecache_p.h

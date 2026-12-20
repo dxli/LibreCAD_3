@@ -51,13 +51,17 @@ hardware evidence. Legacy remains the default and all acceptance gates stay open
 
 ### PR #453 image upload API refinement — 2026-12-20
 
-`ImageCache::Batch` exposes resolved shader bindings, while image resources and
+Keep image and frame-buffer caches in separate private modules. `ImageCache::Batch`
+exposes a read-only view of resolved shader bindings, while image resources and
 cache membership stay private. Completion returns an opaque retained-image handle
-for cached frames, so `Executor` does not inspect or own cache entries. Batch and
-retention handles are move-only to prevent duplicate completion or unintended pin
-copies. The frame upload budget also counts retained image bytes. The updated native
-Mac ARM64 Metal RHI suite passes 89/89 locally. A fresh hosted source cohort for
-this API refinement is pending; the prior exact-head cohort does not qualify it.
+for cached frames, so `Executor` does not inspect or own cache entries. The
+device-local cache is noncopyable; batch and retention handles are move-only to
+prevent duplicate completion or unintended pin copies. Compile-time regression
+checks enforce these ownership contracts. The frame upload
+budget also counts retained image bytes. The native Mac ARM64 Metal RHI suite passes
+89/89. Exact-head five-platform CI passed 102/102 jobs at the preceding API head
+`24c1f2a7` ([run 50654590853](https://github.com/dxli/LibreCAD_3/actions/runs/50654590853));
+the module split requires a fresh exact-head run.
 Legacy remains default, and R0/D1–D6, hardware and release gates remain open.
 
 ### PR #453 installed CLI qualification support
