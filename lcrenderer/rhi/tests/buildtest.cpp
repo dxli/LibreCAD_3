@@ -177,6 +177,22 @@ TEST_F(RenderBuildTest, ImmutableFrameUploadsAreOwnedPerDeviceAndRetired) {
     EXPECT_EQ(67u, renderer->frameCacheStats().uploads);
     EXPECT_THROW(renderer->render(std::shared_ptr<const lc::rhi::CachedFrame>{}), std::invalid_argument);
 }
+TEST_F(RenderBuildTest, OversizedImmutableFramesRenderWithoutEvictingCache) {
+    lc::rhi::OffscreenOptions options;
+    options.frameCacheBytes = 3 * sizeof(lc::viewer::render::Vertex);
+    auto host = lc::rhi::createOffscreenRenderer(nativeApi, options);
+    auto small = std::make_shared<const lc::rhi::CachedFrame>(ordinary());
+    auto largeFrame = ordinary();
+    const auto triangle = largeFrame.vertices;
+    largeFrame.vertices.insert(largeFrame.vertices.end(), triangle.begin(), triangle.end());
+    auto large = std::make_shared<const lc::rhi::CachedFrame>(largeFrame);
+    pixel(host->render(small), 10, 10, {{255, 0, 0, 255}});
+    pixel(host->render(large), 10, 10, {{255, 0, 0, 255}});
+    pixel(host->render(large), 10, 10, {{255, 0, 0, 255}});
+    pixel(host->render(small), 10, 10, {{255, 0, 0, 255}});
+    EXPECT_EQ(1u, host->frameCacheStats().uploads);
+    EXPECT_EQ(1u, host->frameCacheStats().hits);
+}
 TEST_F(RenderBuildTest, InvalidIndexRecovery) {
     auto quad = FixtureCase(dataset, "ordinary").quad();
     quad.indices[0] = std::numeric_limits<std::uint32_t>::max();

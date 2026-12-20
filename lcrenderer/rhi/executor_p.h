@@ -16,7 +16,8 @@ class Executor {
 public:
     using Counts = DrawCounts;
     explicit Executor(std::size_t imageCacheEntries = MaxImageCacheEntries,
-                      std::size_t imageCacheBytes = MaxImageCacheBytes);
+                      std::size_t imageCacheBytes = MaxImageCacheBytes,
+                      std::size_t frameCacheBytes = MaxFrameCacheBytes);
     ~Executor();
     void releasePassPipelines(); // Call before destroying the pass descriptor.
     bool needsCoverageStencil(const viewer::render::Frame& frame) const;

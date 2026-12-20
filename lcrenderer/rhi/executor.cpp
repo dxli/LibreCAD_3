@@ -113,6 +113,8 @@ struct CachedBuffers {
 };
 class UploadCache {
 public:
+    explicit UploadCache(std::size_t limit) : limit(std::min(limit, MaxFrameCacheBytes)) {}
+    const std::size_t limit;
     std::list<std::unique_ptr<CachedBuffers>> entries;
     std::size_t bytes = 0;
     FrameCacheStats stats;
@@ -125,10 +127,10 @@ public:
         return entries.front().get();
     }
     void insert(std::unique_ptr<CachedBuffers> entry) {
-        if (entry->bytes > MaxFrameCacheBytes) throw std::invalid_argument("cache-budget-limit");
+        require(entry->bytes <= limit, "RHI frame cache budget exceeded");
         const auto size = entry->bytes;
         entries.push_front(std::move(entry));
-        while (entries.size() > MaxFrameCacheEntries || size > MaxFrameCacheBytes - bytes) {
+        while (entries.size() > MaxFrameCacheEntries || size > limit - bytes) {
             bytes -= entries.back()->bytes; entries.pop_back();
         }
         bytes += size;
@@ -136,8 +138,8 @@ public:
     }
 };
 
-Executor::Executor(std::size_t imageCacheEntries, std::size_t imageCacheBytes)
-    : pipelines(new PipelineCache), uploads(new UploadCache),
+Executor::Executor(std::size_t imageCacheEntries, std::size_t imageCacheBytes, std::size_t frameCacheBytes)
+    : pipelines(new PipelineCache), uploads(new UploadCache(frameCacheBytes)),
       imageUploads(new ImageCache(imageCacheEntries,imageCacheBytes)) {}
 Executor::~Executor() { releasePassPipelines(); }
 void Executor::clearFrameCache() { uploads->clear(); imageUploads->clear(); }
@@ -207,9 +209,14 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
                                   std::shared_ptr<const Frame> owner) {
     require(target && target->rhi() && cb && target->rhi() == cb->rhi(),
             "RHI target and command buffer must share a device");
-    prepareResources(target, frame, !owner);
-    auto* cached = owner ? uploads->find(owner) : nullptr;
-    const bool upload = owner && !cached;
+    // The cache budget limits retention, not the size of a valid render.
+    const auto vertexCount = std::max<std::size_t>(1, frame.vertices.size() + (needsStencilClear(frame) ? 3 : 0));
+    const auto bufferBytes = vertexCount * sizeof(Vertex) + frame.analyticLines.size() * sizeof(AnalyticLine) +
+        frame.coverageBoundaries.size() * sizeof(CoverageBoundary) + frame.indices.size() * sizeof(std::uint32_t);
+    const bool cacheable = owner && bufferBytes <= uploads->limit;
+    prepareResources(target, frame, !cacheable);
+    auto* cached = cacheable ? uploads->find(owner) : nullptr;
+    const bool upload = cacheable && !cached;
     std::vector<Vertex> packed;
     if (upload) {
         auto entry = std::make_unique<CachedBuffers>();

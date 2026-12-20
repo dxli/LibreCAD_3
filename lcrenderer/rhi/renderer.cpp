@@ -102,7 +102,8 @@ struct OffscreenRenderer::Impl {
         if (!target.matches(size, needsStencil)) executor.releasePassPipelines();
         target.ensure(device.get(), size, needsStencil);
     }
-    explicit Impl(Api api, OffscreenOptions options) : executor(options.imageCacheEntries,options.imageCacheBytes) {
+    explicit Impl(Api api, OffscreenOptions options)
+        : executor(options.imageCacheEntries, options.imageCacheBytes, options.frameCacheBytes) {
         const int policyLimit=options.textureLimit;
         require(qobject_cast<QGuiApplication*>(QCoreApplication::instance()), "RHI requires a live QGuiApplication");
         require(QString::fromLatin1(qVersion()) == QString::fromLatin1(QT_VERSION_STR), "Private RHI Qt build/runtime mismatch");
