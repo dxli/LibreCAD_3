@@ -196,7 +196,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcrenderer/rhi/renderer.cpp', 'lcrenderer/rhi/api.h', 'lcrenderer/rhi/deviceinfo.h', 'lcrenderer/rhi/renderstats.h', 'lcrenderer/rhi/device.cpp', 'lcrenderer/rhi/executor.cpp',
     'lcrenderer/rhi/buildidentity.cpp', 'lcrenderer/rhi/buildidentity.h',
     'lcrenderer/rhi/tests/production-build.json.in',
-    'lcrenderer/rhi/executor_p.h',
+    'lcrenderer/rhi/executor_p.h', 'lcrenderer/rhi/uploadcache.cpp', 'lcrenderer/rhi/uploadcache_p.h',
     'lcrenderer/rhi/shader.cpp', 'lcrenderer/rhi/shader_p.h', 'lcrenderer/rhi/device_p.h',
     'lcrenderer/rhi/tests/buildtest.cpp', 'lcrenderer/rhi/tests/apiheadercheck.cpp', 'lcrenderer/rhi/tests/faults_p.h', 'lcrenderer/rhi/tests/provenance.h',
     'lcrenderer/rhi/tests/applicationtest.cpp', 'lcrenderer/rhi/tests/nativefixture.h',

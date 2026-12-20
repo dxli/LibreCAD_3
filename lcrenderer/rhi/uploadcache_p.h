@@ -1,0 +1,58 @@
+#pragma once
+#include "renderstats.h"
+#include "painters/renderframe.h"
+#include <rhi/qrhi.h>
+#include <list>
+#include <memory>
+
+namespace lc { namespace rhi { namespace detail {
+struct ImageResources {
+    std::shared_ptr<ImageCacheStats> stats;
+    std::shared_ptr<const viewer::render::ImagePixels> owner;
+    QRhiTexture* texture = nullptr;
+    QRhiShaderResourceBindings* bindings = nullptr;
+    ~ImageResources();
+};
+
+// Device-local caches. Frame references pin images until QRhi can retire them.
+class ImageCache {
+public:
+    using Entry = std::shared_ptr<ImageResources>;
+    ImageCache(std::size_t count, std::size_t limit);
+    Entry create(const std::shared_ptr<const viewer::render::ImagePixels>& image);
+    Entry find(const std::shared_ptr<const viewer::render::ImagePixels>& image);
+    void insert(const Entry& entry);
+    bool contains(const Entry& entry) const;
+    ImageCacheStats snapshot() const;
+    void clear();
+private:
+    bool makeRoom(std::size_t size);
+    std::list<Entry> entries;
+    std::size_t bytes = 0;
+    const std::size_t count, limit;
+    std::shared_ptr<ImageCacheStats> stats = std::make_shared<ImageCacheStats>();
+};
+
+struct CachedBuffers {
+    std::shared_ptr<const viewer::render::Frame> owner;
+    std::vector<ImageCache::Entry> images;
+    std::unique_ptr<QRhiBuffer> vertices, lines, boundaries, indices;
+    std::size_t bytes = 0;
+    ~CachedBuffers();
+};
+
+class UploadCache {
+public:
+    explicit UploadCache(std::size_t limit);
+    std::size_t limit() const { return limit_; }
+    void clear();
+    CachedBuffers* find(const std::shared_ptr<const viewer::render::Frame>& owner);
+    CachedBuffers* insert(std::unique_ptr<CachedBuffers> entry);
+    FrameCacheStats snapshot() const { return stats; }
+private:
+    std::list<std::unique_ptr<CachedBuffers>> entries;
+    std::size_t bytes = 0;
+    const std::size_t limit_;
+    FrameCacheStats stats;
+};
+}}}
