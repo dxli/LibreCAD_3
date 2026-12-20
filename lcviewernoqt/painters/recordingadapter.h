@@ -4,14 +4,16 @@
 #include "pathframe.h"
 #include "pathgradient.h"
 #include "pathrecorder.h"
-#include "geometrycache.h"
 #include "rendersnapshot.h"
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <functional>
 #include <utility>
 
 namespace lc { namespace viewer { namespace render {
+class PathGeometryCache;
+struct PathCacheStats { std::size_t hits = 0, misses = 0, evictions = 0; };
 // Provisional CPU path adapter. Coordinates are target pixels after the current
 // transform. Asset and readback operations require a host and fail explicitly.
 class RecordingAdapter : public LcPainter, public RegionPainter {
@@ -19,13 +21,13 @@ public:
     using ImageResolver = std::function<std::shared_ptr<const ImagePixels>(const std::string&)>;
     enum class Coordinates { Device, Cad };
     explicit RecordingAdapter(ImageResolver resolver = {}, Coordinates coordinates = Coordinates::Device,
-                              RecordingLimits limits = {})
-        : recorder_(limits), imageResolver_(std::move(resolver)), coordinates_(coordinates) {}
+                              RecordingLimits limits = {});
+    ~RecordingAdapter() override;
     void create_resources() override {}
     void new_device_size(unsigned int width, unsigned int height) override;
     // Record in logical pixels; prepare in target pixels for the current display.
     Frame prepareFrame(double pixelRatio = 1) const;
-    PathGeometryCache::Stats geometryCacheStats() const { return geometryCache_.stats(); }
+    PathCacheStats geometryCacheStats() const;
     // Publish only a completed host readback. The pointer remains valid until
     // the next publication, size change or destruction.
     void acceptSnapshot(Snapshot snapshot);
@@ -106,7 +108,7 @@ private:
     bool cad() const noexcept { return coordinates_ == Coordinates::Cad; }
     void paint(bool fill);
     PathRecorder recorder_;
-    mutable PathGeometryCache geometryCache_{64u * 1024u * 1024u, 4096};
+    std::unique_ptr<PathGeometryCache> geometryCache_;
     int width_ = 0, height_ = 0;
     std::unique_ptr<Snapshot> snapshot_;
     std::array<float,4> clear_{{0,0,0,1}};

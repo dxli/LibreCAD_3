@@ -1,10 +1,19 @@
 #include "recordingadapter.h"
+#include "geometrycache.h"
 #include "regiongeometry.h"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
 
 namespace lc { namespace viewer { namespace render {
+RecordingAdapter::RecordingAdapter(ImageResolver resolver, Coordinates coordinates, RecordingLimits limits)
+    : recorder_(limits), geometryCache_(new PathGeometryCache(64u * 1024u * 1024u, 4096)),
+      imageResolver_(std::move(resolver)), coordinates_(coordinates) {}
+RecordingAdapter::~RecordingAdapter() = default;
+PathCacheStats RecordingAdapter::geometryCacheStats() const {
+    const auto s=geometryCache_->stats();
+    return {s.hits,s.misses,s.evictions};
+}
 namespace {
 void require(bool ok, const char* message) {
     if (!ok) throw std::invalid_argument(message);
