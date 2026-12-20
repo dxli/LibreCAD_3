@@ -14,6 +14,8 @@ namespace lc { namespace rhi {
 class CachedFrame {
 public:
     explicit CachedFrame(const viewer::render::Frame& frame);
+    // Reuse identical owned image snapshots from a previous immutable frame.
+    CachedFrame(const viewer::render::Frame& frame, const std::shared_ptr<const CachedFrame>& previous);
     const viewer::render::Frame& frame() const noexcept { return frame_; }
 private:
     const viewer::render::Frame frame_;

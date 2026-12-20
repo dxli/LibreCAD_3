@@ -194,15 +194,22 @@ OffscreenRenderer::OffscreenRenderer(Api api, OffscreenOptions options)
     : impl(new Impl(api, options)) {}
 OffscreenRenderer::~OffscreenRenderer() = default;
 namespace {
-Frame ownedFrame(const Frame& input) {
+Frame ownedFrame(const Frame& input, const CachedFrame* previous = nullptr) {
     viewer::render::validateFrame(input);
     Frame result = input;
-    for (auto& image : result.images)
-        image = std::make_shared<const viewer::render::ImagePixels>(*image);
+    for (std::size_t i=0;i<result.images.size();++i) {
+        auto& image=result.images[i];
+        const auto* old=previous && i<previous->frame().images.size() ? &previous->frame().images[i] : nullptr;
+        if (old && (*old)->width==image->width && (*old)->height==image->height && (*old)->rgba==image->rgba)
+            image=*old;
+        else image=std::make_shared<const viewer::render::ImagePixels>(*image);
+    }
     return result;
 }
 }
 CachedFrame::CachedFrame(const Frame& frame) : frame_(ownedFrame(frame)) {}
+CachedFrame::CachedFrame(const Frame& frame, const std::shared_ptr<const CachedFrame>& previous)
+    : frame_(ownedFrame(frame,previous.get())) {}
 Snapshot OffscreenRenderer::render(const Frame& f) { return impl->render(f); }
 Snapshot OffscreenRenderer::render(const std::shared_ptr<const CachedFrame>& f) {
     if (!f) throw std::invalid_argument("Missing cached frame");

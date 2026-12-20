@@ -39,6 +39,26 @@ Frame imageFrame(std::shared_ptr<const ImageAsset> image) {
     builder.appendImage(std::move(image),{0,0},{27,0},{0,18});
     return std::move(builder).finish();
 }
+
+TEST_F(RenderImageTest, ChangedFrameRetainsOnlyUnchangedImageUploads) {
+    auto image=std::make_shared<ImagePixels>();
+    image->width=image->height=1; image->rgba={255,0,0,255};
+    auto first=std::make_shared<const lc::rhi::CachedFrame>(imageFrame(image));
+    const auto a=renderer->render(first);
+    auto moved=imageFrame(image);
+    moved.imageVertices[0].x=1;
+    auto second=std::make_shared<const lc::rhi::CachedFrame>(moved,first);
+    EXPECT_EQ(first->frame().images[0],second->frame().images[0]);
+    renderer->render(second);
+    EXPECT_EQ(1u,renderer->imageCacheStats().uploads);
+    image->rgba={0,255,0,255};
+    auto third=std::make_shared<const lc::rhi::CachedFrame>(imageFrame(image),second);
+    EXPECT_NE(second->frame().images[0],third->frame().images[0]);
+    const auto b=renderer->render(third);
+    EXPECT_NE(a.rgba,b.rgba);
+    EXPECT_EQ(2u,renderer->imageCacheStats().uploads);
+    EXPECT_EQ(a.rgba,renderer->render(first).rgba); // Caller mutation cannot alter retained pixels.
+}
 QJsonArray probe(const Snapshot& image) {
     check(image.rgba.size()==27*18*4,"Invalid image readback");
     QJsonArray pixel;

@@ -49,7 +49,7 @@ void RhiSurface::render(QRhiCommandBuffer* commands) {
         auto frame = callbacks_.frame(devicePixelRatioF());
         if (!frame.width || !frame.height) return;
         if (!frame_ || !viewer::render::sameFrame(frame_->frame(),frame))
-            frame_ = std::make_shared<const rhi::CachedFrame>(frame);
+            frame_ = std::make_shared<const rhi::CachedFrame>(frame,frame_);
         renderer_.render(renderTarget(), commands, frame_);
         rendered_ = true;
         callbacks_.rendered();
