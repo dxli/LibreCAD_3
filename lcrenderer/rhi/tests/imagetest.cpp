@@ -215,6 +215,17 @@ TEST_F(RenderImageTest, ImageEviction) {
     renderer->render(cached);
     const bool pinnedEvicted=renderer->imageCacheStats().uploads!=uploads;
     renderer->clearFrameCache();
+    lc::rhi::OffscreenOptions bounded;
+    bounded.frameCacheBytes = 47; // One packed bind vertex plus the 24-byte image exceeds this budget.
+    bounded.imageCacheBytes = 48;
+    auto budgetHost = lc::rhi::createOffscreenRenderer(nativeApi,bounded);
+    auto retainedImage = std::make_shared<const lc::rhi::CachedFrame>(imageFrame(a));
+    const auto first = budgetHost->render(retainedImage);
+    const auto repeated = budgetHost->render(retainedImage);
+    EXPECT_EQ(first.rgba,repeated.rgba);
+    EXPECT_EQ(0u,budgetHost->frameCacheStats().uploads);
+    EXPECT_EQ(1u,budgetHost->imageCacheStats().uploads);
+    EXPECT_EQ(1u,budgetHost->imageCacheStats().hits);
     recordImage("eviction",{{"decoded-byte-limit-respected",stats.cachedBytes<=std::size_t(limit)},
         {"eviction-count",qint64(stats.evictions)},{"pinned-image-evicted",pinnedEvicted},
         {"pinned-opaque-pixel",probe(pinned)},{"incoming-opaque-pixel",probe(incoming)},

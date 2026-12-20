@@ -24,6 +24,7 @@ struct OffscreenOptions {
     int textureLimit = viewer::render::MaxFrameDimension;
     std::size_t imageCacheEntries = MaxImageCacheEntries;
     std::size_t imageCacheBytes = MaxImageCacheBytes;
+    // Counts frame buffers and referenced image pixels retained with them.
     std::size_t frameCacheBytes = MaxFrameCacheBytes;
 };
 class TextureSizeLimitError : public std::invalid_argument {

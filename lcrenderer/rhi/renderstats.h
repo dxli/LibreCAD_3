@@ -2,7 +2,7 @@
 #include <cstddef>
 
 namespace lc { namespace rhi {
-// Per-device cache ceilings. Frame and image caches have independent budgets.
+// Per-device cache ceilings. Retained frame resources include referenced images.
 constexpr std::size_t MaxImageCacheEntries = 4096;
 constexpr std::size_t MaxImageCacheBytes = 64u * 1024u * 1024u;
 constexpr std::size_t MaxFrameCacheEntries = 64;

@@ -107,8 +107,9 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
             "RHI target and command buffer must share a device");
     // The cache budget limits retention, not the size of a valid render.
     const auto vertexCount = std::max<std::size_t>(1, frame.vertices.size() + (needsStencilClear(frame) ? 3 : 0));
-    const auto bufferBytes = vertexCount * sizeof(Vertex) + frame.analyticLines.size() * sizeof(AnalyticLine) +
+    auto bufferBytes = vertexCount * sizeof(Vertex) + frame.analyticLines.size() * sizeof(AnalyticLine) +
         frame.coverageBoundaries.size() * sizeof(CoverageBoundary) + frame.indices.size() * sizeof(std::uint32_t);
+    for (const auto& image : frame.images) bufferBytes += image->rgba.size();
     const bool cacheable = owner && bufferBytes <= uploads->limit();
     prepareResources(target, frame, !cacheable);
     auto* cached = cacheable ? uploads->find(owner) : nullptr;
@@ -125,6 +126,7 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
         const auto vb = packed.size() * sizeof(Vertex), lb = frame.analyticLines.size() * sizeof(AnalyticLine),
             bb = frame.coverageBoundaries.size() * sizeof(CoverageBoundary), ib = frame.indices.size() * sizeof(std::uint32_t);
         entry->bytes = vb + lb + bb + ib;
+        for (const auto& image : frame.images) entry->bytes += image->rgba.size();
         require(entry->bytes <= MaxFrameCacheBytes, "cache-budget-limit");
         entry->vertices = immutableBuffer(device, QRhiBuffer::VertexBuffer, vb);
         entry->lines = immutableBuffer(device, QRhiBuffer::VertexBuffer, lb);
