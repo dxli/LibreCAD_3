@@ -12,6 +12,12 @@ ImageResources::~ImageResources() {
 }
 
 ImageCache::ImageCache(std::size_t count, std::size_t limit) : count(count), limit(limit) {}
+std::vector<QRhiShaderResourceBindings*> ImageCache::Batch::bindings() const {
+    std::vector<QRhiShaderResourceBindings*> result;
+    result.reserve(resources.size());
+    for (const auto& resource : resources) result.push_back(resource->bindings);
+    return result;
+}
 ImageCache::Batch ImageCache::prepare(const viewer::render::Frame& frame, const std::vector<Entry>* retained,
         QRhi* device, QRhiBuffer* uniforms, QRhiSampler* sampler, QRhiResourceUpdateBatch* updates) {
     Batch batch;
@@ -45,8 +51,11 @@ ImageCache::Batch ImageCache::prepare(const viewer::render::Frame& frame, const 
     }
     return batch;
 }
-void ImageCache::complete(const Batch& batch) {
+void ImageCache::complete(Batch batch, std::vector<Entry>* retained) {
     for (const auto& resource : batch.pending) insert(resource);
+    if (retained && std::all_of(batch.resources.begin(), batch.resources.end(),
+                                [&](const auto& resource) { return contains(resource); }))
+        *retained = std::move(batch.resources);
 }
 bool ImageCache::makeRoom(std::size_t size) {
     if (size > limit) return false;
