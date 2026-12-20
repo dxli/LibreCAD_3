@@ -326,6 +326,8 @@ if(WITH_LEGACY_OPENGL_RENDERER)
 endif()
 
 if(WITH_RHI_RENDERER)
+    list(APPEND UI_srcs rhisurface.cpp)
+    list(APPEND UI_hdrs rhisurface.h)
     # Qt 6.8 can export this target from Qt6Gui without a GuiPrivate package.
     if(NOT TARGET Qt6::GuiPrivate)
         find_package(Qt6 ${Qt6_VERSION} EXACT REQUIRED COMPONENTS GuiPrivate)

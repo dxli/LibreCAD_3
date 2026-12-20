@@ -8,6 +8,7 @@
 class QOpenGLContext;
 #include "rendererselection.h"
 namespace lc { namespace viewer { namespace render { class RecordingAdapter; } } }
+namespace lc { namespace ui { class RhiSurface; } }
 
 #include "cad/storage/document.h"
 #include "cad/storage/entitycontainer.h"
@@ -146,7 +147,7 @@ signals:
 
 private:
     class LegacySurface;
-    class RhiSurface;
+    RhiSurface* createRhiSurface();
     QWidget* _surface = nullptr; // QWidget owns the surface
     LegacySurface* _legacySurface = nullptr;
     QWidget* _rendererError = nullptr;

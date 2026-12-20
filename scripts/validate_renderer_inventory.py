@@ -323,6 +323,7 @@ _CONSUMER_ROLES = {
     'lcviewernoqt/painters/createpainter.h': 'canvas',
     'lcviewernoqt/painters/lccairopainter.tcc': 'cairo',
     'lcUI/lcadviewer.cpp': 'widget', 'lcUI/lcadviewer.h': 'widget',
+    'lcUI/rhisurface.cpp': 'widget', 'lcUI/rhisurface.h': 'widget',
     'lcUI/lcadmodelviewerimpl.cpp': 'widget', 'lcUI/lcadpaperviewerimpl.cpp': 'widget',
     'lcUI/lcadviewerproxy.cpp': 'widget', 'lcUI/main.cpp': 'widget',
     'lcUI/dialogs/aboutdialog.cpp': 'widget',

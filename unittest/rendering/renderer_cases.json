@@ -72,6 +72,8 @@
     {"id":"lcui-lcadpaperviewerimpl-cpp","source":"lcUI/lcadpaperviewerimpl.cpp","kind":"widget"},
     {"id":"lcui-lcadviewer-cpp","source":"lcUI/lcadviewer.cpp","kind":"widget"},
     {"id":"lcui-lcadviewer-h","source":"lcUI/lcadviewer.h","kind":"widget"},
+    {"id":"lcui-rhisurface-cpp","source":"lcUI/rhisurface.cpp","kind":"widget"},
+    {"id":"lcui-rhisurface-h","source":"lcUI/rhisurface.h","kind":"widget"},
     {"id":"lcui-lcadviewerproxy-cpp","source":"lcUI/lcadviewerproxy.cpp","kind":"widget"},
     {"id":"lcui-lua-guibridge-cpp","source":"lcUI/lua/guibridge.cpp","kind":"scripting"},
     {"id":"lcui-main-cpp","source":"lcUI/main.cpp","kind":"widget"},
@@ -1508,6 +1510,8 @@
         "lcui-lcadpaperviewerimpl-cpp",
         "lcui-lcadviewer-cpp",
         "lcui-lcadviewer-h",
+        "lcui-rhisurface-cpp",
+        "lcui-rhisurface-h",
         "lcui-lcadviewerproxy-cpp",
         "lcui-main-cpp"
       ],

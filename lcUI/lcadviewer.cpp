@@ -15,9 +15,7 @@
 #include <iostream>
 #include <stdexcept>
 #ifdef LC_WITH_RHI_RENDERER
-#include <QRhiWidget>
-#include <rhi/qrhi.h>
-#include "widgetrenderer.h"
+#include "rhisurface.h"
 #include "choiceapi.h"
 #include "buildidentity.h"
 #include "documentpainter.h"
@@ -55,71 +53,27 @@ private:
 #endif
 
 #ifdef LC_WITH_RHI_RENDERER
-class LCADViewer::RhiSurface final : public QRhiWidget {
-public:
-    explicit RhiSurface(LCADViewer* owner)
-        : RhiSurface(owner, rhi::apiForRenderer(rendererChoice())) {}
-    ~RhiSurface() override = default;
-    rhi::DeviceInfo deviceInfo() const { return renderer_.deviceInfo(); }
-protected:
-    void initialize(QRhiCommandBuffer*) override {
-        // The target or its pass descriptor may have changed on resize.
-        renderer_.release();
-        failed_=false;
-        rendered_=false;
-        if (owner_->_docCanvas) owner_->_docCanvas->setPainter(nullptr);
-        if (owner_->_docCanvas && owner_->_documentPainter)
-            owner_->resizeGL(owner_->width(),owner_->height());
-    }
-    void releaseResources() override {
-        renderer_.release(); failed_=false; rendered_=false;
-        if (owner_->_docCanvas) owner_->_docCanvas->setPainter(nullptr);
-    }
-    void render(QRhiCommandBuffer* commands) override {
-        rendered_=false;
-        if (failed_ || !owner_->_docCanvas || !owner_->_documentPainter || !renderTarget()) return;
-        try {
-            owner_->paintGL();
-            renderer_.render(renderTarget(),commands,owner_->_rhiPainter->prepareFrame(devicePixelRatioF()));
-            owner_->_docCanvas->setPainter(owner_->_documentPainter.get());
-            rendered_=true;
-            owner_->clearRendererError();
-        } catch (const std::exception& e) {
-            fail(QString::fromUtf8(e.what()));
+RhiSurface* LCADViewer::createRhiSurface() {
+    return new RhiSurface(this, rhi::apiForRenderer(rendererChoice()), {
+        [this] { resizeGL(width(), height()); },
+        [this] { if (_docCanvas) _docCanvas->setPainter(nullptr); },
+        [this] {
+            _docCanvas->setPainter(_documentPainter.get());
+            clearRendererError();
+        },
+        [this] { emit rendererFrameSubmitted(); },
+        [this](double ratio) -> viewer::render::Frame {
+            if (!_docCanvas || !_documentPainter || !_rhiPainter) return {};
+            paintGL();
+            return _rhiPainter->prepareFrame(ratio);
+        },
+        [this](const QString& message) {
+            LOG_ERROR << "RHI rendering failed: " << message.toStdString() << std::endl;
+            showRendererError(message);
+            emit rendererFailed();
         }
-    }
-private:
-    static Api widgetApi(rhi::Api api) {
-        switch (api) {
-        case rhi::Api::Metal: return Api::Metal;
-        case rhi::Api::Vulkan: return Api::Vulkan;
-        case rhi::Api::Unknown: break;
-        }
-        throw std::invalid_argument("invalid widget API");
-    }
-    RhiSurface(LCADViewer* owner, rhi::Api api) : QRhiWidget(owner), owner_(owner), renderer_(api) {
-        setApi(widgetApi(api));
-        setAttribute(Qt::WA_TransparentForMouseEvents); setFocusPolicy(Qt::NoFocus);
-        connect(this,&QRhiWidget::frameSubmitted,owner,[this] {
-            if (rendered_ && !failed_) emit owner_->rendererFrameSubmitted();
-        });
-        connect(this,&QRhiWidget::renderFailed,this,[this] {
-            fail(tr("Renderer initialization failed"));
-        });
-    }
-    void fail(const QString& message) {
-        if (failed_) return;
-        failed_=true;
-        if (owner_->_docCanvas) owner_->_docCanvas->setPainter(nullptr);
-        LOG_ERROR << "RHI rendering failed: " << message.toStdString() << std::endl;
-        owner_->showRendererError(message);
-        emit owner_->rendererFailed();
-    }
-    LCADViewer* owner_;
-    rhi::WidgetRenderer renderer_;
-    bool failed_=false;
-    bool rendered_=false;
-};
+    });
+}
 #endif
 
 void LCADViewer::positionRendererError() {
@@ -137,7 +91,7 @@ void LCADViewer::retryRenderer() {
         auto* old=_surface;
         _surface=nullptr;
         delete old;
-        _surface=new RhiSurface(this);
+        _surface=createRhiSurface();
         _surface->setGeometry(rect());
         _surface->show();
         _surface->update();
@@ -222,8 +176,7 @@ QImage LCADViewer::captureRendererFrame() {
 QJsonObject LCADViewer::rendererDiagnostics() const {
 #ifdef LC_WITH_RHI_RENDERER
     if (rendererChoice() != RendererChoice::Legacy) {
-        const auto info=static_cast<RhiSurface*>(_surface)->deviceInfo();
-        return rhi::deviceIdentity(info);
+        return rhi::deviceIdentity(static_cast<RhiSurface*>(_surface)->deviceInfo());
     }
 #endif
     return {};
@@ -266,7 +219,7 @@ LCADViewer::LCADViewer(QWidget *parent) :
     if (rendererChoice() == RendererChoice::Legacy) _surface = _legacySurface = new LegacySurface(this);
 #endif
 #ifdef LC_WITH_RHI_RENDERER
-    if (rendererChoice() != RendererChoice::Legacy) _surface = new RhiSurface(this);
+    if (rendererChoice() != RendererChoice::Legacy) _surface = createRhiSurface();
 #endif
     _surface->setGeometry(rect());
 
@@ -354,6 +307,9 @@ LCADViewer::~LCADViewer()
         _docCanvas->selectionChanged().disconnect<LCADViewer, &LCADViewer::_selectionChanged>(this);
     deletePainters();
     if (current) doneSurfaceCurrent();
+    delete _surface;
+    _surface = nullptr;
+    _legacySurface = nullptr;
     if (_document)
         _document->commitProcessEvent().disconnect<LCADViewer, &LCADViewer::on_commitProcessEvent>(this);
 }
