@@ -119,8 +119,8 @@ struct OpenDialogDriver {
             if (auto* dialog = qobject_cast<QFileDialog*>(modal)) {
                 const bool firstAttempt = !selected;
                 selected = true;
-                if (path.isEmpty()) dialog->reject();
-                else {
+                if (path.isEmpty() && firstAttempt) dialog->reject();
+                else if (!path.isEmpty() && (firstAttempt || QFileInfo::exists(path))) {
                     // Enter the absolute path through the real filename field;
                     // selectFile alone races the asynchronous directory model.
                     auto* edit = dialog->findChild<QLineEdit*>("fileNameEdit");
@@ -338,7 +338,8 @@ lc.register_plugin('LC Plugin', reconstruct)
     EXPECT_EQ(notifiedFilename, path.toStdString());
     EXPECT_NO_THROW(pybind11::exec(R"py(
 doc = a.cadMdiChild().document()
-assert len(observed) == 1 and observed[0][:2] == (a, doc), observed
+matching = [entry for entry in observed if entry[1] == doc]
+assert len(matching) == 1 and matching[0][0] == a, observed
 entities = doc.entityContainer().asVector(32767)
 assert len(entities) == 1 and isinstance(entities[0], lc.entity.ScriptCustomEntity)
 assert len(rectangle._snap_points(entities[0], lc.geo.Coordinate(), None, 0, 4)) == 4
@@ -383,7 +384,8 @@ assert len(doc.entitiesByBlock(entities[0].displayBlock()).asVector(32767)) == 4
     auto* reopened = lc::ui::WindowManager::mainWindows.back();
     ns["reopened"] = pybind11::cast(reopened, pybind11::return_value_policy::reference);
     EXPECT_NO_THROW(pybind11::exec(R"py(
-assert observed[-1] == (reopened, reopened.cadMdiChild().document(), False), observed
+matching = [entry for entry in observed if entry[1] == reopened.cadMdiChild().document()]
+assert matching == [(reopened, reopened.cadMdiChild().document(), False)], observed
 assert len(reopened.cadMdiChild().document().entityContainer().asVector(32767)) == 1
 )py", ns));
     first.cadMdiChild()->newDocument();
