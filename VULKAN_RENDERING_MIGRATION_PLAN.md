@@ -67,6 +67,17 @@ retry passed Mac x64 library source and all Intel Mac source profiles. These
 results qualify source CI only.
 Legacy remains default, and R0/D1–D6, hardware and release gates remain open.
 
+### PR #453 borrowed image-binding view — 2026-12-21
+
+Pass `ImageCache::Batch::bindings()` directly to draw recording. Binding it with
+`auto` copied the vector and erased the allocation savings of the borrowed API.
+A compile-time regression checks the accessor returns a const reference. The
+native Mac ARM64 Metal RHI suite passes 89/89. Five-platform source validation
+for this call-site correction is pending; the preceding exact-head run
+[50721324027](https://github.com/dxli/LibreCAD_3/actions/runs/50721324027)
+passed all 102 jobs at `d3975c3dcd0f18a2196fe996e2c35a0d62ca1252`.
+Legacy remains default and all acceptance gates remain open.
+
 ### PR #453 installed CLI qualification support
 
 The installed renderer runner also checks CLI output, native device identity,

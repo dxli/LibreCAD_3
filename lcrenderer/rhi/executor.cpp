@@ -172,11 +172,10 @@ Executor::Counts Executor::render(QRhiRenderTarget* target, const Frame& frame, 
     }
     if (!cached && !frame.indices.empty())
         updates->updateDynamicBuffer(indices.get(), 0, int(frame.indices.size() * sizeof(std::uint32_t)), frame.indices.data());
-    const auto imageBindings = images.bindings();
     cb->beginPass(target, QColor::fromRgbF(frame.clear[0], frame.clear[1], frame.clear[2], frame.clear[3]), {1, 0}, updates);
     pending.batch = nullptr;
     const auto counts = recordDraws(target, frame, cb, *pipelines, bindings.get(),
-        {vertexBuffer, lineBuffer, boundaryBuffer, indexBuffer, imageVertices.get()}, imageBindings);
+        {vertexBuffer, lineBuffer, boundaryBuffer, indexBuffer, imageVertices.get()}, images.bindings());
     cb->endPass();
     auto retainedImages = imageUploads->complete(std::move(images));
     if (cached && cached->images.empty()) cached->images = std::move(retainedImages);

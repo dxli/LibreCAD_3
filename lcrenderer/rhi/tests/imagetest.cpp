@@ -5,6 +5,8 @@
 #include "painters/recordingadapter.h"
 #include "painters/pathframe.h"
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 static_assert(!std::is_copy_constructible<lc::rhi::detail::ImageCache::Batch>::value &&
               std::is_move_constructible<lc::rhi::detail::ImageCache::Batch>::value,
@@ -14,6 +16,9 @@ static_assert(!std::is_copy_constructible<lc::rhi::detail::ImageCache::Retained>
               "Retained image pins must transfer ownership");
 static_assert(!std::is_copy_constructible<lc::rhi::detail::ImageCache>::value,
               "Device-local image caches must have one owner");
+static_assert(std::is_same<decltype(std::declval<const lc::rhi::detail::ImageCache::Batch&>().bindings()),
+                           const std::vector<QRhiShaderResourceBindings*>&>::value,
+              "Image bindings must be borrowed from the live batch");
 
 namespace {
 using namespace lc::rhi::test;
