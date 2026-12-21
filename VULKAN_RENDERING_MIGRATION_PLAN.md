@@ -59,9 +59,12 @@ device-local cache is noncopyable; batch and retention handles are move-only to
 prevent duplicate completion or unintended pin copies. Compile-time regression
 checks enforce these ownership contracts. The frame upload
 budget also counts retained image bytes. The native Mac ARM64 Metal RHI suite passes
-89/89. Exact-head five-platform CI passed 102/102 jobs at the preceding API head
-`24c1f2a7` ([run 50654590853](https://github.com/dxli/LibreCAD_3/actions/runs/50654590853));
-the module split requires a fresh exact-head run.
+89/89. Exact-head five-platform source CI passed 102/102 jobs at
+`783d6144cbcbfbb2ac81bf4c543b42db527ffc93` on attempt 2 of
+[run 50686472955](https://github.com/dxli/LibreCAD_3/actions/runs/50686472955).
+The first attempt's only source failure was a Qt archive connection reset; the
+retry passed Mac x64 library source and all Intel Mac source profiles. These
+results qualify source CI only.
 Legacy remains default, and R0/D1–D6, hardware and release gates remain open.
 
 ### PR #453 installed CLI qualification support
