@@ -36,7 +36,35 @@ PreparedFill prepareStrokeCoverage(const PreparedStroke& stroke) {
         IPoint points[]={quantize(triangle[0]),quantize(triangle[1]),quantize(triangle[2])};
         const auto ax=bp::x(points[1])-bp::x(points[0]), ay=bp::y(points[1])-bp::y(points[0]);
         const auto bx=bp::x(points[2])-bp::x(points[0]), by=bp::y(points[2])-bp::y(points[0]);
-        if (ax*by==ay*bx) continue; // Collapsed faces lie within the rounding bound.
+        if (ax*by==ay*bx) {
+            // Preserve thin faces even when all three rounded points become
+            // collinear. A one-grid-unit square around each point bounds the
+            // expansion without dropping an isolated narrow stroke.
+            std::vector<IPoint> hull;
+            for (const auto& p:points)
+                for (int x:{-1,1}) for (int y:{-1,1})
+                    hull.emplace_back(bp::x(p)+x,bp::y(p)+y);
+            const auto less=[](const IPoint& a,const IPoint& b) {
+                return bp::x(a)<bp::x(b) || (bp::x(a)==bp::x(b) && bp::y(a)<bp::y(b));
+            };
+            const auto turn=[](const IPoint& a,const IPoint& b,const IPoint& c) {
+                return (bp::x(b)-bp::x(a))*(bp::y(c)-bp::y(a))-
+                       (bp::y(b)-bp::y(a))*(bp::x(c)-bp::x(a));
+            };
+            std::sort(hull.begin(),hull.end(),less);
+            std::vector<IPoint> ring;
+            for (const auto& p:hull) {
+                while (ring.size()>1 && turn(ring[ring.size()-2],ring.back(),p)<=0) ring.pop_back();
+                ring.push_back(p);
+            }
+            const auto lower=ring.size();
+            for (auto it=hull.rbegin()+1;it!=hull.rend();++it) {
+                while (ring.size()>lower && turn(ring[ring.size()-2],ring.back(),*it)<=0) ring.pop_back();
+                ring.push_back(*it);
+            }
+            Polygon polygon;bp::set_points(polygon,ring.begin(),ring.end());polygons.insert(polygon);
+            continue;
+        }
         Polygon polygon;bp::set_points(polygon,points,points+3);polygons.insert(polygon);
     }
     std::vector<PolygonWithHoles> result;polygons.get(result);

@@ -143,6 +143,11 @@ TEST(RecordingAdapterRegionTest, StrokeCoverageUnionsOverlappingFacesAndBoundsWo
     EXPECT_NEAR(24,area(unioned),1e-9);
     EXPECT_TRUE(covers(unioned,{3,2}));EXPECT_FALSE(covers(unioned,{7,2}));
     EXPECT_LE(unioned.positionBound,.25);
+    PreparedStroke thin;
+    thin.triangles.push_back({Point{0,0},Point{4,0},Point{2,1e-7}});
+    const auto preserved=prepareStrokeCoverage(thin);
+    EXPECT_GT(area(preserved),0);
+    EXPECT_TRUE(covers(preserved,{2,0}));
     stroke.triangles.resize(4097);
     EXPECT_EQ("coverage-work-limit",error([&]{prepareStrokeCoverage(stroke);}));
 }
