@@ -10,6 +10,15 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 clamped spline knots
+
+The polynomial spline provider now uses stored clamped knot vectors when
+constructing Bézier spans. Empty vectors retain the existing uniform default.
+Invalid, nonclamped or numerically indistinguishable knots produce no spans,
+and the RHI CAD path reports unsupported input. Rational and periodic splines
+remain outside the RHI provider. Independent de Boor and analytic span tests
+cover nonuniform knots. Legacy remains default and acceptance gates stay open.
+
 ### PR #453 continuous CAD strokes — 2026-12-21
 
 The document painter records thin polylines and polynomial spline spans as

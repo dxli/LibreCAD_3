@@ -510,9 +510,8 @@ void DXFimpl::addSpline(const DRW_Spline* data) {
         // The knot vector is stored as the file gives it. It used to be trimmed by
         // one knot at each end, which made every imported spline unwritable: the
         // library requires knotCount == controlCount + degree + 1 and refuses the
-        // whole file otherwise. Nothing consumed the trimmed form either --
-        // geo::Spline::populateCurve builds a clamped B-spline from the control
-        // points and never reads the stored knots.
+        // whole file otherwise. The spline provider also uses the stored knots
+        // when constructing supported clamped polynomial spans.
         auto lcSpline = std::make_shared<lc::entity::Spline>(coords(data->controllist),
                         data->knotslist,
                         coords(data->fitlist),

@@ -191,6 +191,7 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderApplicationCheck.ContinuousCadPolylineResolvesOverlapsOnce',
 })
 RHI_REQUIRED_INPUTS = frozenset({
+    'lckernel/cad/geometry/geospline.cpp', 'lckernel/cad/geometry/geospline.h',
     'lcviewernoqt/drawitems/lcimage.cpp', 'lcviewernoqt/drawitems/lcimage.h',
     'lckernel/cad/primitive/insert.cpp', 'lckernel/cad/primitive/insert.h',
     'lcviewernoqt/drawitems/lcvinsert.cpp', 'lcviewernoqt/drawitems/lcvinsert.h',

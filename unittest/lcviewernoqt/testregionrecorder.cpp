@@ -168,6 +168,25 @@ TEST(RecordingAdapterRegionTest, ClosedClampedSplineRequiresAnExactProviderSeam)
     EXPECT_EQ("disconnected-cad-spline",error([&]{painter.strokeCadPath(open);}));
     EXPECT_EQ(1u,painter.recorder().commands().size());
 }
+TEST(RecordingAdapterRegionTest, NonuniformSplineUsesItsStoredKnots) {
+    lc::builder::SplineBuilder b;
+    b.setLayer(std::make_shared<lc::meta::Layer>("knots"));b.setDegree(2);
+    b.setFlags(lc::geo::Spline::PLANAR);
+    b.setControlPoints({{0,0},{2,4},{4,4},{6,0}});
+    b.setKnotPoints({0,0,0,.25,1,1,1});
+    RecordingAdapter painter({},RecordingAdapter::Coordinates::Cad);
+    painter.new_device_size(30,30);painter.translate(5,15);
+    lc::viewer::LCVSpline(b.build()).draw(painter,{},lc::geo::Area());
+    ASSERT_EQ(1u,painter.recorder().commands().size());
+    const auto& path=painter.recorder().commands()[0].path;
+    ASSERT_EQ(3u,path.size());
+    EXPECT_EQ(PathVerb::Quadratic,path[1].verb);
+    EXPECT_NEAR(7.5,path[1].point.x,1e-12);EXPECT_NEAR(11,path[1].point.y,1e-12);
+    EXPECT_NO_THROW(validateFrame(painter.prepareFrame()));
+    b.setKnotPoints({0,0,0,0,1,1,1});
+    EXPECT_EQ("unsupported-cad-spline",error([&]{painter.strokeCadPath(b.build());}));
+    EXPECT_EQ(1u,painter.recorder().commands().size());
+}
 TEST(RecordingAdapterRegionTest, SolidHatchDrawableUsesCadBoundaryAndHoles) {
     auto hatch=std::make_shared<lc::entity::Hatch>(lc::meta::Layer_CSPtr{});
     auto r=region(box(2,3,12,10));r.addLoop(lc::geo::Loop(box(5,6,4,3)));

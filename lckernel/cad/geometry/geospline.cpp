@@ -1,6 +1,7 @@
 #include "geospline.h"
 #include <tinysplinecxx.cxx>
 #include <cad/logger/logger.h>
+#include <cmath>
 
 using namespace lc;
 using namespace geo;
@@ -79,62 +80,62 @@ Coordinate Spline::nearestPointOnEntity(const Coordinate &coord) const {
 }
 
 void Spline::populateCurve() {
-    tinyspline::BSpline splineCurve;
-
+    // TinySpline treats nearby knots as equal. Normalize the domain first and
+    // reject distinct knots it cannot distinguish rather than changing the curve.
+    _beziers.clear();
+    if (degree()!=2 && degree()!=3) return;
+    const auto order = std::size_t(degree()) + 1;
+    if (_controlPoints.size()<order) return;
     try {
-        auto nbControlPoints = _controlPoints.size();
-        splineCurve = tinyspline::BSpline(nbControlPoints, 3, degree(), tinyspline::BSpline::Type::Clamped);
-        //Set control points
+        auto splineCurve = tinyspline::BSpline(_controlPoints.size(), 3, degree(), tinyspline::BSpline::Type::Clamped);
+        if (!_knotPoints.empty()) {
+            const auto& knots = _knotPoints;
+            if (knots.size()!=_controlPoints.size()+order ||
+                !std::isfinite(knots.front()) || !std::isfinite(knots.back()) ||
+                !(knots.back()>knots.front())) return;
+            std::size_t multiplicity=0;
+            for (std::size_t i=0;i<knots.size();++i) {
+                if (!std::isfinite(knots[i]) || (i && knots[i]<knots[i-1]) ||
+                    (i<order && knots[i]!=knots.front()) ||
+                    (i>=knots.size()-order && knots[i]!=knots.back())) return;
+                multiplicity=(!i || knots[i]!=knots[i-1]) ? 1 : multiplicity+1;
+                if (multiplicity>order) return;
+            }
+            const double range=knots.back()-knots.front();
+            if (!std::isfinite(range)) return;
+            std::vector<tinyspline::real> normalized;
+            normalized.reserve(knots.size());
+            for (std::size_t i=0;i<knots.size();++i) {
+                const auto value=(knots[i]-knots.front())/range;
+                if (i && knots[i]!=knots[i-1] &&
+                    (value-normalized.back()<TS_KNOT_EPSILON || value==normalized.back())) return;
+                normalized.push_back(value);
+            }
+            splineCurve.setKnots(normalized);
+        }
         std::vector<tinyspline::real> ts_controlPoints;
         for (const auto& cp : _controlPoints) {
+            if (!std::isfinite(cp.x()) || !std::isfinite(cp.y()) || !std::isfinite(cp.z())) return;
             ts_controlPoints.push_back(cp.x());
             ts_controlPoints.push_back(cp.y());
             ts_controlPoints.push_back(cp.z());
         }
         splineCurve.setControlPoints(ts_controlPoints);
-    }
-    catch (std::runtime_error& e) {
+        auto beziers = splineCurve.toBeziers();
+
+        const auto controlPoints = beziers.controlPoints();
+        const auto stride = order*3;
+        if (controlPoints.size()%stride) return;
+        for (std::size_t i=0;i<controlPoints.size();i+=stride) {
+            const auto point=[&](std::size_t j) {
+                return Coordinate(controlPoints[i+3*j],controlPoints[i+3*j+1],controlPoints[i+3*j+2]);
+            };
+            if (degree()==2) _beziers.push_back(std::make_shared<Bezier>(point(0),point(1),point(2)));
+            else _beziers.push_back(std::make_shared<CubicBezier>(point(0),point(1),point(2),point(3)));
+        }
+    } catch (const std::runtime_error& e) {
+        _beziers.clear();
         LOG_ERROR << e.what() << std::endl;
-        splineCurve = tinyspline::BSpline();
-    }
-
-    auto beziers = splineCurve.toBeziers();
-
-    int nbBeziers = beziers.numControlPoints() / splineCurve.order();
-    int nbCoordinate = splineCurve.order() * splineCurve.dimension();
-
-    auto controlPoints = beziers.controlPoints();
-
-    if(splineCurve.degree() == 2) {
-        for (int i = 0; i < nbBeziers; i++) {
-            std::vector<geo::Coordinate> bez;
-
-            auto j = nbCoordinate * i;
-            auto end = nbCoordinate * (i+1);
-
-            while(j < end) {
-                lc::geo::Coordinate cp(controlPoints[j], controlPoints[j+1], controlPoints[j+2]);
-                bez.push_back(cp);
-                j = j + 3;
-            }
-            _beziers.push_back(std::make_shared<Bezier>(bez.at(0),bez.at(1),bez.at(2)));
-        }
-    } else if(splineCurve.degree() == 3) {
-        for (int i = 0; i < nbBeziers; i++) {
-            std::vector<geo::Coordinate> bez;
-
-            auto j = nbCoordinate * i;
-            auto end = nbCoordinate * (i+1);
-
-            while(j < end) {
-                lc::geo::Coordinate cp(controlPoints[j], controlPoints[j+1], controlPoints[j+2]);
-                bez.push_back(cp);
-
-                j = j + 3;
-            }
-
-            _beziers.push_back(std::make_shared<CubicBezier>(bez.at(0),bez.at(1),bez.at(2),bez.at(3)));
-        }
     }
 }
 

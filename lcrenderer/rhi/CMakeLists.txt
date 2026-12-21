@@ -129,6 +129,7 @@ function(lc_configure_renderer_identity)
         luacmdinterface/main.cpp luacmdinterface/loadedwidgets.h luacmdinterface/CMakeLists.txt
         lcrenderer/rhi/tests/clitest.cpp
         lcviewernoqt/documentcanvas.cpp lcviewernoqt/documentcanvas.h
+        lckernel/cad/geometry/geospline.cpp lckernel/cad/geometry/geospline.h
         lcviewernoqt/drawables/dragpoints.cpp
         lcviewernoqt/painters/moduleinventory.h
         lcviewernoqt/lcdrawoptions.h

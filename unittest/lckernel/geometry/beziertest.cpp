@@ -2,6 +2,7 @@
 #include "cad/geometry/geobezier.h"
 #include "cad/geometry/geobezierbase.h"
 #include "cad/geometry/geobeziercubic.h"
+#include "cad/geometry/geospline.h"
 
 #include "cad/math/intersectionhandler.h"
 #include "cad/geometry/geovector.h"
@@ -9,6 +10,50 @@
 
 #define PI 3.14159265
 #define TRD PI/180
+
+TEST(SplineGeometryTest, ClampedNonuniformKnotsDetermineBezierSpans) {
+    using namespace lc::geo;
+    const std::vector<Coordinate> points={{0,0},{2,4},{4,4},{6,0}};
+    const auto make=[&](const std::vector<double>& knots) {
+        return Spline(points,knots,{},2,false,0,0,0,0,0,0,0,0,0,1,Spline::PLANAR);
+    };
+    // The interior knot at 1/4 gives the shared point (3/4)P1+(1/4)P2.
+    auto spline=make({10,10,10,12,18,18,18});
+    ASSERT_EQ(2u,spline.bezierCount());
+    const auto a=spline.bezierAt(0)->getCP(), b=spline.bezierAt(1)->getCP();
+    ASSERT_EQ(3u,a.size()); ASSERT_EQ(3u,b.size());
+    EXPECT_NEAR(2.5,a[2].x(),1e-12); EXPECT_NEAR(4,a[2].y(),1e-12);
+    EXPECT_NEAR(a[2].x(),b[0].x(),1e-12); EXPECT_NEAR(a[2].y(),b[0].y(),1e-12);
+    // Midpoint of the first span, evaluated independently in Bernstein form.
+    const auto midpoint=spline.bezierAt(0)->DirectValueAt(.5);
+    EXPECT_NEAR(1.625,midpoint.x(),1e-12); EXPECT_NEAR(3,midpoint.y(),1e-12);
+    EXPECT_EQ(0u,make({0,0,0,1,0,1,1}).bezierCount());
+    EXPECT_EQ(0u,make({0,0,0,.000001,1,1,1}).bezierCount());
+    EXPECT_EQ(0u,make({0,0,1,2,3,4,4}).bezierCount());
+    EXPECT_EQ(0u,make({0,0,0,1}).bezierCount());
+}
+
+TEST(SplineGeometryTest, CubicSpansMatchIndependentDeBoorEvaluation) {
+    using namespace lc::geo;
+    const std::vector<Coordinate> points={{0,0},{1,5},{3,-2},{5,4},{8,1},{10,6}};
+    const std::vector<double> knots={10,10,10,10,12,15,18,18,18,18};
+    Spline spline(points,knots,{},3,false,0,0,0,0,0,0,0,0,0,1,Spline::PLANAR);
+    ASSERT_EQ(3u,spline.bezierCount());
+    // Evaluate the original B-spline directly with de Boor's algorithm.
+    for (std::size_t span=0;span<3;++span) for (double t:{.1,.5,.9}) {
+        const std::size_t k=span+3;
+        const double u=knots[k]+t*(knots[k+1]-knots[k]);
+        auto d=std::vector<Coordinate>(points.begin()+span,points.begin()+span+4);
+        for (std::size_t r=1;r<=3;++r) for (std::size_t j=3;j>=r;--j) {
+            const auto i=k-3+j;
+            const double a=(u-knots[i])/(knots[i+4-r]-knots[i]);
+            d[j]=d[j-1]*(1-a)+d[j]*a;
+        }
+        const auto actual=spline.bezierAt(span)->DirectValueAt(t);
+        EXPECT_NEAR(d[3].x(),actual.x(),1e-11);
+        EXPECT_NEAR(d[3].y(),actual.y(),1e-11);
+    }
+}
 
 TEST(BEZIER_QUADRATIC, LENGTH) {
     auto p1 = lc::geo::Coordinate(50,230);
