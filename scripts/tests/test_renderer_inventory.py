@@ -1664,7 +1664,9 @@ class RendererRunnerTests(unittest.TestCase):
         uses = re.findall(r"uses:\s*([^\s]+)", workflow)
         self.assertTrue(uses)
         local_workflows={'./.github/workflows/renderer-source.yml','./.github/workflows/renderer-source-profile.yml',
-                         './.github/workflows/renderer-source-intel.yml','./.github/actions/renderer-submodules'}
+                         './.github/workflows/renderer-source-intel.yml','./.github/actions/renderer-submodules',
+                         './.github/workflows/renderer-source-macos-arm.yml',
+                         './.github/workflows/renderer-source-macos-arm-scope.yml'}
         pending=[action for action in uses if action in local_workflows]
         checked=set()
         for action in uses:

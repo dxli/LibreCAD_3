@@ -1,0 +1,44 @@
+name: R1 source on Mac ARM64 by scope
+'on':
+  workflow_call:
+    inputs:
+      contract_scope: {type: string, required: true}
+
+permissions:
+  contents: read
+
+jobs:
+  tests-on:
+    uses: ./.github/workflows/renderer-source-profile.yml
+    with:
+      runner: macos-15
+      platform: MAC-ARM64
+      tests: 'ON'
+      contract_scope: ${{ inputs.contract_scope }}
+      library_profile: all
+      python: python
+  tests-off:
+    if: always()
+    needs: [tests-on]
+    uses: ./.github/workflows/renderer-source-profile.yml
+    with:
+      runner: macos-15
+      platform: MAC-ARM64
+      tests: 'OFF'
+      contract_scope: ${{ inputs.contract_scope }}
+      library_profile: all
+      python: python
+  result:
+    if: always()
+    needs: [tests-on, tests-off]
+    runs-on: ubuntu-26.04
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          results = json.loads(os.environ['RESULTS'])
+          if any(item['result'] != 'success' for item in results.values()):
+              raise SystemExit('Mac ARM64 source profile failed: ' + str(results))
+          PY

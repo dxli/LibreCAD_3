@@ -3098,7 +3098,7 @@ class SourceWorkflowTests(unittest.TestCase):
         self.assertIn('ASSERT_EQ(expectedDevice, info.deviceClass) << "Metal/Vulkan adapter: " << info.name;',source)
 
     def test_all_five_native_tuples_are_required_without_emulation_or_source_fallback(self):
-        self.assertEqual({'LINUX-X64','LINUX-ARM64','MAC-X64','MAC-ARM64','WIN-X64'},set(re.findall(r'platform: ([A-Z0-9-]+)',self.text)))
+        self.assertEqual({'LINUX-X64','LINUX-ARM64','MAC-X64','MAC-ARM64','WIN-X64'},set(re.findall(r'platform: ([A-Z0-9-]+)',self.text+(inventory.REPO_ROOT/'.github/workflows/renderer-source-macos-arm-scope.yml').read_text())))
         self.assertIn('fail-fast: false',self.text)
         self.assertIn('needs: [contracts, source, mac-arm64-source, intel-python, cairo-image-source, r4-cli-source, r3-text-source, rhi-only-host-source]',self.text)
         self.assertIn("any(value['result']!='success' for value in results.values())",self.text)
@@ -3114,13 +3114,22 @@ class SourceWorkflowTests(unittest.TestCase):
         self.assertIn('workflow_call: null',self.text)
         self.assertIn("tests: ['ON', 'OFF']",self.text)
         self.assertIn('platform: [LINUX-X64, LINUX-ARM64, MAC-X64, WIN-X64]',self.text)
-        self.assertIn('platform: MAC-ARM64',self.text)
+        self.assertIn('platform: MAC-ARM64',(inventory.REPO_ROOT/'.github/workflows/renderer-source-macos-arm-scope.yml').read_text())
         source=self.text.split('  source:',1)[1].split('  mac-arm64-source:',1)[0]
         self.assertIn('needs: [contracts]',source)
         self.assertIn('max-parallel: 3',source)
         arm=self.text.split('  mac-arm64-source:',1)[1].split('  cairo-image-source:',1)[0]
         self.assertIn('needs: [contracts]',arm)
-        self.assertIn('max-parallel: 1',arm)
+        self.assertIn('uses: ./.github/workflows/renderer-source-macos-arm.yml',arm)
+        chain=(inventory.REPO_ROOT/'.github/workflows/renderer-source-macos-arm.yml').read_text()
+        profile=(inventory.REPO_ROOT/'.github/workflows/renderer-source-macos-arm-scope.yml').read_text()
+        arm_scopes=('libraries-core','libraries-python','cli','cli-persistence','ui','both','rhi-ui','rhi-cli','rhi-cli-persistence')
+        for previous,scope in zip(arm_scopes,arm_scopes[1:]):
+            self.assertIn(f'  {scope}:\n    if: always()\n    needs: [{previous}]',chain)
+        self.assertIn('needs: ['+', '.join(arm_scopes)+']',chain)
+        self.assertIn('needs: [tests-on, tests-off]',profile)
+        self.assertEqual(2,profile.count('platform: MAC-ARM64'))
+        self.assertIn("tests: 'ON'",profile);self.assertIn("tests: 'OFF'",profile)
         self.assertIn('R1_TESTS: ${{ inputs.tests }}',self.text)
         self.assertIn('name: renderer-r1-source-${{ inputs.contract_scope }}-${{ inputs.platform }}-tests-${{ inputs.tests }}-${{ inputs.library_profile }}',self.text)
         self.assertIn('contract_scope: [libraries-core, libraries-python, cli, cli-persistence, ui, both]',self.text)

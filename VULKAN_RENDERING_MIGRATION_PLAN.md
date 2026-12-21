@@ -12,6 +12,11 @@ this checkout's unrelated changes; distinguish it from published candidates.
 
 ### PR #453 renderer and package boundaries
 
+Mac ARM64 source profiles are chained by scope and test mode to avoid hosted
+runner queue expiration. Every profile runs even after a preceding failure;
+the aggregate rejects any failed or skipped profile. This scheduling change
+does not alter source checks or acceptance gates.
+
 The RHI executor owns uploads and resource lifetimes; `drawcommands` records
 passes using borrowed bindings and pipelines. Native package candidate
 orchestration lives in `scripts/renderer_candidates.py`; the source runner
