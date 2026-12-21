@@ -92,9 +92,16 @@ Frame RecordingAdapter::prepareFrame(double pixelRatio) const {
                     command.state.dashOffset=tile.state.dashOffset;
                 }
             }
-            auto prepared=prepareRegionHatch(region,tile,hatch->second.scale,hatch->second.angle);
-            if (tile.state.antialias) builder.append(clipTiledHatch(prepared));
-            else builder.append(prepared);
+            const auto scale=hatch->second.scale, angle=hatch->second.angle;
+            if (tile.state.antialias) {
+                auto geometry=geometryCache_->findHatch(region.boundary,tile,scale,angle,region.visited);
+                if (!geometry) {
+                    auto prepared=prepareRegionHatch(region,tile,scale,angle);
+                    geometry=geometryCache_->insertHatch(region.boundary,tile,scale,angle,region.visited,
+                                                        clipTiledHatch(prepared));
+                }
+                builder.append(std::get<PreparedFill>(*geometry),tile.state.rgba);
+            } else builder.append(prepareRegionHatch(region,tile,scale,angle));
         } else if (pixelRatio == 1) {
             append(commands[i],sources_[i].get());
         } else {

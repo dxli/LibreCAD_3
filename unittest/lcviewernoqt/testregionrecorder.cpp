@@ -128,6 +128,24 @@ TEST(RecordingAdapterRegionTest, PatternHatchAntialiasAndGradientSelection) {
     painter.set_pattern_source(id);EXPECT_FALSE(painter.hatchRegion(region(),p,1,0));
     EXPECT_EQ(1u,painter.recorder().commands().size());
 }
+TEST(RecordingAdapterRegionTest, PatternCacheTracksGeometryStyleAndViewWithLiveColor) {
+    RecordingAdapter painter;
+    painter.new_device_size(40,40);
+    lc::objects::Pattern p;p.boundingBox=lc::geo::Area({0,0},{10,10});p.entities={line({2,2},{8,2})};
+    auto frame=[&](double scale,double ratio,double red) {
+        painter.clear(0,0,0);painter.source_rgb(red,0,0);
+        painter.hatchRegion(region(),p,scale,0);return painter.prepareFrame(ratio);
+    };
+    const auto first=frame(1,1,1);
+    const auto recolored=frame(1,1,.5);
+    ASSERT_FALSE(first.vertices.empty());ASSERT_FALSE(recolored.vertices.empty());
+    EXPECT_NE(first.vertices[0].r,recolored.vertices[0].r);
+    EXPECT_EQ(1u,painter.geometryCacheStats().hits);
+    frame(2,1,.5);frame(2,1.25,.5);
+    EXPECT_EQ(3u,painter.geometryCacheStats().misses);
+    p.entities={line({2,4},{8,4})};frame(2,1.25,.5);
+    EXPECT_EQ(4u,painter.geometryCacheStats().misses);
+}
 TEST(CpuRegionRecorderTest, ActualUnorderedAndReversedCadEdgesProduceOneOwnedContour) {
     auto edges=box();auto r=region({edges[0],line({0,10},{10,10}),edges[3],line({10,10},{10,0})});
     PaintState state;state.rgba={{.2,.4,.6,.5}};auto recorded=recordRegion(r,state);

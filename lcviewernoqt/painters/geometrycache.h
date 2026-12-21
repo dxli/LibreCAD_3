@@ -3,9 +3,11 @@
 #include "pathstroke.h"
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <variant>
 
 namespace lc { namespace viewer { namespace render {
+struct HatchTile;
 // Private C++17 preparation API. Generations change on undo/reinsert and edits. Instance identifies
 // the full insert path; style and view cover geometry policy and transform/DPI.
 struct GeometryKey {
@@ -45,9 +47,15 @@ public:
     PathGeometryCache& operator=(const PathGeometryCache&) = delete;
     std::shared_ptr<const CachedGeometry> find(const PathCommand& command);
     std::shared_ptr<const CachedGeometry> insert(const PathCommand& command, CachedGeometry geometry);
+    std::shared_ptr<const CachedGeometry> findHatch(const PathCommand& boundary, const HatchTile& tile,
+                                                   double scale, double angle, std::size_t regionWork);
+    std::shared_ptr<const CachedGeometry> insertHatch(const PathCommand& boundary, const HatchTile& tile,
+        double scale, double angle, std::size_t regionWork, PreparedFill geometry);
     std::size_t bytes() const noexcept;
     Stats stats() const noexcept;
 private:
+    std::shared_ptr<const CachedGeometry> findKey(const std::string& key);
+    std::shared_ptr<const CachedGeometry> insertKey(std::string key, CachedGeometry geometry);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

@@ -1,4 +1,5 @@
 #include "geometrycache.h"
+#include "pathhatchtile.h"
 #include <algorithm>
 #include <list>
 #include <limits>
@@ -126,8 +127,12 @@ PathGeometryCache::PathGeometryCache(std::size_t bytes, std::size_t count)
 PathGeometryCache::~PathGeometryCache() = default;
 
 std::shared_ptr<const CachedGeometry> PathGeometryCache::find(const PathCommand& command) {
+    auto key=pathKey(command,impl_->limit);
+    if (!key.empty()) key.insert(0,1,'P');
+    return findKey(key);
+}
+std::shared_ptr<const CachedGeometry> PathGeometryCache::findKey(const std::string& key) {
     auto& c = *impl_;
-    const auto key = pathKey(command, c.limit);
     auto it = c.entries.find(key);
     if (it == c.entries.end()) { ++c.stats.misses; return {}; }
     ++c.stats.hits;
@@ -136,9 +141,43 @@ std::shared_ptr<const CachedGeometry> PathGeometryCache::find(const PathCommand&
 }
 
 std::shared_ptr<const CachedGeometry> PathGeometryCache::insert(const PathCommand& command, CachedGeometry geometry) {
+    auto key=pathKey(command,impl_->limit);
+    if (!key.empty()) key.insert(0,1,'P');
+    return insertKey(std::move(key),std::move(geometry));
+}
+namespace {
+std::string hatchKey(const PathCommand& boundary,const HatchTile& tile,double scale,double angle,
+                     std::size_t regionWork,std::size_t limit) {
+    auto key=pathKey(boundary,limit);
+    if (key.empty() || boundary.state.rgba!=tile.state.rgba ||
+        tile.commands.size()>limit/sizeof(PathCommand)) return {};
+    auto add=[&](const auto& value) {key.append(reinterpret_cast<const char*>(&value),sizeof(value));};
+    auto append=[&](const std::string& value) {
+        if (value.empty() || value.size()>limit/2 || key.size()>limit/2-value.size()) return false;
+        add(value.size());key+=value;return key.size()<=limit/2;
+    };
+    key.insert(0,1,'H');add(scale);add(angle);add(regionWork);
+    add(tile.minimum.x);add(tile.minimum.y);add(tile.maximum.x);add(tile.maximum.y);
+    add(tile.period.x);add(tile.period.y);add(tile.commands.size());
+    PathCommand state;state.state=tile.state;
+    if (!append(pathKey(state,limit))) return {};
+    for (const auto& command:tile.commands)
+        if (command.state.rgba!=tile.state.rgba || !append(pathKey(command,limit))) return {};
+    return key.size()<=limit/2?key:std::string{};
+}
+}
+std::shared_ptr<const CachedGeometry> PathGeometryCache::findHatch(const PathCommand& boundary,
+        const HatchTile& tile,double scale,double angle,std::size_t regionWork) {
+    return findKey(hatchKey(boundary,tile,scale,angle,regionWork,impl_->limit));
+}
+std::shared_ptr<const CachedGeometry> PathGeometryCache::insertHatch(const PathCommand& boundary,
+        const HatchTile& tile,double scale,double angle,std::size_t regionWork,PreparedFill geometry) {
+    return insertKey(hatchKey(boundary,tile,scale,angle,regionWork,impl_->limit),std::move(geometry));
+}
+std::shared_ptr<const CachedGeometry> PathGeometryCache::insertKey(std::string key, CachedGeometry geometry) {
     auto& c = *impl_;
-    auto key = pathKey(command, c.limit);
-    if (!c.countLimit || key.empty()) return std::make_shared<const CachedGeometry>(std::move(geometry));
+    if (!c.countLimit || key.empty() || key.size()>c.limit/2)
+        return std::make_shared<const CachedGeometry>(std::move(geometry));
     const auto keyBytes = key.size() * 2;
     std::size_t meshBytes;
     try { meshBytes = charge(geometry, c.limit - keyBytes); }

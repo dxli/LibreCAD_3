@@ -20,6 +20,11 @@ remains available. All 63 bundled patterns are checked through CPU clipping and
 frame assembly. Text and dimension drawables select their default font explicitly
 and restore painter state after each drawable.
 
+Antialiased hatch geometry is retained in the existing bounded path cache.
+Keys include the boundary, finite tile, scale, angle, view and recording work.
+Live color is applied at packing time. Regression checks cover recoloring,
+pattern edits, scale and fractional display ratios.
+
 Local macOS ARM64 checks include the full C++ suites and Metal pixel tests.
 The offscreen unit run skips the native widget test. Refresh exact-source
 five-platform CI after publication. Legacy remains the default, upstream
