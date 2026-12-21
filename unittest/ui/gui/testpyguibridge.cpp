@@ -116,18 +116,24 @@ struct OpenDialogDriver {
                           << std::endl;
                 lastModalKind = kind;
             }
-            if (auto* dialog = qobject_cast<QFileDialog*>(modal); dialog && !selected) {
+            if (auto* dialog = qobject_cast<QFileDialog*>(modal)) {
+                const bool firstAttempt = !selected;
                 selected = true;
                 if (path.isEmpty()) dialog->reject();
                 else {
                     // Enter the absolute path through the real filename field;
                     // selectFile alone races the asynchronous directory model.
                     auto* edit = dialog->findChild<QLineEdit*>("fileNameEdit");
-                    if (edit) edit->setText(path);
+                    if (!edit) return;
+                    if (edit->text() != path) edit->setText(path);
                     // accept() can run a nested warning loop. Leave this timer
                     // slot first so it can acknowledge the warning/deadline.
+                    // The directory model may not be ready on the first tick.
                     QMetaObject::invokeMethod(dialog, "accept", Qt::QueuedConnection);
                 }
+                // Give the queued action a chance to run even if constructing
+                // the native widget consumed the entire deadline.
+                if (firstAttempt) return;
             } else if (auto* message = qobject_cast<QMessageBox*>(modal)) {
                 ++messages;
                 // A generic QDialog result is not a QMessageBox acknowledgment.
