@@ -6,6 +6,11 @@
 #include "painters/pathrecorder.h"
 #include "painters/recordingadapter.h"
 #include "drawitems/lcvhatch.h"
+#include "drawitems/lcvinsert.h"
+#include "cad/builders/insert.h"
+#include "cad/storage/documentimpl.h"
+#include "cad/storage/storagemanagerimpl.h"
+#include "cad/meta/block.h"
 #include "lcdrawoptions.h"
 #include "cad/geometry/georegion.h"
 #include "cad/primitive/circle.h"
@@ -145,6 +150,42 @@ TEST(RecordingAdapterRegionTest, PatternCacheTracksGeometryStyleAndViewWithLiveC
     EXPECT_EQ(3u,painter.geometryCacheStats().misses);
     p.entities={line({2,4},{8,4})};frame(2,1.25,.5);
     EXPECT_EQ(4u,painter.geometryCacheStats().misses);
+}
+TEST(RecordingAdapterRegionTest, NestedInsertsPreserveOffsetsAndRejectCycles) {
+    auto doc=std::make_shared<lc::storage::DocumentImpl>(std::make_shared<lc::storage::StorageManagerImpl>());
+    auto layer=doc->layerByName("0");
+    auto a=std::make_shared<lc::meta::Block>("a",Coordinate{1,2});
+    auto b=std::make_shared<lc::meta::Block>("b",Coordinate{3,4});
+    auto insert=[&](const lc::meta::Block_CSPtr& target,Coordinate pos,lc::meta::Block_CSPtr owner={}) {
+        lc::builder::InsertBuilder builder;
+        builder.setDocument(doc);builder.setLayer(layer);builder.setDisplayBlock(target);
+        builder.setCoordinate(pos);builder.setBlock(owner);return builder.build();
+    };
+    auto segment=std::make_shared<lc::entity::Line>(Coordinate{3,4},Coordinate{8,4},layer,nullptr,b);
+    doc->insertEntity(segment);
+    auto nested=insert(b,{5,6},a);doc->insertEntity(nested);
+    auto root=insert(a,{11,12});
+    {
+        lc::viewer::LCVInsert drawable(root);
+        RecordingAdapter painter({},RecordingAdapter::Coordinates::Cad);
+        painter.new_device_size(50,50);painter.translate(0,40);
+        drawable.draw(painter,lc::viewer::LcDrawOptions(),lc::geo::Area({0,0},{50,50}));
+        ASSERT_EQ(1u,painter.recorder().commands().size());
+        const auto& path=painter.recorder().commands()[0].path;
+        ASSERT_EQ(2u,path.size());
+        EXPECT_DOUBLE_EQ(15,path[0].point.x);EXPECT_DOUBLE_EQ(24,path[0].point.y);
+        EXPECT_DOUBLE_EQ(20,path[1].point.x);EXPECT_DOUBLE_EQ(24,path[1].point.y);
+        auto cycle=insert(a,{0,0},b);doc->insertEntity(cycle);
+        try {
+            drawable.draw(painter,lc::viewer::LcDrawOptions(),lc::geo::Area({0,0},{50,50}));
+            FAIL()<<"Expected cycle diagnostic";
+        } catch (const std::runtime_error& e) { EXPECT_STREQ("cyclic-block-insert",e.what()); }
+        doc->removeEntity(cycle);
+        painter.clear(0,0,0);
+        drawable.draw(painter,lc::viewer::LcDrawOptions(),lc::geo::Area({0,0},{50,50}));
+        EXPECT_EQ(1u,painter.recorder().commands().size());
+    }
+    doc->removeEntity(nested);doc->removeEntity(segment);
 }
 TEST(CpuRegionRecorderTest, ActualUnorderedAndReversedCadEdgesProduceOneOwnedContour) {
     auto edges=box();auto r=region({edges[0],line({0,10},{10,10}),edges[3],line({10,10},{10,0})});

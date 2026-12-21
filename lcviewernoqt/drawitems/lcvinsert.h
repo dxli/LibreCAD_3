@@ -24,7 +24,9 @@ public:
     lc::entity::CADEntity_CSPtr entity() const override;
 
 private:
+    LCVInsert(const lc::entity::Insert_CSPtr& insert, const lc::geo::Coordinate& parentOffset);
     void append(const lc::entity::CADEntity_CSPtr& entity);
+    void refresh() const;
 
     void on_addEntityEvent(const lc::event::AddEntityEvent&);
 
@@ -33,7 +35,9 @@ private:
 private:
     lc::entity::Insert_CSPtr _insert;
     lc::geo::Coordinate _offset;
-    std::map<ID_DATATYPE, LCVDrawItem_SPtr> _entities;
+    mutable std::map<ID_DATATYPE, LCVDrawItem_SPtr> _entities;
+    mutable bool _dirty = false;
+    mutable const char* _error = nullptr;
 };
 }
 }

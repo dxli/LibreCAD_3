@@ -25,6 +25,12 @@ Keys include the boundary, finite tile, scale, angle, view and recording work.
 Live color is applied at packing time. Regression checks cover recoloring,
 pattern edits, scale and fractional display ratios.
 
+Nested insert drawables now accumulate block offsets and validate ancestry
+before materialization. Cycles, excessive depth and excessive traversal work
+produce explicit diagnostics. Block edits invalidate the retained drawable tree,
+including recovery after removing a cycle. The existing CAD insert model supports
+translation only.
+
 Local macOS ARM64 checks include the full C++ suites and Metal pixel tests.
 The offscreen unit run skips the native widget test. Refresh exact-source
 five-platform CI after publication. Legacy remains the default, upstream
