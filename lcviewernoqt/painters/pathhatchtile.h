@@ -32,4 +32,7 @@ struct PreparedTiledHatch {
 PreparedTiledHatch prepareTiledHatch(const PathCommand& boundary, const HatchTile& tile,
     double scale = 1, double angle = 0, FillRule rule = FillRule::EvenOdd,
     StrokeStyle style = {}, TiledHatchLimits limits = {}, double inputPositionBound = 0);
+// Resolve the intersection before antialiasing so both the mask and ink edges
+// receive coverage. Coordinates are quantized within the shared error budget.
+PreparedFill clipTiledHatch(const PreparedTiledHatch& hatch, FillLimits limits = {});
 }}}

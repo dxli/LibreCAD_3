@@ -155,3 +155,25 @@ TEST(CpuHatchTilerTest, EmptyMasksTilesAndZeroInkRemainValidatedBoundedNoOps) {
     EXPECT_TRUE(h.mask.triangles.empty());EXPECT_TRUE(h.ink.triangles.empty());EXPECT_EQ(0u,h.cells);
     PathRecorder p;p.point({1,1},0);t.commands=p.commands();EXPECT_TRUE(prepareTiledHatch(b,t).ink.triangles.empty());
 }
+TEST(CpuHatchTilerTest, ClippedInkHasDisjointCoverageAndPreservesHoles) {
+    PathRecorder mask;mask.rectangle({0,0},30,20);mask.rectangle({10,5},10,10);mask.fill();
+    auto t=tile({-2,8},{12,8});t.state.lineWidth=4;inherit(t);
+    const auto hatch=prepareTiledHatch(mask.commands()[0],t);
+    const auto clipped=clipTiledHatch(hatch);
+    EXPECT_LE(clipped.positionBound,.25);
+    for (Point p:{Point{3,8},Point{13,8},Point{23,8},Point{3,5},Point{23,5},Point{31,8}})
+        EXPECT_EQ(covers(hatch,p),covers(clipped,p));
+    // No two output triangle interiors may overlap, even when tile ink does.
+    for (const auto& triangle:clipped.triangles) {
+        Point p{(triangle[0].x+triangle[1].x+triangle[2].x)/3,
+                (triangle[0].y+triangle[1].y+triangle[2].y)/3};
+        unsigned count=0;
+        for (const auto& other:clipped.triangles)
+            count+=cross(other[0],other[1],p)>0 && cross(other[1],other[2],p)>0 && cross(other[2],other[0],p)>0;
+        EXPECT_EQ(1u,count);
+    }
+    FillLimits limits;limits.work=1;
+    EXPECT_EQ("hatch-work-limit",error([&]{clipTiledHatch(hatch,limits);}));
+    limits={};limits.vertices=0;
+    EXPECT_EQ("vertex-limit",error([&]{clipTiledHatch(hatch,limits);}));
+}

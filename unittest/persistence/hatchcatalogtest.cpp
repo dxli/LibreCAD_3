@@ -3,6 +3,7 @@
 #include "painters/regiongeometry.h"
 #include "painters/pathhatchtile.h"
 #include "painters/pathrecorder.h"
+#include "painters/pathframe.h"
 #include "buildcontracts_config.h"
 #include "persistence/file.h"
 #include "cad/storage/documentimpl.h"
@@ -57,6 +58,11 @@ TEST(CpuHatchCatalogTest, EveryBundledPatternPreparesActualFiniteTileInkWithinGl
         EXPECT_FALSE(prepared.mask.triangles.empty());EXPECT_FALSE(prepared.ink.triangles.empty());
         EXPECT_LE(prepared.positionBound,.25);EXPECT_LE(prepared.cells,65536u);EXPECT_LE(prepared.visited,4*MaxFrameElements);
         EXPECT_LE(3*(prepared.mask.triangles.size()+prepared.ink.triangles.size()),MaxFrameElements);
+        PreparedFill clipped;ASSERT_NO_THROW(clipped=clipTiledHatch(prepared));
+        EXPECT_FALSE(clipped.triangles.empty());EXPECT_LE(clipped.positionBound,.25);
+        PreparedFrameBuilder frame(128,128);
+        ASSERT_NO_THROW(frame.append(clipped));
+        EXPECT_FALSE(std::move(frame).finish().draws.empty());
         triangles+=prepared.ink.triangles.size();++patterns;
     }
     EXPECT_EQ(63u,patterns);EXPECT_GT(triangles,0u);RecordProperty("prepared_patterns",int(patterns));

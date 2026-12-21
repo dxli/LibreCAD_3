@@ -489,6 +489,26 @@ void verifyHatchMask(lc::rhi::OffscreenRenderer& renderer, const FixtureCase& c)
 TEST_F(RenderBuildTest, HatchMaskClipsAndResolvesCoverage) {
     const FixtureCase c(contractDataset("rhi-hatch-mask"), "ordinary");
     verifyHatchMask(*renderer, c);
+    using namespace lc::viewer::render;
+    // Exercise the production tiler and clipped boundary, including partial
+    // coverage at the mask edge and a transparent hole.
+    PathRecorder boundary;boundary.rectangle({3.25,2.25},24,18);
+    boundary.rectangle({11,7},6,6);boundary.fill();
+    PathRecorder ink;ink.antialias(true);ink.lineWidth(4);ink.source(1,0,0,.5);
+    ink.moveTo({0,10});ink.lineTo({30,10});ink.stroke();
+    HatchTile tile;tile.minimum={0,0};tile.maximum={32,24};tile.period={32,24};
+    tile.state=ink.state();tile.commands=ink.commands();
+    auto hatch=prepareTiledHatch(boundary.commands()[0],tile);
+    PreparedFrameBuilder clipped(32,24,{{0,0,0,0}});
+    clipped.append(clipTiledHatch(hatch));
+    const auto frame=std::move(clipped).finish();
+    ASSERT_EQ(1u,frame.draws.size());ASSERT_TRUE(frame.draws[0].hasBoundaryCoverage());
+    const auto result=renderer->render(frame);
+    pixel(result,6,10,{{128,0,0,128}});
+    pixel(result,13,10,{{0,0,0,0}});
+    pixel(result,1,10,{{0,0,0,0}});
+    const auto alpha=result.rgba[(10*result.width+3)*4+3];
+    EXPECT_GT(alpha,0);EXPECT_LT(alpha,128);
 }
 TEST_F(RenderBuildTest, HatchMaskConcaveHoleUsesActualIntersection) {
     const FixtureCase c(contractDataset("rhi-hatch-mask"), "concave");

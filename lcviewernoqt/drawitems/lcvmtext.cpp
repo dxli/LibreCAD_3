@@ -27,6 +27,7 @@ LCVMText::LCVMText(const lc::entity::MText_CSPtr& mtext) :
 * also we shouldn't draw text smaller then XX pixels when rendered on screen.
 */
 void LCVMText::draw(LcPainter& painter, const LcDrawOptions& options, const lc::geo::Area& rect) const {
+    painter.save();
     setFontFace(painter);
 
     // Set the size BEFORE measuring. text_extends scales by the painter's
@@ -93,6 +94,7 @@ void LCVMText::draw(LcPainter& painter, const LcDrawOptions& options, const lc::
 
         painter.restore();
     }
+    painter.restore();
 }
 
 void LCVMText::setFontFace(LcPainter& painter) const {
@@ -109,6 +111,9 @@ void LCVMText::setFontFace(LcPainter& painter) const {
         else {
             painter.select_font_face(_mtext->style().c_str(), "REGULAR");
         }
+    }
+    else {
+        painter.select_font_face("ABeeZee-Regular", "REGULAR");
     }
 }
 

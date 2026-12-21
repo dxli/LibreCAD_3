@@ -136,12 +136,32 @@ PreparedCoverageBoundary orderBoundary(const std::vector<BoundaryEdge>& boundary
     std::sort(incidents.begin(),incidents.end(),incidentLess);
     std::vector<std::size_t> next(boundary.size());
     for (std::size_t i=0;i<incidents.size();) {
-        const std::size_t end=i+2;
-        check(end<=incidents.size() && same(incidents[i].point,incidents[i+1].point) &&
-              incidents[i].outgoing!=incidents[i+1].outgoing,"branched-coverage-boundary");
-        const Incident& incoming=incidents[i].outgoing?incidents[i+1]:incidents[i];
-        const Incident& outgoing=incidents[i].outgoing?incidents[i]:incidents[i+1];
-        next[incoming.edge]=outgoing.edge;
+        std::size_t end=i+1;
+        while (end<incidents.size() && same(incidents[i].point,incidents[end].point)) ++end;
+        check((end-i)%2==0,"branched-coverage-boundary");
+        if (end-i==2) {
+            check(incidents[i].outgoing!=incidents[i+1].outgoing,"branched-coverage-boundary");
+            next[incidents[incidents[i].outgoing?i+1:i].edge]=
+                incidents[incidents[i].outgoing?i:i+1].edge;
+        } else {
+            // Point contacts have multiple loops. Pair each incoming ray with
+            // the next outgoing ray clockwise, keeping the filled side left.
+            auto ray=[&](const Incident& a) {return a.outgoing?boundary[a.edge].end:boundary[a.edge].start;};
+            const Point p=incidents[i].point;
+            auto upper=[&](Point a) {return a.y>p.y || (a.y==p.y && a.x>p.x);};
+            std::sort(incidents.begin()+i,incidents.begin()+end,[&](const Incident& a,const Incident& b) {
+                const auto u=ray(a),v=ray(b);
+                if (upper(u)!=upper(v)) return upper(u);
+                return detail::orient(p,u,v)>0;
+            });
+            for (std::size_t j=i;j<end;++j) {
+                const auto& current=incidents[j];const auto& previous=incidents[j==i?end-1:j-1];
+                check(current.outgoing!=previous.outgoing &&
+                      (upper(ray(current))!=upper(ray(previous)) || detail::orient(p,ray(previous),ray(current))!=0),
+                      "branched-coverage-boundary");
+                if (!current.outgoing) next[current.edge]=previous.edge;
+            }
+        }
         i=end;
     }
 

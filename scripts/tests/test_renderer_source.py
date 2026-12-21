@@ -398,7 +398,7 @@ class SourceBuildTests(unittest.TestCase):
         self.assertIn('painters/hatchtiler.cpp',(root/'lcviewernoqt/CMakeLists.txt').read_text())
         self.assertIn('lcviewernoqt/testhatchtiler.cpp',(root/'unittest/CMakeLists.txt').read_text().split('# Issue #412')[0])
         source=(root/'unittest/lcviewernoqt/testhatchtiler.cpp').read_text()
-        self.assertEqual(13,len(set(re.findall(r'TEST\(CpuHatchTilerTest,\s*(\w+)\)',source))))
+        self.assertEqual(14,len(set(re.findall(r'TEST\(CpuHatchTilerTest,\s*(\w+)\)',source))))
         for name in ('LargeWorldFractionalPeriodPhaseMatchesIndependentBinaryMultiprecision',
                      'DashPhaseStaysOnWholeFinitePrimitivesAcrossMaskAndTileBoundaries',
                      'GlobalCellsInstancesVerticesAndWorkCapsFailAtomicallyAndRecover'):

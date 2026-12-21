@@ -90,6 +90,7 @@ function(lc_configure_renderer_identity)
         lcviewernoqt/painters/renderframe.h lcviewernoqt/painters/rendersnapshot.h lcviewernoqt/painters/imagepixels.h
         lcviewernoqt/painters/recordingadapter.cpp lcviewernoqt/painters/recordingadapter.h lcviewernoqt/painters/regionpainter.h
         lcviewernoqt/painters/regiongeometry.cpp lcviewernoqt/drawitems/lcvhatch.cpp
+        lcviewernoqt/drawitems/lcvtext.cpp lcviewernoqt/drawitems/lcvmtext.cpp lcviewernoqt/drawitems/lcdimension.cpp
         lcviewernoqt/painters/readback.cpp lcviewernoqt/painters/readback.h
         lcviewernoqt/painters/recordingassets.cpp lcviewernoqt/painters/recordingframe.cpp
         lcviewernoqt/painters/rendererchoice.h
@@ -129,7 +130,8 @@ function(lc_configure_renderer_identity)
         lcviewernoqt/lcdrawoptions.h
         lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf
         lcrenderer/rhi/imageasset.cpp lcrenderer/rhi/imageasset_p.h
-        lcviewernoqt/painters/pathhatchtile.h lcviewernoqt/painters/hatchtiler.cpp lcrenderer/rhi/CMakeLists.txt
+        lcviewernoqt/painters/pathhatchtile.h lcviewernoqt/painters/hatchtiler.cpp
+        lcviewernoqt/painters/hatchclip.cpp lcrenderer/rhi/CMakeLists.txt
         lcrenderer/rhi/renderer.cpp lcrenderer/rhi/renderer.h lcrenderer/rhi/api.h lcrenderer/rhi/choiceapi.h lcrenderer/rhi/deviceinfo.h lcrenderer/rhi/renderstats.h lcrenderer/rhi/device.cpp lcrenderer/rhi/device_p.h
         lcrenderer/rhi/executor.cpp lcrenderer/rhi/executor_p.h
         lcrenderer/rhi/imagecache.cpp lcrenderer/rhi/imagecache_p.h

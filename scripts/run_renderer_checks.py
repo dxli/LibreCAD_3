@@ -249,6 +249,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/painters/opengl/resources/fonts/ABeeZee-Regular.otf',
     'lcrenderer/rhi/imageasset.cpp', 'lcrenderer/rhi/imageasset_p.h',
     'lcviewernoqt/painters/pathhatchtile.h', 'lcviewernoqt/painters/hatchtiler.cpp',
+    'lcviewernoqt/painters/hatchclip.cpp',
 })
 
 def rhi_selection(args):

@@ -51,7 +51,7 @@ void RecordingAdapter::clear(double r,double g,double b,double a) {
     for (double c : {r,g,b,a}) require(std::isfinite(c) && c >= 0 && c <= 1, "invalid-color");
     // A full target clear replaces all preceding draws, even for transparent alpha.
     clear_ = {{float(r*a),float(g*a),float(b*a),float(a)}};
-    recorder_.clearCommands(); sources_.clear(); imageCommands_.clear();
+    recorder_.clearCommands(); sources_.clear(); hatches_.clear(); imageCommands_.clear();
 }
 void RecordingAdapter::source_rgba(double r,double g,double b,double a) {
     recorder_.source(r,g,b,a); source_.reset();
@@ -90,7 +90,7 @@ void RecordingAdapter::paint(bool fill) {
 }
 void RecordingAdapter::stroke() { paint(false); }
 void RecordingAdapter::fill() { paint(true); }
-void RecordingAdapter::fillRegion(const lc::geo::Region& region) {
+PaintState RecordingAdapter::regionState() const {
     auto state = recorder_.state();
     // Region coordinates are CAD coordinates. The ordinary painter entry points
     // apply this reflection before the recorded transform.
@@ -99,6 +99,10 @@ void RecordingAdapter::fillRegion(const lc::geo::Region& region) {
         state.transform.yy = -state.transform.yy;
         state.transform.origin.y = -state.transform.origin.y;
     }
+    return state;
+}
+void RecordingAdapter::fillRegion(const lc::geo::Region& region) {
+    auto state = regionState();
     RegionLimits limits;
     limits.recording = recorder_._limits;
     auto recorded = recordRegion(region, state, limits);
@@ -107,6 +111,24 @@ void RecordingAdapter::fillRegion(const lc::geo::Region& region) {
     const auto count = recorder_.commands().size();
     recorder_.recordDeviceFill(std::move(recorded.boundary));
     if (recorder_.commands().size() != count) sources_.push_back(source_);
+}
+bool RecordingAdapter::hatchRegion(const lc::geo::Region& region,const lc::objects::Pattern& pattern,
+                                   double scale,double angle) {
+    if (source_) return false;
+    require(std::isfinite(scale) && scale > 0 && std::isfinite(angle), "invalid-hatch-scale");
+    auto state=regionState();
+    RegionLimits limits; limits.recording=recorder_._limits;
+    auto regionCommand=recordRegion(region,state,limits);
+    regionCommand.boundary.inputPositionBound=regionCommand.positionBound;
+    auto tile=recordHatchTile(pattern,state,recorder_._limits);
+    if (regionCommand.boundary.path.empty()) return true;
+    room(sources_);
+    const auto index=recorder_.commands().size();
+    auto entry=hatches_.emplace(index,HatchCommand{std::move(tile),scale,angle,regionCommand.visited});
+    try { recorder_.recordDeviceFill(std::move(regionCommand.boundary)); }
+    catch (...) { hatches_.erase(entry.first); throw; }
+    sources_.push_back({});
+    return true;
 }
 void RecordingAdapter::point(double x,double y,double size,bool device) {
     if (source_) unavailable();

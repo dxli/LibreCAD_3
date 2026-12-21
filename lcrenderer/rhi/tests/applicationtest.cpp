@@ -126,6 +126,14 @@ TEST_F(RenderCadTextIntegration, CadTextAlignmentAndRotatedMText) {
     EXPECT_GT(two[2]-two[0],one[2]-one[0]+10);
     EXPECT_EQ(one[1],two[1]);
     EXPECT_EQ(one[3],two[3]);
+    auto painter=lc::rhi::createDocumentPainter();
+    painter->new_device_size(96,96);
+    painter->font_size(7,true);
+    const auto before=painter->text_extends("HH").width;
+    lc::viewer::LCVText(text(lc::TextConst::HALeft)).draw(*painter,options,area);
+    EXPECT_DOUBLE_EQ(before,painter->text_extends("HH").width);
+    lc::viewer::LCVMText(multiline("H")).draw(*painter,options,area);
+    EXPECT_DOUBLE_EQ(before,painter->text_extends("HH").width);
 }
 TEST_F(RenderApplicationCheck, AppCanvasSmokeOrdinary) {
     const FixtureCase c(contractDataset("app-canvas-smoke"), "ordinary");

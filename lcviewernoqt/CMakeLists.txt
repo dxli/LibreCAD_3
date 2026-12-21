@@ -62,6 +62,7 @@ painters/glyphatlas.cpp
 painters/cadentitypath.cpp
 painters/hatchrecorder.cpp
 painters/hatchtiler.cpp
+painters/hatchclip.cpp
 painters/regiongeometry.cpp
 painters/regiongradient.cpp
 painters/regionhatch.cpp

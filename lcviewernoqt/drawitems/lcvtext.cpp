@@ -22,10 +22,10 @@ LCVText::LCVText(const lc::entity::Text_CSPtr& text) :
 * also we shouldn't draw text smaller then XX pixels when rendered on screen.
 */
 void LCVText::draw(LcPainter& painter, const LcDrawOptions &options, const lc::geo::Area& rect) const {
+    painter.save();
     painter.font_size(_text->height(), false);
-    if (_text->style() != "" && _text->style() != "STANDARD") {
-        painter.select_font_face(_text->style().c_str(), "REGULAR");
-    }
+    const auto& style = _text->style();
+    painter.select_font_face(style.empty() || style == "STANDARD" ? "ABeeZee-Regular" : style.c_str(), "REGULAR");
 
     TextExtends te = painter.text_extends(_text->text_value().c_str());
     double alignX = 0.0;
@@ -85,7 +85,6 @@ void LCVText::draw(LcPainter& painter, const LcDrawOptions &options, const lc::g
         break;
     }
 
-    painter.save();
     painter.translate(_text->insertion_point().x(), -_text->insertion_point().y());
     painter.rotate(-_text->angle());
     painter.translate(alignX, -alignY);

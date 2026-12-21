@@ -95,6 +95,39 @@ TEST(RecordingAdapterRegionTest, SolidHatchDrawableUsesCadBoundaryAndHoles) {
     EXPECT_TRUE(covers(fill,{3,16}));EXPECT_FALSE(covers(fill,{7,13}));
     ASSERT_EQ(1u,painter.prepareFrame().draws.size());
 }
+TEST(RecordingAdapterRegionTest, PatternHatchPreservesOrderAndPhysicalScale) {
+    auto hatch=std::make_shared<lc::entity::Hatch>(lc::meta::Layer_CSPtr{});
+    auto r=region(box(0,0,30,30));r.addLoop(lc::geo::Loop(box(10,10,10,10)));
+    lc::objects::Pattern p;p.boundingBox=lc::geo::Area({0,0},{10,10});p.entities={line({2,2},{8,2})};
+    hatch->setRegion(r);hatch->setPattern(p);hatch->setSolid(0);hatch->setScale(1);hatch->setAngle(0);
+    lc::viewer::LCVHatch drawable(hatch);
+    RecordingAdapter painter({},RecordingAdapter::Coordinates::Cad);
+    painter.new_device_size(40,40);painter.translate(0,35);painter.disable_antialias();
+    painter.line_width(2);painter.source_rgba(.2,.4,.6,.5);
+    painter.move_to(1,1);painter.line_to(3,1);painter.stroke();
+    painter.move_to(1,3);painter.line_to(3,3);
+    drawable.draw(painter,lc::viewer::LcDrawOptions(),lc::geo::Area({0,0},{40,40}));
+    EXPECT_EQ(2u,painter.recorder().path().size());painter.stroke();
+    for (double ratio:{1.,1.25,2.}) {
+        auto frame=painter.prepareFrame(ratio);ASSERT_EQ(3u,frame.draws.size());
+        EXPECT_FALSE(frame.draws[0].hasStencilMask());EXPECT_TRUE(frame.draws[1].hasStencilMask());
+        EXPECT_FALSE(frame.draws[2].hasStencilMask());EXPECT_EQ(int(40*ratio),frame.width);
+        EXPECT_NO_THROW(validateFrame(frame));
+    }
+    painter.clear(0,0,0);EXPECT_TRUE(painter.prepareFrame().draws.empty());
+}
+TEST(RecordingAdapterRegionTest, PatternHatchAntialiasAndGradientSelection) {
+    RecordingAdapter painter;lc::objects::Pattern p;p.boundingBox=lc::geo::Area({0,0},{10,10});
+    p.entities={line({2,2},{8,2})};painter.new_device_size(30,30);
+    EXPECT_TRUE(painter.hatchRegion(region(),p,1,0));
+    auto frame=painter.prepareFrame();ASSERT_EQ(1u,frame.draws.size());
+    EXPECT_FALSE(frame.draws[0].hasStencilMask());EXPECT_TRUE(frame.draws[0].hasBoundaryCoverage());
+    EXPECT_NO_THROW(validateFrame(frame));
+    painter.disable_antialias();const auto id=painter.pattern_create_linear(0,0,10,0);
+    painter.pattern_add_color_stop_rgba(id,0,1,0,0,1);painter.pattern_add_color_stop_rgba(id,1,0,0,1,1);
+    painter.set_pattern_source(id);EXPECT_FALSE(painter.hatchRegion(region(),p,1,0));
+    EXPECT_EQ(1u,painter.recorder().commands().size());
+}
 TEST(CpuRegionRecorderTest, ActualUnorderedAndReversedCadEdgesProduceOneOwnedContour) {
     auto edges=box();auto r=region({edges[0],line({0,10},{10,10}),edges[3],line({10,10},{10,0})});
     PaintState state;state.rgba={{.2,.4,.6,.5}};auto recorded=recordRegion(r,state);

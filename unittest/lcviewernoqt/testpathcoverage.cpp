@@ -127,7 +127,14 @@ TEST(CpuCoverageBoundaryTest, RejectsMalformedTopologyAndIndependentResourceLimi
     const std::vector<Triangle> branched{
         Triangle{{Point{0, 0}, Point{1, 0}, Point{0, 1}}},
         Triangle{{Point{0, 0}, Point{-1, 0}, Point{0, -1}}}};
-    EXPECT_THROW(prepareCoverageBoundary(branched), std::invalid_argument);
+    const auto touching=prepareCoverageBoundary(branched);
+    ASSERT_EQ(2u,touching.loops.size());
+    EXPECT_EQ(6u,touching.edges.size());
+    // Coincident rays cannot be paired unambiguously.
+    const std::vector<Triangle> coincident{
+        {{Point{0,0},Point{2,0},Point{0,2}}},
+        {{Point{0,0},Point{1,0},Point{1,1}}}};
+    EXPECT_THROW(prepareCoverageBoundary(coincident),std::invalid_argument);
     const std::vector<Triangle> one{Triangle{{Point{0, 0}, Point{1, 0}, Point{0, 1}}}};
     CoverageLimits limits;
     limits.maxInputTriangles = 0;

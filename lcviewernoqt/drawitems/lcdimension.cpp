@@ -18,6 +18,7 @@ void LCDimension::drawText(std::string const& value,
                            const lc::geo::Area& rect) const {
     painter.save();
     double height = options.dimTextHeight();
+    painter.select_font_face("ABeeZee-Regular", "REGULAR");
     painter.font_size(height, false);
 
     //    double alignX, alignY;

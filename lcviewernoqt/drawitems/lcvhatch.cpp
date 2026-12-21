@@ -137,6 +137,8 @@ void trimEntities(const std::vector<lc::geo::Coordinate>& cutPoints, std::vector
 // This fails when intersection fails
 void LCVHatch::drawPattern(LcPainter& painter, const LcDrawOptions &options, const lc::geo::Area& rect) const {
     auto& reg = _hatch->getRegion();
+    if (auto* regions = dynamic_cast<RegionPainter*>(&painter))
+        if (regions->hatchRegion(reg, _hatch->getPattern(), _hatch->getScale(), _hatch->getAngle())) return;
     auto bbox = reg.boundingBox();
     std::vector<lc::entity::CADEntity_CSPtr> entities = getPatterrnEntitiesFromHatch(_hatch);
     std::vector<lc::entity::CADEntity_CSPtr> finalEntities;

@@ -3,6 +3,7 @@
 #include "regionpainter.h"
 #include "pathframe.h"
 #include "pathgradient.h"
+#include "pathhatchtile.h"
 #include "pathrecorder.h"
 #include "rendersnapshot.h"
 #include <cstddef>
@@ -82,6 +83,8 @@ public:
     void pattern_destroy(long id) override;
     void fill() override;
     void fillRegion(const lc::geo::Region& region) override;
+    bool hatchRegion(const lc::geo::Region& region, const lc::objects::Pattern& pattern,
+                     double scale, double angle) override;
     void point(double x,double y,double size,bool device) override;
     void reset_transformations() override { recorder_.resetTransform(); }
     unsigned char* data() override;
@@ -106,6 +109,7 @@ protected:
     Point input(Point p) const { if (cad()) p.y=-p.y; return p; }
 private:
     bool cad() const noexcept { return coordinates_ == Coordinates::Cad; }
+    PaintState regionState() const;
     void paint(bool fill);
     PathRecorder recorder_;
     std::unique_ptr<PathGeometryCache> geometryCache_;
@@ -116,6 +120,8 @@ private:
     std::map<long,GradientPtr> patterns_;
     GradientPtr source_;
     std::vector<std::shared_ptr<const LinearGradient>> sources_;
+    struct HatchCommand { HatchTile tile; double scale, angle; std::size_t visited; };
+    std::map<std::size_t,HatchCommand> hatches_;
     std::vector<GradientPtr> saved_;
     struct ImageCommand {
         std::size_t before;

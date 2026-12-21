@@ -3,6 +3,7 @@
 #include "pathfill.h"
 #include "pathstroke.h"
 #include "pathoutline.h"
+#include "regionhatch.h"
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -21,6 +22,23 @@ Frame RecordingAdapter::prepareFrame(double pixelRatio) const {
     PreparedFrameBuilder builder(int(std::lround(width_*pixelRatio)),
                                  int(std::lround(height_*pixelRatio)),clear_);
     const auto scaled = [pixelRatio](Point p) -> Point { return {p.x*pixelRatio,p.y*pixelRatio}; };
+    const auto physicalCommand = [&](PathCommand c) {
+        if (pixelRatio == 1) return c;
+        for (auto& e : c.path) {
+            e.point=scaled(e.point); e.control1=scaled(e.control1); e.control2=scaled(e.control2);
+        }
+        auto& t=c.state.transform;
+        t.xx*=pixelRatio; t.xy*=pixelRatio; t.yx*=pixelRatio; t.yy*=pixelRatio;
+        t.tx*=pixelRatio; t.ty*=pixelRatio;
+        c.state.lineWidth*=pixelRatio; c.state.lineWidthCompensation*=pixelRatio;
+        c.inputPositionBound*=pixelRatio;
+        if (c.state.dashScaled) {
+            for (auto& d : c.state.dash) d*=pixelRatio;
+            c.state.dashOffset*=pixelRatio;
+        }
+        if (c.pointUnits == PointUnits::Physical) c.pointDiameter*=pixelRatio;
+        return c;
+    };
     const auto& commands = recorder_.commands();
     require(commands.size() == sources_.size(), "invalid-command-state");
     std::size_t imageIndex = 0;
@@ -57,23 +75,30 @@ Frame RecordingAdapter::prepareFrame(double pixelRatio) const {
                     "): " + e.what());
             }
         };
-        if (pixelRatio == 1) {
+        const auto hatch=hatches_.find(i);
+        if (hatch != hatches_.end()) {
+            RecordedRegion region{commands[i],commands[i].inputPositionBound,hatch->second.visited};
+            auto tile=hatch->second.tile;
+            if (pixelRatio != 1) {
+                region.boundary=physicalCommand(std::move(region.boundary));
+                region.positionBound*=pixelRatio;
+                tile.state=region.boundary.state;
+                // Tile paths stay in model coordinates. Their style must match
+                // the physical-space state used by the tiler.
+                for (auto& command:tile.commands) {
+                    command.state.lineWidth=tile.state.lineWidth;
+                    command.state.lineWidthCompensation=tile.state.lineWidthCompensation;
+                    command.state.dash=tile.state.dash;
+                    command.state.dashOffset=tile.state.dashOffset;
+                }
+            }
+            auto prepared=prepareRegionHatch(region,tile,hatch->second.scale,hatch->second.angle);
+            if (tile.state.antialias) builder.append(clipTiledHatch(prepared));
+            else builder.append(prepared);
+        } else if (pixelRatio == 1) {
             append(commands[i],sources_[i].get());
         } else {
-            PathCommand c = commands[i];
-            for (auto& e : c.path) {
-                e.point=scaled(e.point); e.control1=scaled(e.control1); e.control2=scaled(e.control2);
-            }
-            auto& t=c.state.transform;
-            t.xx*=pixelRatio; t.xy*=pixelRatio; t.yx*=pixelRatio; t.yy*=pixelRatio;
-            t.tx*=pixelRatio; t.ty*=pixelRatio;
-            c.state.lineWidth*=pixelRatio; c.state.lineWidthCompensation*=pixelRatio;
-            c.inputPositionBound*=pixelRatio;
-            if (c.state.dashScaled) {
-                for (auto& d : c.state.dash) d*=pixelRatio;
-                c.state.dashOffset*=pixelRatio;
-            }
-            if (c.pointUnits == PointUnits::Physical) c.pointDiameter*=pixelRatio;
+            PathCommand c=physicalCommand(commands[i]);
             if (sources_[i]) {
                 LinearGradient gradient=*sources_[i];
                 gradient.start=scaled(gradient.start); gradient.end=scaled(gradient.end);

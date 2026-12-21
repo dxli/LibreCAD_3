@@ -10,6 +10,21 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 CAD hatch coverage and text state — 2026-12-21
+
+The RHI document painter now records patterned CAD hatch regions directly.
+Antialiased hatches intersect finite tile ink with the region before resolving
+coverage. A bounded sweep charges potential polygon work, and point-touching
+boundaries are paired into separate loops. The non-antialiased stencil path
+remains available. All 63 bundled patterns are checked through CPU clipping and
+frame assembly. Text and dimension drawables select their default font explicitly
+and restore painter state after each drawable.
+
+Local macOS ARM64 checks include the full C++ suites and Metal pixel tests.
+The offscreen unit run skips the native widget test. Refresh exact-source
+five-platform CI after publication. Legacy remains the default, upstream
+reconciliation stays separate, and all acceptance gates remain open.
+
 ### PR #453 renderer and package boundaries
 
 The RHI executor owns uploads and resource lifetimes; `drawcommands` records
