@@ -326,20 +326,22 @@ lc::entity::CADEntity_CSPtr styleOwner(lc::entity::CADEntity_CSPtr entity,
 
 double DocumentCanvas::drawWidth(const lc::entity::CADEntity_CSPtr& entity, const InsertContext* insert) {
     using namespace lc::meta;
+    auto parent = insert;
     auto owner = styleOwner<MetaLineWidthByBlock,MetaLineWidth>(
-        entity, insert, MetaLineWidth::LCMETANAME());
+        entity, parent, MetaLineWidth::LCMETANAME());
     auto value = owner->metaInfo<MetaLineWidthByValue>(MetaLineWidth::LCMETANAME());
-    auto layer = effectiveLayer(owner,insert);
+    auto layer = effectiveLayer(owner,parent);
     return value ? value->width() : layer ? layer->lineWidth().width() : 1.;
 }
 
 std::vector<double> DocumentCanvas::drawLinePattern(
     const lc::entity::CADEntity_CSPtr& entity, const InsertContext* insert, double width) {
     using namespace lc::meta;
+    auto parent = insert;
     auto owner = styleOwner<DxfLinePatternByBlock,DxfLinePattern>(
-        entity, insert, DxfLinePattern::LCMETANAME());
+        entity, parent, DxfLinePattern::LCMETANAME());
     auto value = owner->metaInfo<DxfLinePatternByValue>(DxfLinePattern::LCMETANAME());
-    auto layer = effectiveLayer(owner,insert);
+    auto layer = effectiveLayer(owner,parent);
     auto pattern = value ? value : layer ? layer->linePattern() : nullptr;
     return pattern ? pattern->lcPattern(width) : std::vector<double>{};
 }
@@ -348,10 +350,11 @@ lc::Color DocumentCanvas::drawColor(const lc::entity::CADEntity_CSPtr& entity,
                                     const InsertContext* insert, bool selected) {
     using namespace lc::meta;
     if (selected) return _drawOptions.selectedColor();
+    auto parent = insert;
     auto owner = styleOwner<MetaColorByBlock,MetaColor>(
-        entity, insert, MetaColor::LCMETANAME());
+        entity, parent, MetaColor::LCMETANAME());
     auto value = owner->metaInfo<MetaColorByValue>(MetaColor::LCMETANAME());
-    auto layer = effectiveLayer(owner,insert);
+    auto layer = effectiveLayer(owner,parent);
     return value ? value->color() : layer ? layer->color() : lc::Color{};
 }
 

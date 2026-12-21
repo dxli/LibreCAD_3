@@ -224,6 +224,21 @@ TEST(RecordingAdapterRegionTest, NestedInsertsResolveBlockAndLayerStyles) {
     EXPECT_DOUBLE_EQ(1,commands[1].state.rgba[0]);EXPECT_DOUBLE_EQ(0,commands[1].state.rgba[1]);
     EXPECT_DOUBLE_EQ(4.5,commands[1].state.lineWidth);
     EXPECT_TRUE(commands[1].state.dash.empty());
+    // ByBlock follows the root insert's layer even when the intermediate
+    // insert has its own layer.
+    auto other=std::make_shared<Layer>("other",MetaLineWidthByValue(7),lc::Color(0,0,255));
+    auto layered=makeInsert(b,a,other,byBlock);
+    doc->removeEntity(nested);doc->insertEntity(layered);
+    auto rootLayer=makeInsert(a,{},layer,nullptr);
+    painter.clear(0,0,0);
+    canvas->drawEntity(painter,std::make_shared<lc::viewer::LCVInsert>(rootLayer));
+    const auto& updated=painter.recorder().commands();
+    ASSERT_EQ(2u,updated.size());
+    EXPECT_DOUBLE_EQ(1,updated[0].state.rgba[0]);EXPECT_DOUBLE_EQ(0,updated[0].state.rgba[2]);
+    EXPECT_DOUBLE_EQ(4.5,updated[0].state.lineWidth);
+    EXPECT_DOUBLE_EQ(1,updated[1].state.rgba[2]);
+    EXPECT_DOUBLE_EQ(10.5,updated[1].state.lineWidth);
+    doc->removeEntity(layered);
     doc->removeEntity(nested);doc->removeEntity(onZero);doc->removeEntity(inherited);
 }
 TEST(RecordingAdapterRegionTest, SharedNestedBlocksHaveBoundedExactBounds) {
