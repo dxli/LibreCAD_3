@@ -29,7 +29,7 @@ using namespace lc::rhi::test;
 // Exercise the real DocumentCanvas through the production document painter.
 using RenderApplicationCheck = lc::rhi::test::RenderBuildTest;
 using RenderCadTextIntegration = lc::rhi::test::RenderBuildTest;
-TEST_F(RenderApplicationCheck, ContinuousCadPolylineResolvesOverlapsOnce) {
+TEST_F(RenderBuildTest, ContinuousCadPolylineResolvesOverlapsOnce) {
     using P=lc::geo::Coordinate;
     auto poly=std::make_shared<lc::entity::LWPolyline>(
         std::vector<lc::entity::LWVertex2D>{{{8,8},1},{{24,8}},{{24,24}},{{8,24}}},

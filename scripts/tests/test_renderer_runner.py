@@ -123,6 +123,9 @@ class RhiSourceSmokeInventoryTests(unittest.TestCase):
         self.assertTrue({'RenderCadTextIntegration.CadTextAlignmentAndRotatedMText',
                          'RenderCadTextIntegration.DimensionFamiliesRenderTextAndGeometry'}
                         <= runner.RHI_SOURCE_SMOKE_IDS)
+        self.assertIn('RenderBuildTest.ContinuousCadPolylineResolvesOverlapsOnce', runner.RHI_SOURCE_SMOKE_IDS)
+        commands=runner.rhi_test_commands(Path('app'),Path('reports'),{},False)
+        self.assertNotIn('RenderBuildTest',commands[0][-1])
 
 
 class RhiRunnerTests(unittest.TestCase):

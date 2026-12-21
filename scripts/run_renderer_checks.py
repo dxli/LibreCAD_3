@@ -188,7 +188,7 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderBuildTest.TextPainterRendersRetainedGlyphsInOrder',
     'RenderCadTextIntegration.CadTextAlignmentAndRotatedMText',
     'RenderCadTextIntegration.DimensionFamiliesRenderTextAndGeometry',
-    'RenderApplicationCheck.ContinuousCadPolylineResolvesOverlapsOnce',
+    'RenderBuildTest.ContinuousCadPolylineResolvesOverlapsOnce',
 })
 RHI_REQUIRED_INPUTS = frozenset({
     'lckernel/cad/geometry/geospline.cpp', 'lckernel/cad/geometry/geospline.h',
