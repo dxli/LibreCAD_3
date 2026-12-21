@@ -14,7 +14,7 @@ concurrency:
 
 # R1 native source/host matrix, not UI interaction, packaging or phase acceptance.
 # Only the vendored libdxfrw submodule builds from source, in-tree with persistence.
-# Chain Mac ARM64 jobs so hosted runner queues do not expire before acquisition.
+# Serialize Mac ARM64 jobs without blocking independent platform lanes.
 jobs:
   contracts:
     name: R1 source protocols and plan
@@ -74,8 +74,24 @@ jobs:
       python: ${{ matrix.python }}
       triplet: ${{ matrix.triplet }}
   mac-arm64-source:
+    name: R1 source (${{ matrix.contract_scope }}, MAC-ARM64, tests ${{ matrix.tests }}, all)
     needs: [contracts]
-    uses: ./.github/workflows/renderer-source-macos-arm.yml
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        tests: ['ON', 'OFF']
+        contract_scope: [libraries-core, libraries-python, cli, cli-persistence, ui, both, rhi-ui, rhi-cli, rhi-cli-persistence]
+        library_profile: [all]
+    uses: ./.github/workflows/renderer-source-profile.yml
+    with:
+      runner: macos-15
+      platform: MAC-ARM64
+      tests: ${{ matrix.tests }}
+      contract_scope: ${{ matrix.contract_scope }}
+      library_profile: ${{ matrix.library_profile }}
+      python: python
+      triplet: ''
   rhi-only-host-source:
     name: RHI-only host (${{ matrix.platform }}, ${{ matrix.scope }}, tests ${{ matrix.tests }})
     needs: [contracts]
