@@ -137,7 +137,7 @@ void RecordingAdapter::strokeCadPath(const lc::entity::CADEntity_CSPtr& entity) 
     // Publish only after the complete provider path has been validated.
     PathRecorder part(recorder_._limits);
     part.setTransform(regionState().transform);
-    detail::captureCadEntity(part,entity,recorder_._limits,detail::CadEntityPurpose::HatchPattern);
+    detail::captureCadEntity(part,entity,recorder_._limits,detail::CadEntityPurpose::Stroke);
     auto commands=std::move(part).takeCommands();
     if (commands.empty()) return;
     // Geometry already includes the CAD reflection. Stroke widths and dash

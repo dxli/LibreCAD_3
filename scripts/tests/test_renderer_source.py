@@ -3128,11 +3128,16 @@ class SourceWorkflowTests(unittest.TestCase):
         self.assertIn('platform: [LINUX-X64, LINUX-ARM64, MAC-X64, WIN-X64]',self.text)
         self.assertIn('platform: MAC-ARM64',self.text)
         source=self.text.split('  source:',1)[1].split('  mac-arm64-source:',1)[0]
-        self.assertIn('needs: [contracts]',source)
+        self.assertIn('needs: [contracts, mac-arm64-source]',source)
+        self.assertIn("if: ${{ !cancelled() && needs.contracts.result == 'success' }}",source)
         self.assertIn('max-parallel: 3',source)
         arm=self.text.split('  mac-arm64-source:',1)[1].split('  cairo-image-source:',1)[0]
         self.assertIn('needs: [contracts]',arm)
         self.assertIn('max-parallel: 1',arm)
+        for job in ('rhi-only-host-source','r4-cli-source','r3-text-source','cairo-image-source'):
+            block=re.search(r'(?ms)^  '+job+r':\n(.*?)(?=^  [\w-]+:|\Z)',self.text).group(1)
+            self.assertIn('needs: [contracts, mac-arm64-source]',block)
+            self.assertIn("if: ${{ !cancelled() && needs.contracts.result == 'success' }}",block)
         self.assertIn('R1_TESTS: ${{ inputs.tests }}',self.text)
         self.assertIn('name: renderer-r1-source-${{ inputs.contract_scope }}-${{ inputs.platform }}-tests-${{ inputs.tests }}-${{ inputs.library_profile }}',self.text)
         self.assertIn('contract_scope: [libraries-core, libraries-python, cli, cli-persistence, ui, both]',self.text)

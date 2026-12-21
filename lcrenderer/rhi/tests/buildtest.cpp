@@ -15,6 +15,7 @@
 #include "painters/pathstroke.h"
 #include "painters/pathantialias.h"
 #include "painters/pathframe.h"
+#include "painters/recordingadapter.h"
 #include <QBuffer>
 #include <QtGui/private/qshaderdescription_p.h>
 #include <future>
@@ -356,6 +357,17 @@ TEST_F(RenderBuildTest, TessellatedStrokeBoundaryFeathersAndResolvesOnce) {
     const auto opaqueImage = renderer->render(std::move(opaque).finish());
     pixel(opaqueImage,8,6,{{191,0,0,255}});
     pixel(opaqueImage,8,5,{{156,0,0,255}});
+
+    // The document adapter must resolve crossing subpaths as one paint too.
+    RecordingAdapter painter;
+    painter.new_device_size(16,16);painter.clear(0,0,0,0);
+    painter.source_rgba(1,0,0,.5);painter.line_width(4);
+    painter.move_to(2,8);painter.line_to(14,8);
+    painter.move_to(8,2);painter.line_to(8,14);painter.stroke();
+    const auto crossing=renderer->render(painter.prepareFrame());
+    ASSERT_EQ(1u,crossing.drawCount);
+    pixel(crossing,8,8,{{128,0,0,128}});
+    pixel(crossing,4,8,{{128,0,0,128}});
 }
 TEST_F(RenderBuildTest, TessellatedStrokeCapsDashesAndCurvesKeepBoundaryCoverage) {
     using namespace lc::viewer::render;

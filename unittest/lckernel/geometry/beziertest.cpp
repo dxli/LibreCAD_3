@@ -7,6 +7,7 @@
 #include "cad/math/intersectionhandler.h"
 #include "cad/geometry/geovector.h"
 #include <cmath>
+#include <array>
 
 #define PI 3.14159265
 #define TRD PI/180
@@ -52,19 +53,21 @@ TEST(SplineGeometryTest, CubicSpansMatchIndependentDeBoorEvaluation) {
     for (std::size_t span=0;span<3;++span) for (double t:{.1,.5,.9}) {
         const std::size_t k=span+3;
         const double u=knots[k]+t*(knots[k+1]-knots[k]);
-        auto d=std::vector<Coordinate>(points.begin()+span,points.begin()+span+4);
-        for (std::size_t r=1;r<=3;++r) for (std::size_t j=3;j>=r;--j) {
-            const auto i=k-3+j;
-            const double a=(u-knots[i])/(knots[i+4-r]-knots[i]);
-            d[j]=d[j-1]*(1-a)+d[j]*a;
-        }
         const auto controls=spline.bezierAt(span)->getCP();
         ASSERT_EQ(4u,controls.size());
         const double v=1-t;
-        const auto actual=controls[0]*(v*v*v)+controls[1]*(3*v*v*t)+
-                          controls[2]*(3*v*t*t)+controls[3]*(t*t*t);
-        EXPECT_NEAR(d[3].x(),actual.x(),1e-11);
-        EXPECT_NEAR(d[3].y(),actual.y(),1e-11);
+        for (bool x:{false,true}) {
+            std::array<double,4> d;
+            for (std::size_t j=0;j<4;++j) d[j]=x?points[span+j].x():points[span+j].y();
+            for (std::size_t r=1;r<=3;++r) for (std::size_t j=3;j>=r;--j) {
+                const auto i=k-3+j;
+                const double a=(u-knots[i])/(knots[i+4-r]-knots[i]);
+                d[j]=d[j-1]*(1-a)+d[j]*a;
+            }
+            const auto coord=[&](std::size_t j) { return x?controls[j].x():controls[j].y(); };
+            const double actual=coord(0)*v*v*v+3*coord(1)*v*v*t+3*coord(2)*v*t*t+coord(3)*t*t*t;
+            EXPECT_NEAR(d[3],actual,1e-11);
+        }
     }
 }
 

@@ -151,6 +151,27 @@ TEST(RecordingAdapterRegionTest, StrokeCoverageUnionsOverlappingFacesAndBoundsWo
     stroke.triangles.resize(4097);
     EXPECT_EQ("coverage-work-limit",error([&]{prepareStrokeCoverage(stroke);}));
 }
+TEST(RecordingAdapterRegionTest, CrossingStrokeSubpathsResolveAsOnePaint) {
+    RecordingAdapter painter;
+    painter.new_device_size(40,40);
+    painter.source_rgba(1,0,0,.5);painter.line_width(4);
+    painter.move_to(5,20);painter.line_to(35,20);
+    painter.move_to(20,5);painter.line_to(20,35);painter.stroke();
+    const auto frame=painter.prepareFrame();
+    ASSERT_EQ(1u,frame.draws.size());
+    EXPECT_TRUE(frame.draws.front().hasBoundaryCoverage());
+    EXPECT_NO_THROW(validateFrame(frame));
+}
+TEST(RecordingAdapterRegionTest, SelfCrossingStrokeFallsBackToUnion) {
+    RecordingAdapter painter;
+    painter.new_device_size(40,40);
+    painter.source_rgba(1,0,0,.5);painter.line_width(4);
+    painter.move_to(5,5);painter.line_to(35,35);painter.line_to(5,35);painter.line_to(35,5);painter.stroke();
+    const auto frame=painter.prepareFrame();
+    ASSERT_EQ(1u,frame.draws.size());
+    EXPECT_TRUE(frame.draws.front().hasBoundaryCoverage());
+    EXPECT_NO_THROW(validateFrame(frame));
+}
 TEST(RecordingAdapterRegionTest, ClosedClampedSplineRequiresAnExactProviderSeam) {
     lc::builder::SplineBuilder b;
     b.setLayer(std::make_shared<lc::meta::Layer>("closed"));b.setDegree(3);

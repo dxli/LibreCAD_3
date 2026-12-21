@@ -189,22 +189,14 @@ bool polylineStroke(const PathCommand& stroke, PathCommand& fill) {
 }
 }
 
-// A dimension can record several disconnected subpaths in one stroke.
-// Fill their outlines together so coverage is still resolved once per draw.
+// Multiple subpaths may overlap. Let the general stroke union resolve them.
 bool prepareLinearStrokeOutline(const PathCommand& stroke, PathCommand& fill) {
     if (stroke.operation!=PaintOperation::Stroke || !stroke.state.antialias ||
         !stroke.state.dash.empty() || stroke.path.empty()) return false;
-    std::size_t start=0;
-    PathCommand result{PaintOperation::Fill,stroke.state,{}};
-    while (start<stroke.path.size()) {
-        std::size_t end=start+1;
-        while (end<stroke.path.size() && stroke.path[end].verb!=PathVerb::Move) ++end;
-        PathCommand part{PaintOperation::Stroke,stroke.state,{}}, outline;
-        part.path.assign(stroke.path.begin()+start,stroke.path.begin()+end);
-        if (!(circleStroke(part,outline) || arcStroke(part,outline) || polylineStroke(part,outline))) return false;
-        result.path.insert(result.path.end(),outline.path.begin(),outline.path.end());
-        start=end;
-    }
+    for (std::size_t i=1;i<stroke.path.size();++i)
+        if (stroke.path[i].verb==PathVerb::Move) return false;
+    PathCommand result;
+    if (!(circleStroke(stroke,result) || arcStroke(stroke,result) || polylineStroke(stroke,result))) return false;
     fill=std::move(result);
     return true;
 }

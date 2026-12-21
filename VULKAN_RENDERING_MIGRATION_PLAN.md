@@ -10,6 +10,20 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 stroke overlap and source scheduling — 2026-12-21
+
+Crossing stroke subpaths and self-crossing offsets now use the bounded stroke
+union when an outline cannot be tessellated. CPU regressions and a native Metal
+pixel check cover single-application translucent paint. The CAD path capability
+uses a purpose name shared by ordinary strokes and hatch ink.
+
+Mac ARM64 source jobs run before the other hosted lanes to reserve capacity.
+Other lanes still run after a Mac failure, and the aggregate rejects any failed
+or skipped lane. The prior run had pre-runner cancellations and Windows spline
+test crashes. The independent spline oracle now uses scalar arithmetic. A fresh
+exact-head five-platform run is required. Legacy remains default and all
+acceptance gates remain open.
+
 ### PR #453 clamped spline knots
 
 The polynomial spline provider now uses stored clamped knot vectors when

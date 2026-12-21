@@ -8,6 +8,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <string>
 
 namespace lc { namespace viewer { namespace render {
 namespace {
@@ -63,9 +64,15 @@ Frame RecordingAdapter::prepareFrame(double pixelRatio) const {
                         geometry = geometryCache_->insert(c, prepareFill(c,FillRule::EvenOdd,{},c.inputPositionBound));
                     else {
                         PathCommand ring;
-                        if (prepareLinearStrokeOutline(c,ring))
-                            geometry = geometryCache_->insert(c, prepareFill(ring,FillRule::NonZero));
-                        else {
+                        if (prepareLinearStrokeOutline(c,ring)) {
+                            try {
+                                geometry = geometryCache_->insert(c, prepareFill(ring,FillRule::NonZero));
+                            } catch (const std::invalid_argument& e) {
+                                // A self-crossing offset contour needs the general union.
+                                if (std::string(e.what())!="unsupported-fill-topology") throw;
+                            }
+                        }
+                        if (!geometry) {
                             auto stroke=prepareStroke(c);
                             // Stroke faces may intersect without sharing edges.
                             // Resolve their union before extracting an AA boundary.
