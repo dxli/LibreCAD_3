@@ -14,7 +14,7 @@ concurrency:
 
 # R1 native source/host matrix, not UI interaction, packaging or phase acceptance.
 # Only the vendored libdxfrw submodule builds from source, in-tree with persistence.
-# Reserve hosted capacity for the serialized Mac ARM64 lane first.
+# Serialize Mac ARM64 jobs while keeping independent platform lanes available.
 jobs:
   contracts:
     name: R1 source protocols and plan
@@ -29,8 +29,7 @@ jobs:
       - run: python3 -B scripts/validate_renderer_inventory.py --cases unittest/rendering/renderer_cases.json
   source:
     name: R1 source (${{ matrix.contract_scope }}, ${{ matrix.platform }}, tests ${{ matrix.tests }}, ${{ matrix.library_profile }})
-    needs: [contracts, mac-arm64-source]
-    if: ${{ !cancelled() && needs.contracts.result == 'success' }}
+    needs: [contracts]
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -86,7 +85,7 @@ jobs:
         library_profile: [all]
     uses: ./.github/workflows/renderer-source-profile.yml
     with:
-      runner: macos-26
+      runner: macos-15
       platform: MAC-ARM64
       tests: ${{ matrix.tests }}
       contract_scope: ${{ matrix.contract_scope }}
@@ -95,8 +94,7 @@ jobs:
       triplet: ''
   rhi-only-host-source:
     name: RHI-only host (${{ matrix.platform }}, ${{ matrix.scope }}, tests ${{ matrix.tests }})
-    needs: [contracts, mac-arm64-source]
-    if: ${{ !cancelled() && needs.contracts.result == 'success' }}
+    needs: [contracts]
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -130,8 +128,7 @@ jobs:
       triplet: ${{ matrix.triplet }}
   r4-cli-source:
     name: R4 CLI source (${{ matrix.platform }}, ${{ matrix.scope }})
-    needs: [contracts, mac-arm64-source]
-    if: ${{ !cancelled() && needs.contracts.result == 'success' }}
+    needs: [contracts]
     strategy:
       fail-fast: false
       matrix:
@@ -157,8 +154,7 @@ jobs:
       triplet: ${{ matrix.triplet }}
   r3-text-source:
     name: R3 text source (${{ matrix.platform }})
-    needs: [contracts, mac-arm64-source]
-    if: ${{ !cancelled() && needs.contracts.result == 'success' }}
+    needs: [contracts]
     strategy:
       fail-fast: false
       matrix:
@@ -181,8 +177,7 @@ jobs:
   cairo-image-source:
     name: Cairo image source regression (Linux x64)
     runs-on: ubuntu-26.04
-    needs: [contracts, mac-arm64-source]
-    if: ${{ !cancelled() && needs.contracts.result == 'success' }}
+    needs: [contracts]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683

@@ -17,14 +17,12 @@ union when an outline cannot be tessellated. CPU regressions and a native Metal
 pixel check cover single-application translucent paint. The CAD path capability
 uses a purpose name shared by ordinary strokes and hatch ink.
 
-Mac ARM64 source jobs run before the other hosted lanes to reserve capacity.
-The ARM64 lane uses macOS 26 after macOS 15 jobs expired before runner
-assignment. The pinned Qt SDK and native device checks remain unchanged.
-Other lanes still run after a Mac failure, and the aggregate rejects any failed
-or skipped lane. The prior run had pre-runner cancellations and Windows spline
-test crashes. The independent spline oracle now uses scalar arithmetic. A fresh
-exact-head five-platform run is required. Legacy remains default and all
-acceptance gates remain open.
+Mac ARM64 source jobs run serially alongside independent platform lanes. Both
+macOS 15 and 26 jobs have expired before runner assignment, including when
+other lanes were held back. Keep the other platforms available for validation.
+The independent spline oracle uses scalar arithmetic after Windows test crashes.
+The aggregate rejects failed or skipped lanes. A fresh exact-head five-platform
+run is required. Legacy remains default and all acceptance gates remain open.
 
 ### PR #453 clamped spline knots
 
