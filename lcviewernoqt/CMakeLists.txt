@@ -44,6 +44,8 @@ painters/pathtransform.cpp
 painters/pathgeometry.cpp
 painters/pathdash.cpp
 painters/pathstroke.cpp
+painters/strokecoverage.cpp
+painters/strokecoverage_p.h
 painters/pathoutline.cpp
 painters/pathoutline.h
 painters/pathantialias.cpp
@@ -151,6 +153,7 @@ painters/pathfill.h
 painters/pathhatch.h
 painters/pathhatchtile.h
 painters/cadentitypath_p.h
+painters/cadpathpainter.h
 painters/regiongeometry.h
 painters/regionpainter.h
 painters/regiongradient.h
@@ -279,7 +282,7 @@ if(WITH_UNITTESTS)
             painters/renderlimits.h painters/coverageboundary.h painters/renderframe.h painters/imagepixels.h painters/rendersnapshot.h painters/pathtransform.h painters/pathcommand.h painters/pathrecordinglimits.h painters/pathrecorder.h painters/pathgeometry.h
             painters/pathgeometry_curve.h painters/pathcap.h painters/pathdash.h painters/pathstroke.h painters/pathantialias.h painters/pathfill.h
             painters/pathcoverage.h painters/pathoutline.h
-            painters/pathhatch.h painters/pathhatchtile.h painters/regiongeometry.h painters/regiongradient.h painters/regionhatch.h painters/regionpainter.h painters/pathpoint.h painters/pathgradient.h
+            painters/pathhatch.h painters/pathhatchtile.h painters/regiongeometry.h painters/regiongradient.h painters/regionhatch.h painters/regionpainter.h painters/cadpathpainter.h painters/pathpoint.h painters/pathgradient.h
             painters/pathframe.h painters/readback.h painters/recordingadapter.h painters/rendererchoice.h painters/textunicode.h painters/glyphatlas.h documentcanvas.h lcdrawoptions.h)
         string(MAKE_C_IDENTIFIER "${LC_CPU_HEADER}" _cpu_header_name)
         set(_cpu_header_source "${CMAKE_CURRENT_BINARY_DIR}/cpu-headers/${_cpu_header_name}.cpp")

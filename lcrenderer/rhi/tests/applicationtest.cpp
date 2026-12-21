@@ -8,6 +8,8 @@
 #include <cad/primitive/image.h>
 #include <cad/primitive/mtext.h>
 #include <drawitems/lcvtext.h>
+#include <drawitems/lclwpolyline.h>
+#include <cad/primitive/lwpolyline.h>
 #include <drawitems/lcvmtext.h>
 #include <lcdrawoptions.h>
 #include <cad/geometry/geoarea.h>
@@ -27,6 +29,24 @@ using namespace lc::rhi::test;
 // Exercise the real DocumentCanvas through the production document painter.
 using RenderApplicationCheck = lc::rhi::test::RenderBuildTest;
 using RenderCadTextIntegration = lc::rhi::test::RenderBuildTest;
+TEST_F(RenderApplicationCheck, ContinuousCadPolylineResolvesOverlapsOnce) {
+    using P=lc::geo::Coordinate;
+    auto poly=std::make_shared<lc::entity::LWPolyline>(
+        std::vector<lc::entity::LWVertex2D>{{{8,8},1},{{24,8}},{{24,24}},{{8,24}}},
+        0,0,0,true,P{0,0,1},std::make_shared<lc::meta::Layer>("poly"));
+    auto painter=lc::rhi::createDocumentPainter();
+    painter->new_device_size(40,40);painter->clear(0,0,0);painter->translate(0,40);
+    painter->source_rgba(1,0,0,.5);painter->line_width(3);
+    lc::viewer::LCLWPolyline(poly).draw(*painter,{},lc::geo::Area());
+    const auto frame=painter->prepareFrame();
+    ASSERT_EQ(1u,frame.draws.size());
+    const auto image=renderer->render(frame);
+    ASSERT_TRUE(image.targetReady);
+    const auto red=[&](int x,int y) {return image.rgba[(y*40+x)*4];};
+    EXPECT_NEAR(128,red(24,16),2); // Straight segment
+    EXPECT_NEAR(128,red(23,15),2); // Joined corner, no second blend
+    EXPECT_EQ(0,red(35,35));
+}
 TEST_F(RenderApplicationCheck, RecordedGeometryCacheMatchesFreshPixels) {
     auto painter=lc::rhi::createDocumentPainter();
     auto fresh=lc::rhi::createDocumentPainter();

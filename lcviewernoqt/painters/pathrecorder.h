@@ -73,7 +73,7 @@ public:
     void antialias(bool enabled) { _state.antialias = enabled; }
 private:
     friend class RecordingAdapter;
-    void recordDeviceFill(PathCommand command);
+    void recordDeviceCommand(PathCommand command);
     void resetAfterTransfer();
     void reserveElements(std::size_t additional) const;
     void recordCommand(PathCommand command);

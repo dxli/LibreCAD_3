@@ -1,5 +1,6 @@
 #include "lcvspline.h"
 #include "../painters/lcpainter.h"
+#include "../painters/cadpathpainter.h"
 #include "../lcdrawoptions.h"
 
 using namespace lc::viewer;
@@ -10,7 +11,12 @@ LCVSpline::LCVSpline(const lc::entity::Spline_CSPtr& spline) :
 }
 
 void LCVSpline::draw(LcPainter &painter, const LcDrawOptions &options, const lc::geo::Area &rect) const {
-
+    if (autostroke()) {
+        if (auto* paths=dynamic_cast<CadPathPainter*>(&painter)) {
+            paths->strokeCadPath(_spline);
+            return;
+        }
+    }
     auto bezlist = _spline->beziers();
 
     for(const auto &bezier: bezlist) {

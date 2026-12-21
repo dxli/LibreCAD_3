@@ -2,6 +2,7 @@
 #include <documentcanvas.h>
 #include "lclwpolyline.h"
 #include "../painters/lcpainter.h"
+#include "../painters/cadpathpainter.h"
 #include "../lcdrawoptions.h"
 #include "cad/primitive/arc.h"
 #include "cad/primitive/line.h"
@@ -86,6 +87,17 @@ void LCLWPolyline::drawStoke(LcPainter &painter, const LcDrawOptions &options, c
 }
 
 void LCLWPolyline::draw(LcPainter &painter, const LcDrawOptions &options, const lc::geo::Area &rect) const {
+    if (autostroke() && _polyLine->width()==0) {
+        if (auto* paths=dynamic_cast<CadPathPainter*>(&painter)) {
+            bool thin=true;
+            for (const auto& v:_polyLine->vertex())
+                if (v.startWidth()!=0 || v.endWidth()!=0) { thin=false; break; }
+            if (thin) {
+                paths->strokeCadPath(_polyLine);
+                return;
+            }
+        }
+    }
     if(autostroke()) { // We are in rendering
         drawStoke(painter, options, rect);
     } else { // We need shape only

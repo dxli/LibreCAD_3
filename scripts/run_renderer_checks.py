@@ -188,6 +188,7 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderBuildTest.TextPainterRendersRetainedGlyphsInOrder',
     'RenderCadTextIntegration.CadTextAlignmentAndRotatedMText',
     'RenderCadTextIntegration.DimensionFamiliesRenderTextAndGeometry',
+    'RenderApplicationCheck.ContinuousCadPolylineResolvesOverlapsOnce',
 })
 RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/drawitems/lcimage.cpp', 'lcviewernoqt/drawitems/lcimage.h',
@@ -220,7 +221,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/painters/coverageboundary.cpp', 'lcviewernoqt/painters/coverageboundary.h',
     'lcviewernoqt/painters/pathfill.cpp', 'lcviewernoqt/painters/pathframe.cpp', 'lcviewernoqt/painters/pathframe.h',
     'lcviewernoqt/painters/recordingadapter.cpp', 'lcviewernoqt/painters/recordingadapter.h',
-    'lcviewernoqt/painters/regionpainter.h', 'lcviewernoqt/painters/regiongeometry.cpp',
+    'lcviewernoqt/painters/regionpainter.h', 'lcviewernoqt/painters/cadpathpainter.h', 'lcviewernoqt/painters/regiongeometry.cpp',
     'lcviewernoqt/drawitems/lcvhatch.cpp',
     'lcviewernoqt/painters/readback.cpp', 'lcviewernoqt/painters/readback.h',
     'lcviewernoqt/painters/recordingassets.cpp', 'lcviewernoqt/painters/recordingframe.cpp',
@@ -240,6 +241,7 @@ RHI_REQUIRED_INPUTS = frozenset({
     'lcviewernoqt/painters/pathrecorder.h', 'lcviewernoqt/painters/pathpoint.h',
     'lcviewernoqt/painters/renderlimits.h',
     'lcviewernoqt/painters/pathstroke.cpp',
+    'lcviewernoqt/painters/strokecoverage.cpp', 'lcviewernoqt/painters/strokecoverage_p.h',
     'lcviewernoqt/painters/pathoutline.cpp', 'lcviewernoqt/painters/pathoutline.h',
     'lcviewernoqt/painters/geometrycache.h', 'lcviewernoqt/painters/geometrycache.cpp',
     'lcviewernoqt/painters/textunicode.h', 'lcviewernoqt/painters/textunicode.cpp',
@@ -860,7 +862,7 @@ CPU_PUBLIC_HEADERS=('painters/lcpainter.h','painters/createpainter.h','painters/
     'painters/pathpoint.h','painters/pathgradient.h','painters/readback.h','painters/textunicode.h','painters/glyphatlas.h',
     'painters/pathcoverage.h','painters/pathoutline.h',
     'painters/pathgeometry_curve.h','painters/pathcap.h','painters/pathdash.h','painters/pathstroke.h','painters/pathantialias.h','painters/pathfill.h','painters/pathhatch.h','painters/pathhatchtile.h',
-    'painters/regiongeometry.h','painters/regiongradient.h','painters/regionhatch.h','painters/regionpainter.h','painters/pathframe.h','painters/recordingadapter.h','painters/rendererchoice.h','documentcanvas.h','lcdrawoptions.h')
+    'painters/regiongeometry.h','painters/regiongradient.h','painters/regionhatch.h','painters/regionpainter.h','painters/cadpathpainter.h','painters/pathframe.h','painters/recordingadapter.h','painters/rendererchoice.h','documentcanvas.h','lcdrawoptions.h')
 CPU_HEADER_TEMPLATE='unittest/lcviewernoqt/cpu_headercheck.cpp.in'
 
 

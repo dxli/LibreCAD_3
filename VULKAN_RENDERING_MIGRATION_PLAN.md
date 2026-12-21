@@ -10,6 +10,18 @@ R0 evidence and decision records remain incomplete; provisional R1/R2 work below
 does not satisfy those gates or change production factories/defaults. Preserve
 this checkout's unrelated changes; distinguish it from published candidates.
 
+### PR #453 continuous CAD strokes — 2026-12-21
+
+The document painter records thin polylines and polynomial spline spans as
+continuous strokes. Dash phase and joins persist across segments. The legacy
+drawable path remains unchanged. The RHI document adapter unions overlapping
+stroke faces before extracting the antialias boundary, using a bounded integer
+polygon sweep and charging its quantization error to the pixel budget. Large
+or excessively complex unions report a diagnostic. The low-level frame API
+continues to require a valid triangle partition for antialias boundary extraction.
+Local native Metal pixel and CPU regressions pass. Five-platform CI must be
+refreshed for this revision. Legacy stays default and all acceptance gates remain open.
+
 ### PR #453 CAD hatch coverage and text state — 2026-12-21
 
 Nested inserts resolve ByBlock styles through their owning insert and layer

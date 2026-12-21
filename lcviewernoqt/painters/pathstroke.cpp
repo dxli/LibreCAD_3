@@ -312,10 +312,14 @@ PreparedStroke prepareStroke(const PathCommand& command, StrokeStyle style, Stro
         Transform inverse;const Point x=command.state.transform.inverseDistance({1,0}),y=command.state.transform.inverseDistance({0,1});
         inverse.xx=x.x;inverse.yx=x.y;inverse.xy=y.x;inverse.yy=y.y;
         CurveMetrics metrics;metrics.physicalRadius=b.radius*b.stretch;
+        // Leave room for stroke rounding and GPU packing in the shared
+        // quarter-pixel budget, including when dash lengths are approximate.
+        metrics.normalError=1.0/64;
         metrics.dashed=!b.dash.values.empty();
         if (b.model) metrics.tangent=inverse;
         if (!b.dash.values.empty() && !command.state.dashScaled) {metrics.length=inverse;metrics.lengthScale=b.dashStretch;}
-        CurveLimits curveLimits;curveLimits.vertices=limits.vertices;curveLimits.work=limits.work;curveLimits.lengthError=1.0/64;
+        CurveLimits curveLimits;curveLimits.vertices=limits.vertices;curveLimits.work=limits.work;
+        curveLimits.positionError=1.0/32;curveLimits.lengthError=1.0/64;
         auto flat=flatten(command,curveLimits,metrics);b.result.visited=flat.visited;
         curvePosition=flat.positionBound;curveNormal=flat.normalBound;
         if (!b.dash.values.empty()) b.roundDistance((flat.lengthUpper-flat.lengthLower)*metrics.lengthScale);

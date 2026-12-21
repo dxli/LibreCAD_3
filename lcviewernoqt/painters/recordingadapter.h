@@ -1,5 +1,6 @@
 #pragma once
 #include "lcpainter.h"
+#include "cadpathpainter.h"
 #include "regionpainter.h"
 #include "pathframe.h"
 #include "pathgradient.h"
@@ -17,7 +18,7 @@ class PathGeometryCache;
 struct PathCacheStats { std::size_t hits = 0, misses = 0, evictions = 0; };
 // Provisional CPU path adapter. Coordinates are target pixels after the current
 // transform. Asset and readback operations require a host and fail explicitly.
-class RecordingAdapter : public LcPainter, public RegionPainter {
+class RecordingAdapter : public LcPainter, public RegionPainter, public CadPathPainter {
 public:
     using ImageResolver = std::function<std::shared_ptr<const ImagePixels>(const std::string&)>;
     enum class Coordinates { Device, Cad };
@@ -83,6 +84,7 @@ public:
     void pattern_destroy(long id) override;
     void fill() override;
     void fillRegion(const lc::geo::Region& region) override;
+    void strokeCadPath(const std::shared_ptr<const lc::entity::CADEntity>& entity) override;
     bool hatchRegion(const lc::geo::Region& region, const lc::objects::Pattern& pattern,
                      double scale, double angle) override;
     void point(double x,double y,double size,bool device) override;

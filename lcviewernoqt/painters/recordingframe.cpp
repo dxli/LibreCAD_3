@@ -3,6 +3,7 @@
 #include "pathfill.h"
 #include "pathstroke.h"
 #include "pathoutline.h"
+#include "strokecoverage_p.h"
 #include "regionhatch.h"
 #include <cmath>
 #include <limits>
@@ -64,10 +65,17 @@ Frame RecordingAdapter::prepareFrame(double pixelRatio) const {
                         PathCommand ring;
                         if (prepareLinearStrokeOutline(c,ring))
                             geometry = geometryCache_->insert(c, prepareFill(ring,FillRule::NonZero));
-                        else geometry = geometryCache_->insert(c, prepareStroke(c));
+                        else {
+                            auto stroke=prepareStroke(c);
+                            // Stroke faces may intersect without sharing edges.
+                            // Resolve their union before extracting an AA boundary.
+                            if (c.state.antialias && c.operation==PaintOperation::Stroke)
+                                geometry=geometryCache_->insert(c,prepareStrokeCoverage(stroke));
+                            else geometry=geometryCache_->insert(c,std::move(stroke));
+                        }
                     }
                 }
-                std::visit([&](const auto& mesh) { builder.append(mesh, c.state.rgba); }, *geometry);
+                std::visit([&](const auto& mesh) { builder.append(mesh,c.state.rgba); }, *geometry);
             } catch (const std::exception& e) {
                 throw std::runtime_error("draw " + std::to_string(i) + " (" +
                     std::to_string(c.path.size()) + " path elements, operation " +

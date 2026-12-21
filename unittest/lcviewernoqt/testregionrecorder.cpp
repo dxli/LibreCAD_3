@@ -5,6 +5,7 @@
 #include "painters/pathhatchtile.h"
 #include "painters/pathrecorder.h"
 #include "painters/recordingadapter.h"
+#include "painters/strokecoverage_p.h"
 #include "drawitems/lcvhatch.h"
 #include "drawitems/lcvinsert.h"
 #include "cad/builders/insert.h"
@@ -17,6 +18,9 @@
 #include "cad/primitive/point.h"
 #include "cad/primitive/image.h"
 #include "drawitems/lcimage.h"
+#include "drawitems/lcvspline.h"
+#include "drawitems/lclwpolyline.h"
+#include "cad/primitive/lwpolyline.h"
 #include "cad/objects/pattern.h"
 #include <boost/multiprecision/cpp_bin_float.hpp>
 #include <cmath>
@@ -101,6 +105,46 @@ TEST(RecordingAdapterRegionTest, MissingCadImageReportsFailureBeforeDrawingOutli
         EXPECT_STREQ("image-unavailable: missing.png",e.what());
     }
     EXPECT_TRUE(painter.recorder().commands().empty());
+}
+TEST(RecordingAdapterRegionTest, CadPathsKeepOneStrokeAcrossSplineSpansAndPolylineBulges) {
+    auto s=spline(3,{{0,0},{1,2},{2,3},{3,4},{4,3},{5,2},{6,0}});
+    ASSERT_GT(s->bezierCount(),1u);
+    auto poly=std::make_shared<lc::entity::LWPolyline>(
+        std::vector<lc::entity::LWVertex2D>{{{0,0},1},{{4,0}},{{4,4}}},
+        0,0,0,true,Coordinate{0,0,1},std::make_shared<lc::meta::Layer>("path"));
+    RecordingAdapter painter({},RecordingAdapter::Coordinates::Cad);
+    painter.new_device_size(40,40);
+    const double dash[]={3,2};painter.set_dash(dash,2,1,true);
+    painter.move_to(20,20);painter.line_to(21,20);
+    lc::viewer::LCVSpline(s).draw(painter,{},lc::geo::Area());
+    lc::viewer::LCLWPolyline(poly).draw(painter,{},lc::geo::Area());
+    const auto& commands=painter.recorder().commands();
+    ASSERT_EQ(2u,commands.size());
+    EXPECT_EQ(s->bezierCount()+1,commands[0].path.size());
+    EXPECT_EQ(PathVerb::Move,commands[0].path.front().verb);
+    for (std::size_t i=1;i<commands[0].path.size();++i)
+        EXPECT_EQ(PathVerb::Cubic,commands[0].path[i].verb);
+    EXPECT_EQ(PathVerb::Close,commands[1].path.back().verb);
+    EXPECT_EQ(2u,painter.recorder().path().size());
+    EXPECT_EQ(std::vector<double>({3,2}),commands[1].state.dash);
+    EXPECT_NO_THROW(validateFrame(painter.prepareFrame()));
+    painter.clear(0,0,0);painter.set_dash(nullptr,0,0,false);
+    lc::viewer::LCLWPolyline(poly).draw(painter,{},lc::geo::Area());
+    EXPECT_NO_THROW(validateFrame(painter.prepareFrame()));
+}
+TEST(RecordingAdapterRegionTest, StrokeCoverageUnionsOverlappingFacesAndBoundsWork) {
+    PreparedStroke stroke;
+    const auto square=[&](double x) {
+        stroke.triangles.push_back({Point{x,0},Point{x+4,0},Point{x+4,4}});
+        stroke.triangles.push_back({Point{x,0},Point{x+4,4},Point{x,4}});
+    };
+    square(0);square(2);
+    const auto unioned=prepareStrokeCoverage(stroke);
+    EXPECT_NEAR(24,area(unioned),1e-9);
+    EXPECT_TRUE(covers(unioned,{3,2}));EXPECT_FALSE(covers(unioned,{7,2}));
+    EXPECT_LE(unioned.positionBound,.25);
+    stroke.triangles.resize(4097);
+    EXPECT_EQ("coverage-work-limit",error([&]{prepareStrokeCoverage(stroke);}));
 }
 TEST(RecordingAdapterRegionTest, SolidHatchDrawableUsesCadBoundaryAndHoles) {
     auto hatch=std::make_shared<lc::entity::Hatch>(lc::meta::Layer_CSPtr{});

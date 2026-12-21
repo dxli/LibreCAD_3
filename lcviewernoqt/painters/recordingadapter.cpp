@@ -1,6 +1,7 @@
 #include "recordingadapter.h"
 #include "geometrycache.h"
 #include "regiongeometry.h"
+#include "cadentitypath_p.h"
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
@@ -109,7 +110,7 @@ void RecordingAdapter::fillRegion(const lc::geo::Region& region) {
     recorded.boundary.inputPositionBound = recorded.positionBound;
     room(sources_);
     const auto count = recorder_.commands().size();
-    recorder_.recordDeviceFill(std::move(recorded.boundary));
+    recorder_.recordDeviceCommand(std::move(recorded.boundary));
     if (recorder_.commands().size() != count) sources_.push_back(source_);
 }
 bool RecordingAdapter::hatchRegion(const lc::geo::Region& region,const lc::objects::Pattern& pattern,
@@ -125,10 +126,26 @@ bool RecordingAdapter::hatchRegion(const lc::geo::Region& region,const lc::objec
     room(sources_);
     const auto index=recorder_.commands().size();
     auto entry=hatches_.emplace(index,HatchCommand{std::move(tile),scale,angle,regionCommand.visited});
-    try { recorder_.recordDeviceFill(std::move(regionCommand.boundary)); }
+    try { recorder_.recordDeviceCommand(std::move(regionCommand.boundary)); }
     catch (...) { hatches_.erase(entry.first); throw; }
     sources_.push_back({});
     return true;
+}
+void RecordingAdapter::strokeCadPath(const lc::entity::CADEntity_CSPtr& entity) {
+    if (source_) unavailable();
+    // Capture in the same device coordinates as ordinary CAD painter calls.
+    // Publish only after the complete provider path has been validated.
+    PathRecorder part(recorder_._limits);
+    part.setTransform(regionState().transform);
+    detail::captureCadEntity(part,entity,recorder_._limits,detail::CadEntityPurpose::HatchPattern);
+    auto commands=std::move(part).takeCommands();
+    if (commands.empty()) return;
+    // Geometry already includes the CAD reflection. Stroke widths and dash
+    // metrics use the painter's transform, just as for ordinary path calls.
+    commands.front().state=recorder_.state();
+    room(sources_);
+    recorder_.recordDeviceCommand(std::move(commands.front()));
+    sources_.push_back({});
 }
 void RecordingAdapter::point(double x,double y,double size,bool device) {
     if (source_) unavailable();
