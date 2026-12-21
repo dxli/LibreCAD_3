@@ -116,7 +116,7 @@ class CaseObservationTests(unittest.TestCase):
 class RhiSourceSmokeInventoryTests(unittest.TestCase):
     def test_smoke_ids_use_the_device_fixture(self):
         self.assertTrue(runner.RHI_SOURCE_SMOKE_IDS)
-        self.assertTrue(all(name.startswith(('RenderBuildTest.', 'RenderCadTextIntegration.'))
+        self.assertTrue(all(name.startswith(('RenderBuildTest.', 'RenderCadTextIntegration.', 'RenderApplicationCheck.'))
                             for name in runner.RHI_SOURCE_SMOKE_IDS))
 
     def test_cad_drawable_smoke_is_required_for_source_builds(self):

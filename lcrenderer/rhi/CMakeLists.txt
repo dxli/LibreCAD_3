@@ -89,6 +89,7 @@ function(lc_configure_renderer_identity)
         lcviewernoqt/cmake/RendererOptions.cmake lcviewernoqt/painters/renderframe.cpp
         lcviewernoqt/painters/renderframe.h lcviewernoqt/painters/rendersnapshot.h lcviewernoqt/painters/imagepixels.h
         lcviewernoqt/painters/recordingadapter.cpp lcviewernoqt/painters/recordingadapter.h lcviewernoqt/painters/regionpainter.h
+        lcviewernoqt/painters/cadpathpainter.h lcviewernoqt/painters/strokecoverage.cpp lcviewernoqt/painters/strokecoverage_p.h
         lcviewernoqt/painters/regiongeometry.cpp lcviewernoqt/drawitems/lcvhatch.cpp
         lcviewernoqt/drawitems/lcvtext.cpp lcviewernoqt/drawitems/lcvmtext.cpp lcviewernoqt/drawitems/lcdimension.cpp
         lcviewernoqt/drawitems/lcvinsert.cpp lcviewernoqt/drawitems/lcvinsert.h
