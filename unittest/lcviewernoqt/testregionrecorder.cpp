@@ -187,6 +187,45 @@ TEST(RecordingAdapterRegionTest, NestedInsertsPreserveOffsetsAndRejectCycles) {
     }
     doc->removeEntity(nested);doc->removeEntity(segment);
 }
+TEST(RecordingAdapterRegionTest, NestedInsertsResolveBlockAndLayerStyles) {
+    using namespace lc::meta;
+    auto doc=std::make_shared<lc::storage::DocumentImpl>(std::make_shared<lc::storage::StorageManagerImpl>());
+    auto zero=doc->layerByName("0");
+    auto layer=std::make_shared<Layer>("red",MetaLineWidthByValue(3),lc::Color(255,0,0));
+    auto a=std::make_shared<Block>("style-a",Coordinate{}), b=std::make_shared<Block>("style-b",Coordinate{});
+    auto byBlock=MetaInfo::create();
+    byBlock->add(std::make_shared<MetaColorByBlock>());
+    byBlock->add(std::make_shared<MetaLineWidthByBlock>());
+    byBlock->add(std::make_shared<DxfLinePatternByBlock>());
+    auto explicitStyle=MetaInfo::create();
+    explicitStyle->add(std::make_shared<MetaColorByValue>(0,255,0));
+    explicitStyle->add(std::make_shared<MetaLineWidthByValue>(4));
+    explicitStyle->add(std::make_shared<DxfLinePatternByValue>("dash","",std::vector<double>{5,-3},8));
+    auto makeInsert=[&](Block_CSPtr target,Block_CSPtr owner,Layer_CSPtr l,MetaInfo_CSPtr style) {
+        lc::builder::InsertBuilder builder;
+        builder.setDocument(doc);builder.setDisplayBlock(target);builder.setBlock(owner);
+        builder.setLayer(l);builder.setMetaInfo(style);builder.setCoordinate({0,0});return builder.build();
+    };
+    auto inherited=std::make_shared<lc::entity::Line>(Coordinate{1,1},Coordinate{8,1},zero,byBlock,b);
+    auto onZero=std::make_shared<lc::entity::Line>(Coordinate{1,3},Coordinate{8,3},zero,nullptr,b);
+    auto nested=makeInsert(b,a,zero,byBlock);
+    doc->insertEntity(inherited);doc->insertEntity(onZero);doc->insertEntity(nested);
+    auto root=makeInsert(a,{},layer,explicitStyle);
+    auto canvas=std::make_shared<lc::viewer::DocumentCanvas>(doc);
+    RecordingAdapter painter({},RecordingAdapter::Coordinates::Cad);
+    painter.new_device_size(30,30);
+    canvas->drawEntity(painter,std::make_shared<lc::viewer::LCVInsert>(root));
+    const auto& commands=painter.recorder().commands();
+    ASSERT_EQ(2u,commands.size());
+    EXPECT_DOUBLE_EQ(0,commands[0].state.rgba[0]);EXPECT_DOUBLE_EQ(1,commands[0].state.rgba[1]);
+    EXPECT_DOUBLE_EQ(6,commands[0].state.lineWidth);
+    EXPECT_EQ(std::make_shared<DxfLinePatternByValue>("dash","",std::vector<double>{5,-3},8)->lcPattern(4),
+              commands[0].state.dash);
+    EXPECT_DOUBLE_EQ(1,commands[1].state.rgba[0]);EXPECT_DOUBLE_EQ(0,commands[1].state.rgba[1]);
+    EXPECT_DOUBLE_EQ(4.5,commands[1].state.lineWidth);
+    EXPECT_TRUE(commands[1].state.dash.empty());
+    doc->removeEntity(nested);doc->removeEntity(onZero);doc->removeEntity(inherited);
+}
 TEST(RecordingAdapterRegionTest, SharedNestedBlocksHaveBoundedExactBounds) {
     auto doc=std::make_shared<lc::storage::DocumentImpl>(std::make_shared<lc::storage::StorageManagerImpl>());
     auto layer=doc->layerByName("0");

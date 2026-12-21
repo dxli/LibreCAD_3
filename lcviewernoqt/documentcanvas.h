@@ -31,6 +31,12 @@ enum PainterType {
     VIEWER_FOREGROUND
 };
 
+// Stack-local context for resolving ByBlock and layer 0 through nested inserts.
+struct InsertContext {
+    lc::entity::Insert_CSPtr entity;
+    const InsertContext* parent = nullptr;
+};
+
 
 class DocumentCanvas : public std::enable_shared_from_this<DocumentCanvas> {
 public:
@@ -55,7 +61,7 @@ public:
      * @param insert Insert entity if we are rendering a bloc
      */
     void drawEntity(LcPainter& painter, const LCVDrawItem_CSPtr& drawable,
-                    const lc::entity::Insert_CSPtr& insert = nullptr);
+                    const InsertContext* insert = nullptr);
 
     /**
     * @brief drawCachedEntity
@@ -64,7 +70,7 @@ public:
     * @param insert Insert entity if we are rendering a bloc
     */
     void drawCachedEntity(LcPainter& painter, const LCVDrawItem_CSPtr& drawable,
-                          const lc::entity::Insert_CSPtr& insert = nullptr);
+                          const InsertContext* insert = nullptr);
 
     /**
      * @brief cacheEntity
@@ -74,7 +80,7 @@ public:
      * @param insert Insert entity if we are rendering a bloc
      */
     void cacheEntity(unsigned long id, const LCVDrawItem_CSPtr& drawable,
-                     const lc::entity::Insert_CSPtr& insert = nullptr);
+                     const InsertContext* insert = nullptr);
 
     /**
      * @brief autoScale
@@ -272,16 +278,16 @@ private:
 
     void on_commitProcessEvent(const lc::event::CommitProcessEvent&);
 
-    double drawWidth(const lc::entity::CADEntity_CSPtr& entity, const lc::entity::Insert_CSPtr& insert);
+    double drawWidth(const lc::entity::CADEntity_CSPtr& entity, const InsertContext* insert);
 
     std::vector<double> drawLinePattern(
         const lc::entity::CADEntity_CSPtr& entity,
-        const lc::entity::Insert_CSPtr& insert,
+        const InsertContext* insert,
         double width
     );
 
     lc::Color drawColor(const lc::entity::CADEntity_CSPtr& entity,
-                        const lc::entity::Insert_CSPtr& insert,
+                        const InsertContext* insert,
                         bool selected);
 
     // Original document

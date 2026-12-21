@@ -109,12 +109,12 @@ void LCVInsert::draw(lc::viewer::LcPainter& _painter, const lc::viewer::LcDrawOp
     }
 }
 
-void LCVInsert::draw(const DocumentCanvas_SPtr& docCanvas, LcPainter& painter) const {
+void LCVInsert::draw(const DocumentCanvas_SPtr& docCanvas, LcPainter& painter, const InsertContext* parent) const {
     refresh();if (!canDrawInsert(_error,painter)) return;
-    auto shared = _insert->shared_from_this();
+    const InsertContext context{_insert,parent};
 
     for(auto entity : _entities) {
-        docCanvas->drawEntity(painter, entity.second, shared);
+        docCanvas->drawEntity(painter, entity.second, &context);
     }
 }
 

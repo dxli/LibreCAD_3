@@ -300,88 +300,63 @@ void DocumentCanvas::render(LcPainter& painter, PainterType type) {
     }
 }
 
-double DocumentCanvas::drawWidth(const lc::entity::CADEntity_CSPtr& entity, const lc::entity::Insert_CSPtr& insert) {
-    auto entityLineWidth = entity->metaInfo<lc::meta::MetaLineWidth>(lc::meta::MetaLineWidthByValue::LCMETANAME());
-    auto entityLineWidthByValue = std::dynamic_pointer_cast<const lc::meta::MetaLineWidthByValue>(entityLineWidth);
+namespace {
+// Resolve layer 0 through the containing inserts. Other layers retain their
+// own properties even when the insert is on a different layer.
+lc::meta::Layer_CSPtr effectiveLayer(const lc::entity::CADEntity_CSPtr& entity,
+                                    const InsertContext* parent) {
+    auto layer = entity->layer();
+    while (parent && (!layer || layer->name() == "0")) {
+        layer = parent->entity->layer();
+        parent = parent->parent;
+    }
+    return layer;
+}
 
-    if (entityLineWidthByValue != nullptr) {
-        return entityLineWidthByValue->width();
+template<class ByBlock, class Base>
+lc::entity::CADEntity_CSPtr styleOwner(lc::entity::CADEntity_CSPtr entity,
+                                     const InsertContext*& parent, const std::string& key) {
+    while (parent && std::dynamic_pointer_cast<const ByBlock>(entity->metaInfo<Base>(key))) {
+        entity = parent->entity;
+        parent = parent->parent;
     }
-    else if(insert != nullptr &&
-            std::dynamic_pointer_cast<const lc::meta::MetaLineWidthByBlock>(entityLineWidth) != nullptr) {
-        auto insertLW = insert->metaInfo<lc::meta::MetaLineWidthByValue>(lc::meta::MetaLineWidth::LCMETANAME());
+    return entity;
+}
+}
 
-        if(insertLW != nullptr) {
-            return insertLW->width();
-        }
-        else {
-            return insert->layer()->lineWidth().width();
-        }
-    }
-    else {
-        return entity->layer()->lineWidth().width();
-    }
+double DocumentCanvas::drawWidth(const lc::entity::CADEntity_CSPtr& entity, const InsertContext* insert) {
+    using namespace lc::meta;
+    auto owner = styleOwner<MetaLineWidthByBlock,MetaLineWidth>(
+        entity, insert, MetaLineWidth::LCMETANAME());
+    auto value = owner->metaInfo<MetaLineWidthByValue>(MetaLineWidth::LCMETANAME());
+    auto layer = effectiveLayer(owner,insert);
+    return value ? value->width() : layer ? layer->lineWidth().width() : 1.;
 }
 
 std::vector<double> DocumentCanvas::drawLinePattern(
-    const lc::entity::CADEntity_CSPtr& entity,
-    const lc::entity::Insert_CSPtr& insert,
-    double width) {
-    auto layer = entity->layer();
-
-    lc::meta::DxfLinePattern_CSPtr entityLinePattern = entity->metaInfo<lc::meta::DxfLinePattern>(lc::meta::DxfLinePattern::LCMETANAME());
-    auto linePatternByValue = std::dynamic_pointer_cast<const lc::meta::DxfLinePatternByValue>(entityLinePattern);
-    auto linePatternByBlock = std::dynamic_pointer_cast<const lc::meta::DxfLinePatternByBlock>(entityLinePattern);
-
-    if (linePatternByValue != nullptr && !(linePatternByValue->lcPattern(width).empty())) {
-        return linePatternByValue->lcPattern(width);
-    }
-    else if(linePatternByBlock != nullptr && insert != nullptr) {
-        auto insertLP = insert->metaInfo<lc::meta::DxfLinePatternByValue>(lc::meta::DxfLinePattern::LCMETANAME());
-
-        if(insertLP != nullptr) {
-            return insertLP->lcPattern(width);
-        }
-        else if(insert->layer()->linePattern() != nullptr) {
-            return insert->layer()->linePattern()->lcPattern(width);
-        }
-    }
-    else if(layer->linePattern() != nullptr && !(layer->linePattern()->lcPattern(width).empty())) {
-        return layer->linePattern()->lcPattern(width);
-    }
-
-    return std::vector<double>();
+    const lc::entity::CADEntity_CSPtr& entity, const InsertContext* insert, double width) {
+    using namespace lc::meta;
+    auto owner = styleOwner<DxfLinePatternByBlock,DxfLinePattern>(
+        entity, insert, DxfLinePattern::LCMETANAME());
+    auto value = owner->metaInfo<DxfLinePatternByValue>(DxfLinePattern::LCMETANAME());
+    auto layer = effectiveLayer(owner,insert);
+    auto pattern = value ? value : layer ? layer->linePattern() : nullptr;
+    return pattern ? pattern->lcPattern(width) : std::vector<double>{};
 }
 
-lc::Color DocumentCanvas::drawColor(const lc::entity::CADEntity_CSPtr& entity, const lc::entity::Insert_CSPtr& insert,
-                                    bool selected) {
-    lc::meta::MetaColor_CSPtr entityColor = entity->metaInfo<lc::meta::MetaColor>(lc::meta::MetaColor::LCMETANAME());
-    lc::meta::MetaColorByValue_CSPtr colorByValue = std::dynamic_pointer_cast<const lc::meta::MetaColorByValue>(entityColor);
-
-    if (selected) {
-        return _drawOptions.selectedColor();
-    }
-    else if (colorByValue != nullptr) {
-        return colorByValue->color();
-    }
-    else if(insert != nullptr &&
-            std::dynamic_pointer_cast<const lc::meta::MetaColorByBlock>(entityColor) != nullptr) {
-        auto insertColor = insert->metaInfo<lc::meta::MetaColorByValue>(lc::meta::MetaColor::LCMETANAME());
-
-        if(insertColor != nullptr) {
-            return insertColor->color();
-        }
-        else {
-            return insert->layer()->color();
-        }
-    }
-    else {
-        return entity->layer()->color();
-    }
+lc::Color DocumentCanvas::drawColor(const lc::entity::CADEntity_CSPtr& entity,
+                                    const InsertContext* insert, bool selected) {
+    using namespace lc::meta;
+    if (selected) return _drawOptions.selectedColor();
+    auto owner = styleOwner<MetaColorByBlock,MetaColor>(
+        entity, insert, MetaColor::LCMETANAME());
+    auto value = owner->metaInfo<MetaColorByValue>(MetaColor::LCMETANAME());
+    auto layer = effectiveLayer(owner,insert);
+    return value ? value->color() : layer ? layer->color() : lc::Color{};
 }
 
 void DocumentCanvas::drawEntity(LcPainter& painter, const LCVDrawItem_CSPtr& drawable,
-                                const lc::entity::Insert_CSPtr& insert) {
+                                const InsertContext* insert) {
     const auto& lcDrawOptions = _drawOptions;
 
     double x = 0.;
@@ -394,7 +369,7 @@ void DocumentCanvas::drawEntity(LcPainter& painter, const LCVDrawItem_CSPtr& dra
 
     auto asInsert = std::dynamic_pointer_cast<const LCVInsert>(drawable);
     if(asInsert != nullptr) {
-        asInsert->draw(shared_from_this(), painter);
+        asInsert->draw(shared_from_this(), painter, insert);
         return;
     }
 
@@ -432,7 +407,7 @@ void DocumentCanvas::drawEntity(LcPainter& painter, const LCVDrawItem_CSPtr& dra
 }
 
 void DocumentCanvas::drawCachedEntity(LcPainter& painter, const LCVDrawItem_CSPtr& drawable,
-                                      const lc::entity::Insert_CSPtr& insert) {
+                                      const InsertContext* insert) {
     LcDrawOptions lcDrawOptions;
 
     double wc = _deviceWidth;
@@ -446,7 +421,7 @@ void DocumentCanvas::drawCachedEntity(LcPainter& painter, const LCVDrawItem_CSPt
     auto asInsert = std::dynamic_pointer_cast<const LCVInsert>(drawable);
     if(asInsert != nullptr)
     {
-        asInsert->draw(shared_from_this(), painter);
+        asInsert->draw(shared_from_this(), painter, insert);
         return;
     }
     // getting CADEntity_CSPtr
@@ -466,7 +441,7 @@ void DocumentCanvas::drawCachedEntity(LcPainter& painter, const LCVDrawItem_CSPt
 }
 
 void DocumentCanvas::cacheEntity(unsigned long id, const LCVDrawItem_CSPtr& drawable,
-                                 const lc::entity::Insert_CSPtr& insert) {
+                                 const InsertContext* insert) {
     const auto& lcDrawOptions = _drawOptions;
     double x = 0.;
     double y = 0.;
@@ -478,7 +453,7 @@ void DocumentCanvas::cacheEntity(unsigned long id, const LCVDrawItem_CSPtr& draw
 
     auto asInsert = std::dynamic_pointer_cast<const LCVInsert>(drawable);
     if(asInsert != nullptr) {
-        asInsert->draw(shared_from_this(), (*_painterPtr));
+        asInsert->draw(shared_from_this(), (*_painterPtr), insert);
         return;
     }
 

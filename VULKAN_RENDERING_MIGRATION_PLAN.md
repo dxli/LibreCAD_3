@@ -935,6 +935,11 @@ acceptance gates remain open.
 
 ### Current full-plan implementation — 2026-12-06
 
+Nested insert drawing now resolves ByBlock color, line width and line pattern
+through the containing insert chain, including layer 0 inheritance. A drawable
+regression checks explicit block styles alongside layer-based styles. This
+provisional source work leaves legacy defaults and acceptance gates unchanged.
+
 The provisional CAD insert path now computes nested bounds in block coordinates
 with per-traversal shared-block caching and explicit depth and work limits. A
 24-level shared-block regression checks the exact bounds without expanding the

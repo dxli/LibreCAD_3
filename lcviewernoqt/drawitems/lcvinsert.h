@@ -19,7 +19,8 @@ public:
 
     void draw(LcPainter& _painter, const LcDrawOptions& options, const lc::geo::Area& updateRect) const override;
 
-    void draw(const DocumentCanvas_SPtr& docCanvas, LcPainter& painter) const;
+    void draw(const DocumentCanvas_SPtr& docCanvas, LcPainter& painter,
+              const InsertContext* parent = nullptr) const;
 
     lc::entity::CADEntity_CSPtr entity() const override;
 
