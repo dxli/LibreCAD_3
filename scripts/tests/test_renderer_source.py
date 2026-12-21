@@ -3312,6 +3312,7 @@ class SourceWorkflowTests(unittest.TestCase):
                         self.assertEqual(scope=='ui','--host-widget-smoke' in command)
                         self.assertEqual(scope!='ui','--host-cli-smoke' in command)
                         self.assertEqual(not (platform=='MAC-X64' and scope=='ui' and tests=='ON'),'--host-install' in command)
+                        self.assertEqual(platform=='WIN-X64' and scope=='ui' and tests=='OFF','--host-nsis' in command)
                         self.assertNotIn('--host-legacy-smoke',command)
                         if platform=='WIN-X64':
                             self.assertTrue(any('LC_RHI_VULKAN_INCLUDE_DIR=' in a for a in command))

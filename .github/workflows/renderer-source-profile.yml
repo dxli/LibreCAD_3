@@ -298,7 +298,7 @@ jobs:
             sudo snap install snapcraft --classic --channel=latest/stable
           fi
       - name: Install NSIS for renderer package candidates
-        if: inputs.platform == 'WIN-X64' && inputs.contract_scope == 'rhi-ui'
+        if: inputs.platform == 'WIN-X64' && inputs.contract_scope == 'rhi-ui' && inputs.tests == 'OFF'
         shell: pwsh
         run: |
           choco install nsis --yes --no-progress
@@ -363,7 +363,8 @@ jobs:
                       command+=['--host-appimage']
                       if os.environ['R1_TESTS']=='OFF':command+=['--host-snap']
                   if scope=='ui' and profile.startswith('rhi') and platform=='WIN-X64':
-                      command+=['--host-nsis']
+                      # The tests-OFF lane performs the production installer qualification.
+                      if os.environ['R1_TESTS']=='OFF':command+=['--host-nsis']
               if profile.endswith('-python'):command+=[
                   '--cmake-option','Python_EXECUTABLE='+sys.executable]
               # Persistence hosts compile the vendored third_party/libdxfrw in-tree.

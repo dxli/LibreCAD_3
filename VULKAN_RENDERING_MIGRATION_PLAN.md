@@ -78,6 +78,20 @@ for this call-site correction is pending; the preceding exact-head run
 passed all 102 jobs at `d3975c3dcd0f18a2196fe996e2c35a0d62ca1252`.
 Legacy remains default and all acceptance gates remain open.
 
+### PR #453 pass-scoped draw API and source profile refinement — 2026-12-21
+
+`DrawResources` groups the borrowed vertex/index buffers, uniform bindings and
+image bindings used by one `recordDraws` call; the image vector remains owned by
+its `ImageCache::Batch` until recording returns. Local RHI build and native M2
+Metal tests pass 89/89. The prior Windows RHI UI profile built and installed the
+host and passed all 625 non-widget tests, then exhausted its existing total
+budget while starting the tests-on NSIS packaging duplicate. The tests-off
+Windows RHI UI profile remains responsible for full installer qualification;
+tests-on still performs installed application smoke checks. Exact-head source
+validation for this compact route is pending. Command/profile limits and all
+assertions are unchanged. Legacy remains default and all acceptance gates stay
+open.
+
 ### PR #453 installed CLI qualification support
 
 The installed renderer runner also checks CLI output, native device identity,

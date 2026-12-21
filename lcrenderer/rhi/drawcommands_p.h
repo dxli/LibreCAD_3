@@ -7,13 +7,15 @@
 namespace lc { namespace rhi { namespace detail {
 class PipelineCache;
 
-// All resources are borrowed for the duration of one active pass.
-struct DrawBuffers {
+// All GPU resources are borrowed for one active pass; images remains owned by
+// the batch that created it until draw recording finishes.
+struct DrawResources {
     QRhiBuffer *vertices, *lines, *boundaries, *indices, *imageVertices;
+    QRhiShaderResourceBindings* bindings;
+    const std::vector<QRhiShaderResourceBindings*>& images;
 };
 struct DrawCounts { unsigned draws = 0, indexed = 0; };
 DrawCounts recordDraws(QRhiRenderTarget* target, const viewer::render::Frame& frame,
                         QRhiCommandBuffer* commands, const PipelineCache& pipelines,
-                        QRhiShaderResourceBindings* bindings, const DrawBuffers& buffers,
-                        const std::vector<QRhiShaderResourceBindings*>& images);
+                        const DrawResources& resources);
 }}}
