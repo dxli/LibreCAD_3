@@ -58,7 +58,11 @@ TEST(SplineGeometryTest, CubicSpansMatchIndependentDeBoorEvaluation) {
             const double a=(u-knots[i])/(knots[i+4-r]-knots[i]);
             d[j]=d[j-1]*(1-a)+d[j]*a;
         }
-        const auto actual=spline.bezierAt(span)->DirectValueAt(t);
+        const auto controls=spline.bezierAt(span)->getCP();
+        ASSERT_EQ(4u,controls.size());
+        const double v=1-t;
+        const auto actual=controls[0]*(v*v*v)+controls[1]*(3*v*v*t)+
+                          controls[2]*(3*v*t*t)+controls[3]*(t*t*t);
         EXPECT_NEAR(d[3].x(),actual.x(),1e-11);
         EXPECT_NEAR(d[3].y(),actual.y(),1e-11);
     }
