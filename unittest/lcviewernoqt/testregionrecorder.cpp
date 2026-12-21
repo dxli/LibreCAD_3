@@ -15,6 +15,8 @@
 #include "cad/geometry/georegion.h"
 #include "cad/primitive/circle.h"
 #include "cad/primitive/point.h"
+#include "cad/primitive/image.h"
+#include "drawitems/lcimage.h"
 #include "cad/objects/pattern.h"
 #include <boost/multiprecision/cpp_bin_float.hpp>
 #include <cmath>
@@ -85,6 +87,20 @@ TEST(RecordingAdapterRegionTest, InvalidRegionDoesNotChangePendingPathOrCommands
     EXPECT_EQ(2u,painter.recorder().path().size());
     EXPECT_NO_THROW(painter.fillRegion(region()));
     painter.stroke();EXPECT_EQ(2u,painter.prepareFrame().draws.size());
+}
+TEST(RecordingAdapterRegionTest, MissingCadImageReportsFailureBeforeDrawingOutline) {
+    auto image=std::make_shared<lc::entity::Image>("missing.png",Coordinate{0,0},
+        Coordinate{1,0},Coordinate{0,1},10,10,50,50,0,std::make_shared<lc::meta::Layer>());
+    RecordingAdapter painter([](const std::string&)->std::shared_ptr<const ImagePixels> { return {}; },
+                             RecordingAdapter::Coordinates::Cad);
+    painter.new_device_size(30,30);
+    try {
+        lc::viewer::LCImage(image).draw(painter,lc::viewer::LcDrawOptions(),lc::geo::Area({0,0},{30,30}));
+        FAIL() << "Missing image must be reported";
+    } catch (const std::runtime_error& e) {
+        EXPECT_STREQ("image-unavailable: missing.png",e.what());
+    }
+    EXPECT_TRUE(painter.recorder().commands().empty());
 }
 TEST(RecordingAdapterRegionTest, SolidHatchDrawableUsesCadBoundaryAndHoles) {
     auto hatch=std::make_shared<lc::entity::Hatch>(lc::meta::Layer_CSPtr{});

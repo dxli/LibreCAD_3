@@ -190,6 +190,7 @@ RHI_SOURCE_SMOKE_IDS = frozenset({
     'RenderCadTextIntegration.DimensionFamiliesRenderTextAndGeometry',
 })
 RHI_REQUIRED_INPUTS = frozenset({
+    'lcviewernoqt/drawitems/lcimage.cpp', 'lcviewernoqt/drawitems/lcimage.h',
     'lckernel/cad/primitive/insert.cpp', 'lckernel/cad/primitive/insert.h',
     'lcviewernoqt/drawitems/lcvinsert.cpp', 'lcviewernoqt/drawitems/lcvinsert.h',
     'lcviewernoqt/viewersettings.cpp', 'lcviewernoqt/viewersettings.h', 'lcviewernoqt/fontdirectory.h',

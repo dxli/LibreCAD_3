@@ -1,7 +1,9 @@
 #include "lcimage.h"
 #include "../painters/lcpainter.h"
+#include "../painters/regionpainter.h"
 #include "../lcdrawoptions.h"
 #include <cad/math/helpermethods.h>
+#include <stdexcept>
 
 using namespace lc::viewer;
 
@@ -14,6 +16,10 @@ void LCImage::draw(LcPainter &painter, const LcDrawOptions &options, const lc::g
 
     // if (_imageid==-1) {
     long _imageid = painter.image_create(_image->name());
+    // A missing raster must not look like a successfully rendered RHI frame.
+    // Legacy painters retain their existing outline-only behavior.
+    if (_imageid < 0 && dynamic_cast<RegionPainter*>(&painter))
+        throw std::runtime_error("image-unavailable: " + _image->name());
 
     if (_imageid > -1) {
         painter.image(_imageid, _image->uv().x(), _image->uv().y(), _image->vv().x(), _image->vv().y(), _image->base().x(), _image->base().y());

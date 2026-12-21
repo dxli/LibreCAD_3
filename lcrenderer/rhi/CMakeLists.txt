@@ -92,6 +92,7 @@ function(lc_configure_renderer_identity)
         lcviewernoqt/painters/regiongeometry.cpp lcviewernoqt/drawitems/lcvhatch.cpp
         lcviewernoqt/drawitems/lcvtext.cpp lcviewernoqt/drawitems/lcvmtext.cpp lcviewernoqt/drawitems/lcdimension.cpp
         lcviewernoqt/drawitems/lcvinsert.cpp lcviewernoqt/drawitems/lcvinsert.h
+        lcviewernoqt/drawitems/lcimage.cpp lcviewernoqt/drawitems/lcimage.h
         lckernel/cad/primitive/insert.cpp lckernel/cad/primitive/insert.h
         lcviewernoqt/painters/readback.cpp lcviewernoqt/painters/readback.h
         lcviewernoqt/painters/recordingassets.cpp lcviewernoqt/painters/recordingframe.cpp

@@ -12,6 +12,10 @@ this checkout's unrelated changes; distinguish it from published candidates.
 
 ### PR #453 CAD hatch coverage and text state — 2026-12-21
 
+Nested inserts resolve ByBlock styles through their owning insert and layer
+chain. Missing CAD raster assets now report an explicit RHI rendering failure
+before any outline is drawn. Legacy outline behavior remains unchanged.
+
 The RHI document painter now records patterned CAD hatch regions directly.
 Antialiased hatches intersect finite tile ink with the region before resolving
 coverage. A bounded sweep charges potential polygon work, and point-touching
