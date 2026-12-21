@@ -3,7 +3,7 @@
 #include <cad/primitive/insert.h>
 #include <cad/storage/entitycontainer.h>
 #include <cad/storage/document.h>
-#include <unordered_set>
+#include <map>
 #include "lcvdrawitem.h"
 #include "../documentcanvas.h"
 
@@ -25,7 +25,7 @@ public:
 
 private:
     LCVInsert(const lc::entity::Insert_CSPtr& insert, const lc::geo::Coordinate& parentOffset);
-    void append(const lc::entity::CADEntity_CSPtr& entity);
+    void append(const lc::entity::CADEntity_CSPtr& entity) const;
     void refresh() const;
 
     void on_addEntityEvent(const lc::event::AddEntityEvent&);
@@ -36,7 +36,7 @@ private:
     lc::entity::Insert_CSPtr _insert;
     lc::geo::Coordinate _offset;
     mutable std::map<ID_DATATYPE, LCVDrawItem_SPtr> _entities;
-    mutable bool _dirty = false;
+    mutable bool _dirty = true;
     mutable const char* _error = nullptr;
 };
 }

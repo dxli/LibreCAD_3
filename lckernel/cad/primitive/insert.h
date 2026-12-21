@@ -6,6 +6,7 @@
 #include <cad/interface/snapable.h>
 #include <cad/interface/draggable.h>
 #include <cad/storage/document.h>
+#include <unordered_set>
 
 namespace lc {
 namespace entity {
@@ -60,6 +61,7 @@ private:
     geo::Coordinate _position;
     meta::Block_CSPtr _displayBlock;
     geo::Area _boundingBox;
+    std::unordered_set<const meta::Block*> _boundBlocks;
 };
 
 DECLARE_SHORT_SHARED_PTR(Insert)

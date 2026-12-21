@@ -935,6 +935,12 @@ acceptance gates remain open.
 
 ### Current full-plan implementation — 2026-12-06
 
+The provisional CAD insert path now computes nested bounds in block coordinates
+with per-traversal shared-block caching and explicit depth and work limits. A
+24-level shared-block regression checks the exact bounds without expanding the
+exponential instance tree. Rendering still rejects cycles and retains offsets.
+These changes do not close any acceptance gate.
+
 On 2026-12-06, Region fill, gradient and hatch adapters were refactored to share
 private limit translation and recorded-work charging in
 `regiongeometry_p.h`. Direct CAD Region and previously recorded Region entry

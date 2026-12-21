@@ -1,6 +1,8 @@
 #include "insert.h"
 
-#include <set>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 using namespace lc;
 using namespace entity;
@@ -147,60 +149,65 @@ const storage::Document_SPtr& Insert::document() const {
     return _document;
 }
 
-void Insert::calculateBoundingBox() {
-    // A block whose contents insert it again -- directly, or round a longer
-    // cycle -- would recurse forever here: move() below constructs a fresh
-    // Insert, and an Insert's constructor calls this. Such files are real
-    // (damaged drawings, and the output of flattening an xref), and libdxfrw
-    // parses them without complaint, so the recursion was reachable from an
-    // ordinary File::open and took the whole application down with it.
-    //
-    // The re-entrant level gets the position-only box, which is the same answer
-    // an empty block gets and the best available: the extent of a cycle is not
-    // defined.
-    static thread_local std::set<const meta::Block*> active;
-    const meta::Block* const guard = _displayBlock.get();
-    if(guard != nullptr && !active.insert(guard).second) {
-        _boundingBox = geo::Area(_position, _position);
-        return;
-    }
-    struct Release {
-        std::set<const meta::Block*>& set;
-        const meta::Block* key;
-        ~Release() {
-            if(key != nullptr) {
-                set.erase(key);
-            }
+namespace {
+// Compute in block coordinates without constructing moved Inserts. Cache shared
+// blocks only when their traversal did not encounter a cycle or depth limit.
+struct BlockBounds {
+    std::unordered_map<const meta::Block*, geo::Area> cache;
+    std::unordered_map<const meta::Block*, std::vector<CADEntity_CSPtr>> entities;
+    std::unordered_set<const meta::Block*> active;
+    std::unordered_set<const meta::Block*>& dependencies;
+    std::size_t work = 0;
+
+    geo::Area insert(const Insert& item, bool& complete) {
+        const auto* block = item.displayBlock().get();
+        const auto pos = item.position();
+        if (block) dependencies.insert(block);
+        if (!block || active.size() >= 64 || work >= 1048576 || active.count(block)) {
+            complete = false;
+            return geo::Area(pos, pos);
         }
-    } release{active, guard};
+        const auto offset = pos - block->base();
+        auto found = cache.find(block);
+        if (found != cache.end())
+            return geo::Area(found->second.minP() + offset, found->second.maxP() + offset);
 
-    auto entities = _document->entitiesByBlock(_displayBlock).asVector();
-
-    if(entities.empty()) {
-        _boundingBox = geo::Area(_position, _position);
-        return;
+        active.insert(block);
+        geo::Area bounds;
+        bool hasBounds = false;
+        auto entry = entities.find(block);
+        if (entry == entities.end())
+            entry = entities.emplace(block, item.document()->entitiesByBlock(item.displayBlock()).asVector()).first;
+        for (const auto& entity : entry->second) {
+            if (++work > 1048576) { complete = false; break; }
+            auto nested = std::dynamic_pointer_cast<const Insert>(entity);
+            auto box = nested ? insert(*nested, complete) : entity->boundingBox();
+            bounds = hasBounds ? bounds.merge(box) : box;
+            hasBounds = true;
+        }
+        active.erase(block);
+        if (!hasBounds) return geo::Area(pos, pos);
+        if (complete) cache.emplace(block, bounds);
+        return geo::Area(bounds.minP() + offset, bounds.maxP() + offset);
     }
+};
+}
 
-    auto offset = _position - displayBlock()->base();
-    auto it = entities.begin();
-
-    _boundingBox = (*it)->move(offset)->boundingBox();
-    it++;
-
-    while (it != entities.end()) {
-        _boundingBox = _boundingBox.merge((*it)->move(offset)->boundingBox());
-        it++;
-    }
+void Insert::calculateBoundingBox() {
+    _boundBlocks.clear();
+    BlockBounds traversal{{},{},{},_boundBlocks};
+    bool complete = true;
+    _boundingBox = traversal.insert(*this, complete);
 }
 
 void Insert::on_addEntityEvent(const lc::event::AddEntityEvent& event) {
-    if(event.entity()->block() == _displayBlock) {
+    if(_boundBlocks.count(event.entity()->block().get())) {
         calculateBoundingBox();
     }
 }
 
 void Insert::on_removeEntityEvent(const lc::event::RemoveEntityEvent& event) {
-    if(event.entity()->block() == _displayBlock) {
+    if(_boundBlocks.count(event.entity()->block().get())) {
         calculateBoundingBox();
     }
 }

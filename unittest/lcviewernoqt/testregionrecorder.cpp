@@ -187,6 +187,51 @@ TEST(RecordingAdapterRegionTest, NestedInsertsPreserveOffsetsAndRejectCycles) {
     }
     doc->removeEntity(nested);doc->removeEntity(segment);
 }
+TEST(RecordingAdapterRegionTest, SharedNestedBlocksHaveBoundedExactBounds) {
+    auto doc=std::make_shared<lc::storage::DocumentImpl>(std::make_shared<lc::storage::StorageManagerImpl>());
+    auto layer=doc->layerByName("0");
+    auto block=std::make_shared<lc::meta::Block>("leaf",Coordinate{});
+    auto segment=std::make_shared<lc::entity::Line>(Coordinate{0,0},Coordinate{1,1},layer,nullptr,block);
+    doc->insertEntity(segment);
+    std::vector<lc::entity::Insert_CSPtr> inserts;
+    auto makeInsert=[&](const lc::meta::Block_CSPtr& target,Coordinate pos,lc::meta::Block_CSPtr owner={}) {
+        lc::builder::InsertBuilder builder;
+        builder.setDocument(doc);builder.setLayer(layer);builder.setDisplayBlock(target);
+        builder.setCoordinate(pos);builder.setBlock(owner);return builder.build();
+    };
+    constexpr int depth=24;
+    for (int i=0;i<depth;++i) {
+        auto parent=std::make_shared<lc::meta::Block>("level"+std::to_string(i),Coordinate{});
+        for (double x:{1.,2.}) {
+            auto child=makeInsert(block,{x,0},parent);
+            doc->insertEntity(child);inserts.push_back(child);
+        }
+        block=parent;
+    }
+    auto root=makeInsert(block,{10,20});
+    const auto bounds=root->boundingBox();
+    EXPECT_DOUBLE_EQ(10+depth,bounds.minP().x());
+    EXPECT_DOUBLE_EQ(11+2*depth,bounds.maxP().x());
+    EXPECT_DOUBLE_EQ(20,bounds.minP().y());EXPECT_DOUBLE_EQ(21,bounds.maxP().y());
+    auto extra=std::make_shared<lc::entity::Line>(Coordinate{0,0},Coordinate{5,3},layer,nullptr,segment->block());
+    doc->insertEntity(extra);
+    EXPECT_DOUBLE_EQ(63,root->boundingBox().maxP().x());
+    EXPECT_DOUBLE_EQ(23,root->boundingBox().maxP().y());
+    doc->removeEntity(extra);
+    EXPECT_DOUBLE_EQ(59,root->boundingBox().maxP().x());
+    {
+        lc::viewer::LCVInsert drawable(root);
+        RecordingAdapter painter({},RecordingAdapter::Coordinates::Cad);
+        try {
+            drawable.draw(painter,lc::viewer::LcDrawOptions(),lc::geo::Area({0,0},{50,50}));
+            FAIL()<<"Expected work limit diagnostic";
+        } catch (const std::runtime_error& e) { EXPECT_STREQ("insert-work-limit",e.what()); }
+        EXPECT_TRUE(painter.recorder().commands().empty());
+    }
+    root.reset();
+    for (auto it=inserts.rbegin();it!=inserts.rend();++it) doc->removeEntity(*it);
+    inserts.clear();doc->removeEntity(segment);
+}
 TEST(CpuRegionRecorderTest, ActualUnorderedAndReversedCadEdgesProduceOneOwnedContour) {
     auto edges=box();auto r=region({edges[0],line({0,10},{10,10}),edges[3],line({10,10},{10,0})});
     PaintState state;state.rgba={{.2,.4,.6,.5}};auto recorded=recordRegion(r,state);

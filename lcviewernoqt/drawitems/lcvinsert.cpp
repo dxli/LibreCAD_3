@@ -3,16 +3,11 @@
 #include <cad/logger/logger.h>
 #include <algorithm>
 #include <stdexcept>
+#include <unordered_map>
 #include <vector>
 
 using namespace lc::viewer;
 namespace {
-// Keep the active ancestry scoped to validation so sibling instances remain valid.
-thread_local std::vector<const lc::meta::Block*> activeBlocks;
-struct BlockScope {
-    explicit BlockScope(const lc::meta::Block* block) { activeBlocks.push_back(block); }
-    ~BlockScope() { activeBlocks.pop_back(); }
-};
 void checkInsert(const char* error) {
     if (error) throw std::runtime_error(error);
 }
@@ -24,18 +19,37 @@ bool canDrawInsert(const char* error,LcPainter& painter) {
     LOG_ERROR << "Cannot draw block insert: " << error << std::endl;
     return false;
 }
-void checkBlockTree(const lc::entity::Insert_CSPtr& insert, std::size_t& work) {
-    if (++work>1048576) checkInsert("insert-work-limit");
-    const auto* block=insert->displayBlock().get();
-    if (std::find(activeBlocks.begin(),activeBlocks.end(),block)!=activeBlocks.end())
-        checkInsert("cyclic-block-insert");
-    if (activeBlocks.size()>=64) checkInsert("insert-depth-limit");
-    BlockScope scope(block);
-    for (const auto& entity:insert->document()->entitiesByBlock(insert->displayBlock()).asVector()) {
-        if (++work>1048576) checkInsert("insert-work-limit");
-        if (auto nested=std::dynamic_pointer_cast<const lc::entity::Insert>(entity)) checkBlockTree(nested,work);
+struct BlockValidation {
+    struct Cost { std::size_t work, depth; };
+    std::unordered_map<const lc::meta::Block*,Cost> validated;
+    std::vector<const lc::meta::Block*> active;
+
+    Cost check(const lc::entity::Insert_CSPtr& insert) {
+        constexpr std::size_t maxWork=1048576, maxDepth=64;
+        const auto* block=insert->displayBlock().get();
+        if (std::find(active.begin(),active.end(),block)!=active.end()) checkInsert("cyclic-block-insert");
+        if (active.size()>=maxDepth) checkInsert("insert-depth-limit");
+        auto cached=validated.find(block);
+        if (cached!=validated.end()) {
+            if (cached->second.depth>maxDepth-active.size()) checkInsert("insert-depth-limit");
+            return cached->second;
+        }
+        active.push_back(block);
+        Cost cost{1,1};
+        for (const auto& entity:insert->document()->entitiesByBlock(insert->displayBlock()).asVector()) {
+            if (++cost.work>maxWork) checkInsert("insert-work-limit");
+            if (auto nested=std::dynamic_pointer_cast<const lc::entity::Insert>(entity)) {
+                const auto child=check(nested);
+                if (child.work>maxWork-cost.work) checkInsert("insert-work-limit");
+                cost.work+=child.work;
+                cost.depth=std::max(cost.depth,child.depth+1);
+            }
+        }
+        active.pop_back();
+        validated.emplace(block,cost);
+        return cost;
     }
-}
+};
 }
 
 LCVInsert::LCVInsert(lc::entity::Insert_CSPtr& insert) :
@@ -46,8 +60,6 @@ LCVInsert::LCVInsert(const lc::entity::Insert_CSPtr& insert,const lc::geo::Coord
     _insert(insert) {
 
     _offset = parentOffset + (_insert->position() - _insert->displayBlock()->base());
-    _dirty=true;
-
     _insert->document()->addEntityEvent().connect<LCVInsert, &LCVInsert::on_addEntityEvent>(this);
     _insert->document()->removeEntityEvent().connect<LCVInsert, &LCVInsert::on_removeEntityEvent>(this);
 }
@@ -57,7 +69,7 @@ LCVInsert::~LCVInsert() {
     _insert->document()->removeEntityEvent().disconnect<LCVInsert, &LCVInsert::on_removeEntityEvent>(this);
 }
 
-void LCVInsert::append(const lc::entity::CADEntity_CSPtr& entity) {
+void LCVInsert::append(const lc::entity::CADEntity_CSPtr& entity) const {
     // Moving an Insert recalculates its entire block bounding box. Accumulate
     // offsets here so nested inserts do not repeatedly materialize that tree.
     auto nested=std::dynamic_pointer_cast<const lc::entity::Insert>(entity);
@@ -77,9 +89,9 @@ void LCVInsert::refresh() const {
     _dirty=false;_error=nullptr;
     try {
         // Validate the complete tree before publishing any child drawables.
-        std::size_t work=0;checkBlockTree(_insert,work);
+        BlockValidation{}.check(_insert);
         for (const auto& entity:_insert->document()->entitiesByBlock(_insert->displayBlock()).asVector())
-            const_cast<LCVInsert*>(this)->append(entity);
+            append(entity);
     } catch (const std::runtime_error& e) {
         _entities.clear();
         if (std::string(e.what())=="cyclic-block-insert") _error="cyclic-block-insert";
