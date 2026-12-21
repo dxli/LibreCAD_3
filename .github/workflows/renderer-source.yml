@@ -86,7 +86,7 @@ jobs:
         library_profile: [all]
     uses: ./.github/workflows/renderer-source-profile.yml
     with:
-      runner: macos-15
+      runner: macos-26
       platform: MAC-ARM64
       tests: ${{ matrix.tests }}
       contract_scope: ${{ matrix.contract_scope }}

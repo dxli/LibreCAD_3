@@ -18,6 +18,8 @@ pixel check cover single-application translucent paint. The CAD path capability
 uses a purpose name shared by ordinary strokes and hatch ink.
 
 Mac ARM64 source jobs run before the other hosted lanes to reserve capacity.
+The ARM64 lane uses macOS 26 after macOS 15 jobs expired before runner
+assignment. The pinned Qt SDK and native device checks remain unchanged.
 Other lanes still run after a Mac failure, and the aggregate rejects any failed
 or skipped lane. The prior run had pre-runner cancellations and Windows spline
 test crashes. The independent spline oracle now uses scalar arithmetic. A fresh

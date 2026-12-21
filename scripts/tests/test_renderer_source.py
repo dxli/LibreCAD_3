@@ -3134,6 +3134,7 @@ class SourceWorkflowTests(unittest.TestCase):
         arm=self.text.split('  mac-arm64-source:',1)[1].split('  cairo-image-source:',1)[0]
         self.assertIn('needs: [contracts]',arm)
         self.assertIn('max-parallel: 1',arm)
+        self.assertIn('runner: macos-26',arm)
         for job in ('rhi-only-host-source','r4-cli-source','r3-text-source','cairo-image-source'):
             block=re.search(r'(?ms)^  '+job+r':\n(.*?)(?=^  [\w-]+:|\Z)',self.text).group(1)
             self.assertIn('needs: [contracts, mac-arm64-source]',block)
