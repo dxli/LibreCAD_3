@@ -55,8 +55,9 @@ void captureCadEntity(PathRecorder& recorder,const lc::entity::CADEntity_CSPtr& 
               p->fitPoints().size()<=limits.elements && p->bezierCount()<=limits.elements,"vertex-limit");
         check(p->bezierCount()>0,"unsupported-cad-spline");
         check((unsigned(p->flags())&unsigned(lc::geo::Spline::RATIONAL))==0,"unsupported-rational-provider");
-        check(!p->closed() && (unsigned(p->flags())&unsigned(lc::geo::Spline::PERIODIC))==0,"unsupported-cad-spline");
-        Point previous{};
+        check((unsigned(p->flags())&unsigned(lc::geo::Spline::PERIODIC))==0,"unsupported-cad-spline");
+        const bool closed=p->closed() || (unsigned(p->flags())&unsigned(lc::geo::Spline::CLOSED));
+        Point first{},previous{};
         for (std::size_t i=0;i<p->bezierCount();++i) {
             const auto& span=p->bezierAt(i);check(bool(span),"invalid-cad-entity");
             // The current provider creates only polynomial quadratic/cubic
@@ -68,11 +69,17 @@ void captureCadEntity(PathRecorder& recorder,const lc::entity::CADEntity_CSPtr& 
             // One CAD spline is one traversal: keep dash phase and endpoint
             // caps across its provider spans. No snapping error is certified by
             // HatchTile, so a nonidentical provider seam must fail, not bridge.
-            if (!i) recorder.moveTo(points.front());
+            if (!i) {first=points.front();recorder.moveTo(first);}
             else check(previous.x==points.front().x && previous.y==points.front().y,"disconnected-cad-spline");
             if (points.size()==3) recorder.quadraticTo(points[1],points[2]);
             else recorder.cubicTo(points[1],points[2],points[3]);
             previous=points.back();
+        }
+        if (closed) {
+            // The current clamped provider must actually return a closed seam.
+            // Adding a straight connector would invent spline geometry.
+            check(first.x==previous.x && first.y==previous.y,"disconnected-cad-spline");
+            recorder.closePath();
         }
     } else throw std::invalid_argument("unsupported-cad-entity");
     recorder.stroke();

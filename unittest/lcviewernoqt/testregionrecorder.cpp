@@ -151,6 +151,23 @@ TEST(RecordingAdapterRegionTest, StrokeCoverageUnionsOverlappingFacesAndBoundsWo
     stroke.triangles.resize(4097);
     EXPECT_EQ("coverage-work-limit",error([&]{prepareStrokeCoverage(stroke);}));
 }
+TEST(RecordingAdapterRegionTest, ClosedClampedSplineRequiresAnExactProviderSeam) {
+    lc::builder::SplineBuilder b;
+    b.setLayer(std::make_shared<lc::meta::Layer>("closed"));b.setDegree(3);
+    b.setClosed(true);b.setFlags(lc::geo::Spline::CLOSED);
+    b.setControlPoints({{0,0},{3,5},{7,5},{10,0},{7,-5},{3,-5},{0,0}});
+    auto closed=b.build();
+    RecordingAdapter painter({},RecordingAdapter::Coordinates::Cad);
+    painter.new_device_size(30,30);painter.translate(5,15);
+    lc::viewer::LCVSpline(closed).draw(painter,{},lc::geo::Area());
+    ASSERT_EQ(1u,painter.recorder().commands().size());
+    EXPECT_EQ(PathVerb::Close,painter.recorder().commands()[0].path.back().verb);
+    EXPECT_NO_THROW(validateFrame(painter.prepareFrame()));
+    b.setControlPoints({{0,0},{3,5},{7,5},{10,0}});
+    auto open=b.build();
+    EXPECT_EQ("disconnected-cad-spline",error([&]{painter.strokeCadPath(open);}));
+    EXPECT_EQ(1u,painter.recorder().commands().size());
+}
 TEST(RecordingAdapterRegionTest, SolidHatchDrawableUsesCadBoundaryAndHoles) {
     auto hatch=std::make_shared<lc::entity::Hatch>(lc::meta::Layer_CSPtr{});
     auto r=region(box(2,3,12,10));r.addLoop(lc::geo::Loop(box(5,6,4,3)));
