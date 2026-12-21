@@ -28,9 +28,18 @@ TEST(SplineGeometryTest, ClampedNonuniformKnotsDetermineBezierSpans) {
     const auto midpoint=spline.bezierAt(0)->DirectValueAt(.5);
     EXPECT_NEAR(1.625,midpoint.x(),1e-12); EXPECT_NEAR(3,midpoint.y(),1e-12);
     EXPECT_EQ(0u,make({0,0,0,1,0,1,1}).bezierCount());
-    EXPECT_EQ(0u,make({0,0,0,.000001,1,1,1}).bezierCount());
+    EXPECT_EQ(2u,make({0,0,0,.000001,1,1,1}).bezierCount());
     EXPECT_EQ(0u,make({0,0,1,2,3,4,4}).bezierCount());
     EXPECT_EQ(0u,make({0,0,0,1}).bezierCount());
+}
+
+TEST(SplineGeometryTest, FullMultiplicityKeepsDiscontinuousSpansSeparate) {
+    using namespace lc::geo;
+    Spline spline({{0,0},{1,2},{2,0},{8,0},{9,2},{10,0}},
+                  {0,0,0,.5,.5,.5,1,1,1},{},2,false,0,0,0,0,0,0,0,0,0,1,Spline::PLANAR);
+    ASSERT_EQ(2u,spline.bezierCount());
+    EXPECT_DOUBLE_EQ(2,spline.bezierAt(0)->getCP().back().x());
+    EXPECT_DOUBLE_EQ(8,spline.bezierAt(1)->getCP().front().x());
 }
 
 TEST(SplineGeometryTest, CubicSpansMatchIndependentDeBoorEvaluation) {

@@ -14,7 +14,9 @@ this checkout's unrelated changes; distinguish it from published candidates.
 
 The polynomial spline provider now uses stored clamped knot vectors when
 constructing Bézier spans. Empty vectors retain the existing uniform default.
-Invalid, nonclamped or numerically indistinguishable knots produce no spans,
+Degree-bounded blossom evaluation avoids platform-dependent TinySpline ABI and
+preserves discontinuities at full-multiplicity knots. Invalid, nonclamped or
+numerically indistinguishable knots produce no spans,
 and the RHI CAD path reports unsupported input. Rational and periodic splines
 remain outside the RHI provider. Independent de Boor and analytic span tests
 cover nonuniform knots. Legacy remains default and acceptance gates stay open.

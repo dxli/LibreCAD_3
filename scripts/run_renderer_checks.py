@@ -1348,6 +1348,18 @@ def host_test_selection(raw,discovered,inputs):
     return dict(required_ids=sorted(required),widget_ids=sorted(widget),origins=origins)
 
 
+def host_test_filter(selection):
+    """Exclude widget-only suites without exceeding Windows' command line limit."""
+    required=set(selection['required_ids']);widgets=set(selection['widget_ids'])
+    if not widgets:
+        return '*'
+    required_suites={name.rsplit('.',1)[0] for name in required}
+    widget_suites={name.rsplit('.',1)[0] for name in widgets}
+    excluded=[suite+'.*' for suite in sorted(widget_suites-required_suites)]
+    excluded.extend(sorted(name for name in widgets if name.rsplit('.',1)[0] in required_suites))
+    return '*-'+':'.join(excluded)
+
+
 def installed_host_files(build,prefix,original_prefix,names,windows=False,manifest=None):
     """Bind an owned install tree to CMake's manifest and actual target paths.
 
@@ -1688,7 +1700,7 @@ def build_host_source(args):
         require_glew_tests(discovered,selection['origins'])
         require_lifetime_tests(discovered,selection['origins'])
         if not ui and selection['widget_ids']:raise ValueError('CLI-only build contains widget test registrations')
-        test_filter=':'.join(selection['required_ids'])
+        test_filter=host_test_filter(selection)
         listing=step([str(app('lcunittest')),'--gtest_list_tests','--gtest_filter='+test_filter],'selected-discovery')
         filtered=without_application_banner((listing/'stdout.log').read_bytes())
         selected_ids(filtered,selection['required_ids'])

@@ -1,6 +1,5 @@
 #include "geospline.h"
-#include <tinysplinecxx.cxx>
-#include <cad/logger/logger.h>
+#include <array>
 #include <cmath>
 
 using namespace lc;
@@ -80,62 +79,68 @@ Coordinate Spline::nearestPointOnEntity(const Coordinate &coord) const {
 }
 
 void Spline::populateCurve() {
-    // TinySpline treats nearby knots as equal. Normalize the domain first and
-    // reject distinct knots it cannot distinguish rather than changing the curve.
     _beziers.clear();
     if (degree()!=2 && degree()!=3) return;
-    const auto order = std::size_t(degree()) + 1;
-    if (_controlPoints.size()<order) return;
-    try {
-        auto splineCurve = tinyspline::BSpline(_controlPoints.size(), 3, degree(), tinyspline::BSpline::Type::Clamped);
-        if (!_knotPoints.empty()) {
-            const auto& knots = _knotPoints;
-            if (knots.size()!=_controlPoints.size()+order ||
-                !std::isfinite(knots.front()) || !std::isfinite(knots.back()) ||
-                !(knots.back()>knots.front())) return;
-            std::size_t multiplicity=0;
-            for (std::size_t i=0;i<knots.size();++i) {
-                if (!std::isfinite(knots[i]) || (i && knots[i]<knots[i-1]) ||
-                    (i<order && knots[i]!=knots.front()) ||
-                    (i>=knots.size()-order && knots[i]!=knots.back())) return;
-                multiplicity=(!i || knots[i]!=knots[i-1]) ? 1 : multiplicity+1;
-                if (multiplicity>order) return;
-            }
-            const double range=knots.back()-knots.front();
-            if (!std::isfinite(range)) return;
-            std::vector<tinyspline::real> normalized;
-            normalized.reserve(knots.size());
-            for (std::size_t i=0;i<knots.size();++i) {
-                const auto value=(knots[i]-knots.front())/range;
-                if (i && knots[i]!=knots[i-1] &&
-                    (value-normalized.back()<TS_KNOT_EPSILON || value==normalized.back())) return;
-                normalized.push_back(value);
-            }
-            splineCurve.setKnots(normalized);
-        }
-        std::vector<tinyspline::real> ts_controlPoints;
-        for (const auto& cp : _controlPoints) {
-            if (!std::isfinite(cp.x()) || !std::isfinite(cp.y()) || !std::isfinite(cp.z())) return;
-            ts_controlPoints.push_back(cp.x());
-            ts_controlPoints.push_back(cp.y());
-            ts_controlPoints.push_back(cp.z());
-        }
-        splineCurve.setControlPoints(ts_controlPoints);
-        auto beziers = splineCurve.toBeziers();
+    const std::size_t p=degree(), n=_controlPoints.size(), order=p+1;
+    if (n<order) return;
+    for (const auto& c:_controlPoints)
+        if (!std::isfinite(c.x()) || !std::isfinite(c.y()) || !std::isfinite(c.z())) return;
 
-        const auto controlPoints = beziers.controlPoints();
-        const auto stride = order*3;
-        if (controlPoints.size()%stride) return;
-        for (std::size_t i=0;i<controlPoints.size();i+=stride) {
-            const auto point=[&](std::size_t j) {
-                return Coordinate(controlPoints[i+3*j],controlPoints[i+3*j+1],controlPoints[i+3*j+2]);
-            };
-            if (degree()==2) _beziers.push_back(std::make_shared<Bezier>(point(0),point(1),point(2)));
-            else _beziers.push_back(std::make_shared<CubicBezier>(point(0),point(1),point(2),point(3)));
+    std::vector<double> knots=_knotPoints;
+    if (knots.empty()) {
+        knots.resize(n+order);
+        for (std::size_t i=0;i<knots.size();++i)
+            knots[i]=i<=p ? 0 : i>=n ? 1 : double(i-p)/double(n-p);
+    } else {
+        if (knots.size()!=n+order || !std::isfinite(knots.front()) ||
+            !std::isfinite(knots.back()) || !(knots.back()>knots.front())) return;
+        std::size_t multiplicity=0;
+        for (std::size_t i=0;i<knots.size();++i) {
+            if (!std::isfinite(knots[i]) || (i && knots[i]<knots[i-1]) ||
+                (i<order && knots[i]!=knots.front()) ||
+                (i>=knots.size()-order && knots[i]!=knots.back())) return;
+            multiplicity=(!i || knots[i]!=knots[i-1]) ? 1 : multiplicity+1;
+            if (multiplicity>order) return;
         }
-    } catch (const std::runtime_error& e) {
-        _beziers.clear();
-        LOG_ERROR << e.what() << std::endl;
+        const double range=knots.back()-knots.front(), start=knots.front();
+        if (!std::isfinite(range)) return;
+        double previous=-1, original=start;
+        for (auto& knot:knots) {
+            const double value=(knot-start)/range;
+            if (knot!=original && !(value>previous)) return;
+            original=knot;previous=value;knot=value;
+        }
+    }
+    // Evaluate the B-spline blossom on each span to obtain its Bernstein
+    // controls. The work per span is bounded by the supported degree.
+    Coordinate previous;
+    bool continuous=false;
+    for (std::size_t k=p;k<n;++k) {
+        const double a=knots[k], b=knots[k+1];
+        if (!(b>a)) continue;
+        std::array<Coordinate,4> controls;
+        for (std::size_t j=0;j<=p;++j) {
+            std::array<Coordinate,4> d;
+            for (std::size_t i=0;i<=p;++i) d[i]=_controlPoints[k-p+i];
+            for (std::size_t r=1;r<=p;++r) for (std::size_t i=p;i>=r;--i) {
+                const auto index=k-p+i;
+                const double u=r<=p-j ? a : b;
+                const double t=(u-knots[index])/(knots[index+p-r+1]-knots[index]);
+                d[i]=d[i-1]*(1-t)+d[i]*t;
+            }
+            controls[j]=d[p];
+            if (!std::isfinite(controls[j].x()) || !std::isfinite(controls[j].y()) || !std::isfinite(controls[j].z())) {
+                _beziers.clear();return;
+            }
+        }
+        if (continuous) controls[0]=previous;
+        previous=controls[p];
+        // A full-order internal knot separates independent curve pieces.
+        std::size_t next=k+1;
+        while (next+1<knots.size() && knots[next+1]==b) ++next;
+        continuous=next-(k+1)+1<order;
+        if (p==2) _beziers.push_back(std::make_shared<Bezier>(controls[0],controls[1],controls[2]));
+        else _beziers.push_back(std::make_shared<CubicBezier>(controls[0],controls[1],controls[2],controls[3]));
     }
 }
 

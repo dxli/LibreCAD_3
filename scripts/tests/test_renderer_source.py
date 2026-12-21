@@ -1268,6 +1268,13 @@ endforeach()
 
 
 class HostSourceTests(unittest.TestCase):
+    def test_host_filter_excludes_only_widget_ids_without_a_long_allowlist(self):
+        selection=dict(required_ids=['Core.A','Shared.B'],widget_ids=['Widget.C','Shared.D'])
+        self.assertEqual('*-Widget.*:Shared.D',runner.host_test_filter(selection))
+        self.assertEqual('*',runner.host_test_filter(dict(required_ids=['Core.A'],widget_ids=[])))
+        many=dict(required_ids=['Core.Test'+str(i) for i in range(5000)],widget_ids=['Widget.C'])
+        self.assertLess(len(runner.host_test_filter(many)),100)
+
     def setUp(self):
         SourceBuildTests.setUp(self)
         native=patch.object(runner,'native_platform',return_value='LINUX-ARM64');native.start();self.addCleanup(native.stop)
@@ -1371,12 +1378,17 @@ class HostSourceTests(unittest.TestCase):
                     with (where/'stdout.log').open('a') as out:out.write('UI.\n  Unexecuted\n')
             (where/'compiled-tests.json').write_text(json.dumps(dict(tests=sum(s['tests'] for s in suites),testsuites=suites)))
         if where.name in ('selected-discovery','readback-discovery','cairo-discovery','script-surface-discovery'):
-            wanted=set(next(x for x in command if x.startswith('--gtest_filter=')).split('=',1)[1].split(':'))
+            import fnmatch
+            pattern=next(x for x in command if x.startswith('--gtest_filter=')).split('=',1)[1]
+            positive,_,negative=pattern.partition('-')
+            def wanted(name):
+                return any(fnmatch.fnmatchcase(name,p) for p in positive.split(':')) and not any(
+                    fnmatch.fnmatchcase(name,p) for p in negative.split(':') if p)
             listing=(where.parent/'discovery/stdout.log').read_text().splitlines()
             selected=[];suite=''
             for line in listing:
                 if line.endswith('.') and not line.startswith(' '):suite=line[:-1]
-                elif line.startswith('  ') and suite+'.'+line.strip() in wanted:
+                elif line.startswith('  ') and wanted(suite+'.'+line.strip()):
                     if not selected or selected[-1]!=suite+'.':selected.append(suite+'.')
                     selected.append(line)
             (where/'stdout.log').write_text('\n'.join(selected)+'\n')
