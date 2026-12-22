@@ -11,6 +11,7 @@ namespace {
 constexpr double eps = std::numeric_limits<double>::epsilon();
 using detail::orient;
 void check(bool ok, const char* code) { if (!ok) throw std::invalid_argument(code); }
+void requireTopology(bool ok) { if (!ok) throw UnsupportedFillTopology(); }
 bool same(Point a, Point b) { return a.x==b.x && a.y==b.y; }
 Point sub(Point a, Point b) { return {a.x-b.x,a.y-b.y}; }
 double dot(Point a, Point b) { return a.x*b.x+a.y*b.y; }
@@ -102,13 +103,13 @@ struct Builder {
                 if (adjacent) {
                     const Point common=same(a.a,b.b)?a.a:b.a;
                     const Point u=same(a.a,common)?a.b:a.a,v=same(b.a,common)?b.b:b.a;
-                    check(orient(u,common,v)!=0 || dot(sub(u,common),sub(v,common))<0,"unsupported-fill-topology");
+                    requireTopology(orient(u,common,v)!=0 || dot(sub(u,common),sub(v,common))<0);
                     if ((a.curve.degree>1 || b.curve.degree>1) && !separated(a,b,common)) throw Refine{};
                     continue;
                 }
                 const int x1=orient(a.a,a.b,b.a),x2=orient(a.a,a.b,b.b);
                 const int y1=orient(b.a,b.b,a.a),y2=orient(b.a,b.b,a.b);
-                check(!(boxesMeet(a,b) && x1*x2<=0 && y1*y2<=0),"unsupported-fill-topology");
+                requireTopology(!(boxesMeet(a,b) && x1*x2<=0 && y1*y2<=0));
                 const double gap=std::min({distance(a.a,b),distance(a.b,b),distance(b.a,a),distance(b.b,a)});
                 if (gap<=clearance) {
                     if (a.curve.degree>1 || b.curve.degree>1) throw Refine{};
@@ -212,12 +213,12 @@ struct Builder {
                 const bool after=rule==FillRule::EvenOdd?(winding%2!=0):(winding!=0);
                 if (!before && after) left=&e;
                 if (before && !after) {
-                    check(left!=nullptr,"unsupported-fill-topology");
+                    requireTopology(left!=nullptr);
                     const Point a{x(*left,low),low},b{x(e,low),low},c{x(e,high),high},d{x(*left,high),high};
                     triangle(a,b,c);triangle(a,c,d);left=nullptr;
                 }
             }
-            check(winding==0 && left==nullptr,"unsupported-fill-topology");
+            requireTopology(winding==0 && left==nullptr);
         }
         return std::move(result);
     }

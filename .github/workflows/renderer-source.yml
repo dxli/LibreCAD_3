@@ -14,7 +14,7 @@ concurrency:
 
 # R1 native source/host matrix, not UI interaction, packaging or phase acceptance.
 # Only the vendored libdxfrw submodule builds from source, in-tree with persistence.
-# Serialize Mac ARM64 jobs while keeping independent platform lanes available.
+# Keep platform lanes independent so a delayed runner cannot block other hosts.
 jobs:
   contracts:
     name: R1 source protocols and plan

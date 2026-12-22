@@ -116,6 +116,16 @@ installed-output verification. Native ARM64 Metal regression tests pass 86/86.
 The installed checks still require independent package provenance and trusted
 hardware evidence. Legacy remains the default and all acceptance gates stay open.
 
+### PR #453 stroke preparation API refinement — 2026-12-22
+
+The recording adapter falls back to bounded stroke union only for the typed
+`UnsupportedFillTopology` error. Invalid coordinates, precision failures and
+work limits still propagate. The exception retains the existing diagnostic
+text for callers that display it. A regression distinguishes crossing topology
+from invalid coordinates. Local CPU and native Metal suites pass, with the
+existing native-widget skip. Exact-head hosted source validation remains
+pending. Legacy stays default and all acceptance gates remain open.
+
 ### PR #453 image upload API refinement — 2026-12-20
 
 Keep image and frame-buffer caches in separate private modules. `ImageCache::Batch`

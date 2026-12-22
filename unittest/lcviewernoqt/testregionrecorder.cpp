@@ -3,6 +3,7 @@
 #include "painters/regiongradient.h"
 #include "painters/regionhatch.h"
 #include "painters/pathhatchtile.h"
+#include "painters/pathfill.h"
 #include "painters/pathrecorder.h"
 #include "painters/recordingadapter.h"
 #include "painters/strokecoverage_p.h"
@@ -171,6 +172,21 @@ TEST(RecordingAdapterRegionTest, SelfCrossingStrokeFallsBackToUnion) {
     ASSERT_EQ(1u,frame.draws.size());
     EXPECT_TRUE(frame.draws.front().hasBoundaryCoverage());
     EXPECT_NO_THROW(validateFrame(frame));
+}
+TEST(RecordingAdapterRegionTest, CrossingFillReportsTypedTopologyError) {
+    PathCommand crossing;
+    crossing.operation=PaintOperation::Fill;
+    crossing.path={{PathVerb::Move,{0,0}},{PathVerb::Line,{10,10}},
+                   {PathVerb::Line,{0,10}},{PathVerb::Line,{10,0}},
+                   {PathVerb::Close,{0,0}}};
+    EXPECT_THROW(prepareFill(crossing),UnsupportedFillTopology);
+    crossing.path[1].point.x=std::numeric_limits<double>::infinity();
+    try {
+        prepareFill(crossing);
+        FAIL() << "Expected invalid coordinates";
+    } catch (const UnsupportedFillTopology&) {
+        FAIL() << "Invalid coordinates must not trigger the topology fallback";
+    } catch (const std::invalid_argument&) {}
 }
 TEST(RecordingAdapterRegionTest, ClosedClampedSplineRequiresAnExactProviderSeam) {
     lc::builder::SplineBuilder b;

@@ -67,9 +67,8 @@ Frame RecordingAdapter::prepareFrame(double pixelRatio) const {
                         if (prepareLinearStrokeOutline(c,ring)) {
                             try {
                                 geometry = geometryCache_->insert(c, prepareFill(ring,FillRule::NonZero));
-                            } catch (const std::invalid_argument& e) {
+                            } catch (const UnsupportedFillTopology&) {
                                 // A self-crossing offset contour needs the general union.
-                                if (std::string(e.what())!="unsupported-fill-topology") throw;
                             }
                         }
                         if (!geometry) {
