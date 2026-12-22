@@ -3132,7 +3132,7 @@ class SourceWorkflowTests(unittest.TestCase):
         self.assertIn('max-parallel: 3',source)
         arm=self.text.split('  mac-arm64-source:',1)[1].split('  cairo-image-source:',1)[0]
         self.assertIn('needs: [contracts]',arm)
-        self.assertIn('max-parallel: 1',arm)
+        self.assertIn('max-parallel: 3',arm)
         self.assertIn('runner: macos-15',arm)
         self.assertIn('R1_TESTS: ${{ inputs.tests }}',self.text)
         self.assertIn('name: renderer-r1-source-${{ inputs.contract_scope }}-${{ inputs.platform }}-tests-${{ inputs.tests }}-${{ inputs.library_profile }}',self.text)

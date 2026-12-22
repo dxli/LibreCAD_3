@@ -126,6 +126,11 @@ from invalid coordinates. Local CPU and native Metal suites pass, with the
 existing native-widget skip. Exact-head hosted source validation remains
 pending. Legacy stays default and all acceptance gates remain open.
 
+The first hosted run canceled a Mac ARM profile before runner assignment.
+Allow up to three Mac ARM profiles to queue concurrently to reduce serial
+queue delays. The workflow contract checks this limit. All test, command and
+profile timeouts remain unchanged.
+
 ### PR #453 image upload API refinement — 2026-12-20
 
 Keep image and frame-buffer caches in separate private modules. `ImageCache::Batch`

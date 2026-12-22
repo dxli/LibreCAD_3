@@ -78,7 +78,7 @@ jobs:
     needs: [contracts]
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 3
       matrix:
         tests: ['ON', 'OFF']
         contract_scope: [libraries-core, libraries-python, cli, cli-persistence, ui, both, rhi-ui, rhi-cli, rhi-cli-persistence]
